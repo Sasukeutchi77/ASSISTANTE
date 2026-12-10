@@ -54,5 +54,6 @@ class SecureVault(context: Context) {
         const val KEY_NOTION = "api_key_notion"
         const val KEY_SLACK_BOT = "api_key_slack_bot"
         const val KEY_SLACK_APP = "api_key_slack_app"
+        const val KEY_OPENJARVIS_SERVER = "api_key_openjarvis_server"
     }
 }

@@ -26,6 +26,7 @@ import {
   deleteToolCredential,
   isTauri,
   apiFetch,
+  clearAuthSession,
   type InferenceSource,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
@@ -580,7 +581,13 @@ export function SettingsPage() {
               <ToggleSwitch
                 checked={jarvisAuthEnabled}
                 onChange={() => {
-                  setJarvisAuthEnabled(!jarvisAuthEnabled);
+                  const next = !jarvisAuthEnabled;
+                  setJarvisAuthEnabled(next);
+                  void apiFetch('/api/user/security-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: next }),
+                  }).catch(() => {});
                   showSaved();
                 }}
               />
@@ -588,15 +595,24 @@ export function SettingsPage() {
 
             {jarvisAuthEnabled && (
               <>
-                <SettingRow label="Code secret ou phrase" description="Ex. 4920 ou Stark-01">
+                <SettingRow label="Code secret ou phrase" description="Ex. 4920 ou phrase secrète (haché côté serveur)">
                   <input
-                    type="text"
+                    type="password"
+                    autoComplete="off"
                     value={jarvisSecurityCode}
                     onChange={(e) => {
-                      setJarvisSecurityCode(e.target.value);
+                      const val = e.target.value;
+                      setJarvisSecurityCode(val);
+                      if (val.trim().length >= 3) {
+                        void apiFetch('/api/user/security-code', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ code: val.trim(), enabled: true }),
+                        }).catch(() => {});
+                      }
                       showSaved();
                     }}
-                    placeholder="4920"
+                    placeholder="••••"
                     className="text-sm px-3 py-1.5 rounded-lg outline-none font-mono tracking-wider w-36"
                     style={{
                       background: 'var(--color-bg-secondary)',
@@ -922,10 +938,34 @@ export function SettingsPage() {
                     type="text"
                     value={settings.apiUrl}
                     onChange={(e) => {
+                      clearAuthSession();
                       updateSettings({ apiUrl: e.target.value });
                       showSaved();
                     }}
                     placeholder="http://localhost:3000"
+                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-52"
+                    style={{
+                      background: 'var(--color-bg-secondary)',
+                      color: 'var(--color-text)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  />
+                </SettingRow>
+
+                <SettingRow
+                  label="Clé API du serveur (OPENJARVIS_API_KEY)"
+                  description="Requise en production ou si le serveur protège ses accès"
+                >
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={settings.apiKey || ''}
+                    onChange={(e) => {
+                      clearAuthSession();
+                      updateSettings({ apiKey: e.target.value });
+                      showSaved();
+                    }}
+                    placeholder="Clé API serveur..."
                     className="text-sm px-3 py-1.5 rounded-lg outline-none w-52"
                     style={{
                       background: 'var(--color-bg-secondary)',

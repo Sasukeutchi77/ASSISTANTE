@@ -218,13 +218,18 @@ export class JarvisPermissionManager {
         }
 
         case 'storage': {
-          // Modern Scoped Storage probe
-          if (typeof navigator !== 'undefined' && 'storage' in navigator && navigator.storage?.estimate) {
-            const estimate = await navigator.storage.estimate();
-            status = estimate ? 'granted' : 'prompt';
-          } else {
-            status = this.readStorageFlag('storage', 'granted');
-          }
+          // Interrogation du terminal Android appairé (ne jamais confondre Web Storage avec MANAGE_EXTERNAL_STORAGE)
+          try {
+            const res = await apiFetch(`/api/android/permissions/status?type=storage`);
+            if (res.ok) {
+              const data = await res.json();
+              if (data.status) {
+                status = data.status;
+                break;
+              }
+            }
+          } catch {}
+          status = 'prompt';
           break;
         }
 
@@ -237,7 +242,7 @@ export class JarvisPermissionManager {
           break;
         }
 
-        // Permissions système & accès spéciaux (Interrogation serveur et Bridge natif)
+        // Permissions système & accès spéciaux (Interrogation serveur et Bridge natif uniquement)
         case 'notification_listener':
         case 'accessibility':
         case 'overlay':
@@ -247,7 +252,6 @@ export class JarvisPermissionManager {
         case 'contacts':
         case 'sms':
         case 'calendar': {
-          // Vérification via l'API backend du serveur JARVIS
           try {
             const res = await apiFetch(`/api/android/permissions/status?type=${type}`);
             if (res.ok) {
@@ -259,13 +263,13 @@ export class JarvisPermissionManager {
             }
           } catch {}
 
-          // Fallback sur persistance sécurisée locale
-          status = this.readStorageFlag(type, 'prompt');
+          // Sans confirmation explicite du bridge/serveur, une permission native n'est jamais considérée accordée
+          status = 'prompt';
           break;
         }
 
         default:
-          status = this.readStorageFlag(type, 'prompt');
+          status = 'prompt';
       }
     } catch {
       status = 'prompt';
@@ -283,10 +287,16 @@ export class JarvisPermissionManager {
 
     try {
       const res = await AndroidBridge.requestPermission(type);
-      const newStatus: AndroidPermissionStatus = res.granted ? 'granted' : 'denied';
+      const newStatus: AndroidPermissionStatus = res.granted
+        ? 'granted'
+        : res.executionStatus === 'unsupported'
+          ? 'unsupported'
+          : 'denied';
 
       this.permissionCache.set(type, { status: newStatus, checkedAt: Date.now() });
-      this.writeStorageFlag(type, newStatus);
+      if (!res.granted) {
+        this.writeStorageFlag(type, newStatus);
+      }
       this.notifyListeners();
 
       return res;
@@ -329,25 +339,32 @@ export class JarvisPermissionManager {
 
     const targetIntent = intentMap[type] || 'android.settings.SETTINGS';
 
-    // 1. Tenter l'appel serveur Android Intent
+    // Appel réel vers le bridge serveur Android (aucun contournement window.open fictif)
     try {
       const res = await apiFetch('/api/android/settings/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ intent: targetIntent, capability: type }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        return { success: true, message: data.message || `Paramètre Android ouvert (${targetIntent})`, intent: targetIntent };
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success !== false) {
+        return {
+          success: true,
+          message: data.message || `Paramètre Android demandé (${targetIntent})`,
+          intent: targetIntent,
+        };
       }
-    } catch {}
-
-    // 2. Ouverture directe de l'URI d'Intent Android
-    try {
-      window.open(`intent:#Intent;action=${targetIntent};end`, '_blank');
-      return { success: true, message: `Redirection Android Intent : ${targetIntent}`, intent: targetIntent };
-    } catch {
-      return { success: false, message: `Impossible d'ouvrir le réglage Android : ${targetIntent}` };
+      return {
+        success: false,
+        message: data?.message || data?.error || `Aucun terminal Android appairé pour ouvrir le réglage (${targetIntent}).`,
+        intent: targetIntent,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || `Impossible d'ouvrir le réglage Android : ${targetIntent}`,
+        intent: targetIntent,
+      };
     }
   }
 

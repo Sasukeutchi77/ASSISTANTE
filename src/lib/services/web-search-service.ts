@@ -440,7 +440,8 @@ export class WebSearchService {
     options: Record<string, any>,
     searchPlan: SearchPlan
   ): Promise<SearchResponse> {
-    const res = await fetch('/api/web-search', {
+    const { apiFetch } = await import('../api');
+    const res = await apiFetch('/api/web-search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

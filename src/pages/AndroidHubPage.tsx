@@ -280,11 +280,19 @@ export function AndroidHubPage() {
       'vibration',
       'geolocation',
     ];
+    let grantedCount = 0;
     for (const t of types) {
-      await AndroidBridge.requestPermission(t);
+      const r = await AndroidBridge.requestPermission(t);
+      if (r.granted) grantedCount += 1;
     }
     await refreshPermissions();
-    toast.success('Autorisation d\'accès complet accordée à J.A.R.V.I.S. avec succès.');
+    if (grantedCount === types.length) {
+      toast.success('Autorisation d\'accès complet accordée à J.A.R.V.I.S. avec succès.');
+    } else if (grantedCount > 0) {
+      toast.info(`${grantedCount}/${types.length} autorisations accordées. Les droits Android natifs nécessitent un terminal appairé.`);
+    } else {
+      toast.error('Aucune autorisation accordée : un terminal Android appairé ou une approbation navigateur est requis.');
+    }
   };
 
   const handleCheckUpdate = async () => {
@@ -309,9 +317,11 @@ export function AndroidHubPage() {
     AndroidBridge.vibrate('medium');
     try {
       const res = await apiFetch('/api/android/system-update/apply', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        toast.success(data.message || 'Mise à jour système OTA initialisée');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast.success(data.message || 'Mise à jour système OTA transmise au terminal.');
+      } else {
+        toast.error(data.message || data.error || 'Aucun terminal Android appairé pour installer la mise à jour.');
       }
     } catch {
       toast.error('Erreur de déclenchement de la mise à jour');
@@ -324,8 +334,11 @@ export function AndroidHubPage() {
     AndroidBridge.vibrate('heavy');
     try {
       const res = await apiFetch('/api/android/admin/lock', { method: 'POST' });
-      if (res.ok) {
-        toast.success('Verrouillage matériel immédiat exécuté via DevicePolicyManager.');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast.success(data.message || 'Verrouillage matériel transmis via DevicePolicyManager.');
+      } else {
+        toast.error(data.message || data.error || 'Aucun terminal Android appairé pour exécuter le verrouillage.');
       }
     } catch {
       toast.error('Erreur lors du verrouillage');
@@ -361,14 +374,26 @@ export function AndroidHubPage() {
     try {
       if (act.actionType === 'factory_reset') {
         const res = await AndroidBridge.executeFactoryReset(undefined, true);
-        toast.success(res.message || `Action confirmée : ${act.title} exécutée.`);
+        if (res.success) {
+          toast.success(res.message);
+          AndroidBridge.vibrate('success');
+        } else {
+          toast.error(res.message);
+          AndroidBridge.vibrate('warning');
+        }
       } else if (act.actionType === 'unlock_device') {
         const res = await AndroidBridge.unlockDevice(undefined, true);
-        toast.success(res.message || `Action confirmée : ${act.title} exécutée.`);
+        if (res.success) {
+          toast.success(res.message);
+          AndroidBridge.vibrate('success');
+        } else {
+          toast.error(res.message);
+          AndroidBridge.vibrate('warning');
+        }
       } else {
         toast.success(`Action confirmée : ${act.title} exécutée.`);
+        AndroidBridge.vibrate('success');
       }
-      AndroidBridge.vibrate('success');
     } catch (err: any) {
       toast.error(err?.message || 'Erreur lors de l\'exécution confirmée.');
       AndroidBridge.vibrate('warning');
@@ -727,12 +752,14 @@ export function AndroidHubPage() {
                 <button
                   id="grant-screen-consent-btn"
                   onClick={async () => {
-                    AndroidBridge.vibrate('success');
+                    AndroidBridge.vibrate('light');
                     const res = await AndroidBridge.requestPermission('screen_capture');
                     if (res.granted) {
                       toast.success('Autorisation de capture ponctuelle confirmée.');
+                      AndroidBridge.vibrate('success');
                     } else {
-                      toast.info('Autorisation de capture ponctuelle accordée.');
+                      toast.error(res.error || 'Autorisation de capture non accordée.');
+                      AndroidBridge.vibrate('warning');
                     }
                     await refreshPermissions();
                   }}

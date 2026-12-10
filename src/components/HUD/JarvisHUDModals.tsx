@@ -11,6 +11,7 @@ import {
   Droplets,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { AndroidBridge } from '../../lib/android-bridge';
 
 /* ----------------------------------------------------
    1. Phone Dialer Modal
@@ -40,13 +41,17 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
     setNumber((prev) => prev.slice(0, -1));
   };
 
-  const handleCall = () => {
+  const handleCall = async () => {
     if (!number) {
       toast.error('Veuillez composer un numéro');
       return;
     }
-    toast.success(`Appel en cours vers ${number}...`);
-    window.open(`tel:${number}`, '_self');
+    const res = await AndroidBridge.makePhoneCall(number);
+    if (res.success) {
+      toast.success(res.message || `Appel en cours vers ${number}...`);
+    } else {
+      toast.error(res.message || 'Impossible de lancer l’appel.');
+    }
     if (onPlaceCall) onPlaceCall(number);
     onClose();
   };

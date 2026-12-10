@@ -69,6 +69,7 @@ import {
   fetchAssistantNotes,
   createAssistantNote,
   deleteAssistantNote,
+  apiFetch,
 } from '../lib/api';
 import { toast } from 'sonner';
 
@@ -161,10 +162,10 @@ export function AgentsPage() {
         fetchSupervisorAgents().catch(() => ({ success: true, count: 0, agents: [] })),
         fetchSupervisorStats().catch(() => ({ success: true, stats: null })),
         fetchSupervisorLogs().catch(() => ({ success: true, count: 0, logs: [] })),
-        fetch('/api/github/status').then((r) => r.json()).catch(() => null),
-        fetch('/api/phone/status').then((r) => r.json()).catch(() => null),
-        fetch('/api/phone/contacts').then((r) => r.json()).catch(() => null),
-        fetch('/api/phone/call-logs').then((r) => r.json()).catch(() => null),
+        apiFetch('/api/github/status').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        apiFetch('/api/phone/status').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        apiFetch('/api/phone/contacts').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        apiFetch('/api/phone/call-logs').then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetchAssistantOverview().catch(() => null),
         fetchAssistantSync().catch(() => null),
         fetchAssistantTasks().catch(() => ({ success: true, count: 0, tasks: [] })),
@@ -429,7 +430,7 @@ export function AgentsPage() {
   const handleTogglePhonePermission = async (permission: string, currentState: string) => {
     const newState = currentState === 'granted' ? 'denied' : 'granted';
     try {
-      const res = await fetch('/api/phone/permissions/set', {
+      const res = await apiFetch('/api/phone/permissions/set', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ permission, state: newState }),

@@ -11,6 +11,7 @@ import {
   Fingerprint,
 } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
+import { apiFetch } from '../../lib/api';
 import { AndroidBridge } from '../../lib/android-bridge';
 import { sanitizeSpeechText, matchSecurityCode } from '../../lib/tts-sanitizer';
 
@@ -81,10 +82,10 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
   }, [userName, jarvisSecurityCode, unlockJarvis, onSuccess, speakPrompt]);
 
   // Handle verification failure
-  const handleFailure = useCallback((attempted: string) => {
+  const handleFailure = useCallback((customMessage?: string) => {
     setStatus('failed');
     AndroidBridge.vibrate('error');
-    setErrorMessage('Code vocal ou PIN incorrect. Accès restreint.');
+    setErrorMessage(customMessage || 'Code vocal ou PIN incorrect. Accès restreint.');
 
     speakPrompt("Accès refusé. Code de confirmation incorrect. Protection des accès système active.");
 
@@ -95,17 +96,43 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
     }, 1800);
   }, [speakPrompt]);
 
-  // Check code candidate
-  const evaluateCode = useCallback((candidate: string) => {
-    if (!candidate.trim()) return;
+  // Verify candidate code on server first (with offline local fallback only when network fails)
+  const evaluateCode = useCallback(async (candidate: string) => {
+    const clean = candidate.trim();
+    if (!clean) return;
     setStatus('verifying');
 
-    const isMatch = matchSecurityCode(candidate, jarvisSecurityCode);
-    if (isMatch) {
-      handleSuccess();
-    } else {
-      handleFailure(candidate);
+    try {
+      const res = await apiFetch('/api/user/verify-identity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: clean }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({ authenticated: false }));
+        if (data.authenticated) {
+          handleSuccess();
+          return;
+        }
+      }
+      if (res.status === 429) {
+        const errData = await res.json().catch(() => ({}));
+        const secs = errData.retryAfterSeconds || 60;
+        handleFailure(`Trop de tentatives. Réessayez dans ${secs}s.`);
+        return;
+      }
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        handleFailure();
+        return;
+      }
+    } catch {
+      // Server offline fallback
+      if (matchSecurityCode(clean, jarvisSecurityCode)) {
+        handleSuccess();
+        return;
+      }
     }
+    handleFailure();
   }, [jarvisSecurityCode, handleSuccess, handleFailure]);
 
   // Start voice recognition to capture spoken passcode
@@ -141,11 +168,10 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
 
         if (current) {
           setSpokenTranscript(current);
-          // Check if the current spoken transcript matches the master code
           if (matchSecurityCode(current, jarvisSecurityCode)) {
             try { rec.stop(); } catch {}
             setIsListening(false);
-            handleSuccess();
+            void evaluateCode(current);
           }
         }
       };
@@ -166,7 +192,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
       console.warn('Failed to start voice recognition:', e);
       setIsListening(false);
     }
-  }, [settings.voiceLanguage, jarvisSecurityCode, handleSuccess]);
+  }, [settings.voiceLanguage, jarvisSecurityCode, evaluateCode]);
 
   const stopVoiceCapture = useCallback(() => {
     if (recognitionRef.current) {
@@ -217,7 +243,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
       const next = inputCode + val;
       setInputCode(next);
       if (next.length >= jarvisSecurityCode.length) {
-        evaluateCode(next);
+        void evaluateCode(next);
       }
     }
   };
@@ -350,7 +376,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
               </span>
             ) : isListening ? (
               <span className="text-slate-500 italic text-[11px]">
-                Énoncez votre code secret à voix haute... (ex: "{jarvisSecurityCode}")
+                Énoncez votre code secret ou phrase vocale à voix haute...
               </span>
             ) : (
               <span className="text-slate-500 text-[11px]">Cliquez sur 'Parler' ou composez le code ci-dessous</span>

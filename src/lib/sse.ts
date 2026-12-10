@@ -1,4 +1,4 @@
-import { getBase, authHeaders } from './api';
+import { apiFetch } from './api';
 import type { SSEEvent } from '../types';
 
 export interface ChatCompletionPayload {
@@ -16,10 +16,9 @@ export async function* streamChat(
   payload: ChatCompletionPayload,
   signal?: AbortSignal,
 ): AsyncGenerator<SSEEvent, void, unknown> {
-  const base = getBase();
-  const res = await fetch(`${base}/v1/chat/completions`, {
+  const res = await apiFetch('/v1/chat/completions', {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     signal,
   });
@@ -78,10 +77,9 @@ export async function* streamResearch(
   model?: string,
   signal?: AbortSignal,
 ): AsyncGenerator<any, void, unknown> {
-  const base = getBase();
-  const res = await fetch(`${base}/api/research`, {
+  const res = await apiFetch('/api/research', {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, model }),
     signal,
   });

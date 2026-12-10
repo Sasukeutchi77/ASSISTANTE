@@ -51,25 +51,12 @@ export class WeatherService {
   }
 
   /**
-   * Retrieves the OpenWeather API key safely
+   * Retrieves the OpenWeather API key safely on the server only.
+   * Browser clients always go through the authenticated /api/weather/* proxy.
    */
   public getApiKey(): string | undefined {
-    // In Node server context: process.env.OPENWEATHER_API_KEY
     if (typeof process !== 'undefined' && process.env?.OPENWEATHER_API_KEY) {
       return process.env.OPENWEATHER_API_KEY.trim();
-    }
-    // In Browser Vite context: import.meta.env.VITE_OPENWEATHER_API_KEY
-    try {
-      if (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_OPENWEATHER_API_KEY) {
-        return (import.meta as any).env.VITE_OPENWEATHER_API_KEY.trim();
-      }
-    } catch {
-      // ignore
-    }
-    // Local storage fallback for user-configured key in settings
-    if (typeof localStorage !== 'undefined') {
-      const stored = localStorage.getItem('openweather_api_key');
-      if (stored && stored.trim().length > 0) return stored.trim();
     }
     return undefined;
   }
@@ -79,14 +66,7 @@ export class WeatherService {
     return !!key && key.length > 5;
   }
 
-  public setApiKey(key: string): void {
-    if (typeof localStorage !== 'undefined') {
-      if (key) {
-        localStorage.setItem('openweather_api_key', key.trim());
-      } else {
-        localStorage.removeItem('openweather_api_key');
-      }
-    }
+  public setApiKey(_key: string): void {
     this.clearCache();
   }
 
@@ -699,9 +679,12 @@ export class WeatherService {
   }
 
   /**
-   * Internal proxy caller to communicate with backend Express route if client lacks direct key
+   * Internal proxy caller to communicate with authenticated backend Express route in browser context
    */
   private async fetchViaServerProxy(type: 'current' | 'forecast', query: WeatherLocationQuery): Promise<any> {
+    if (typeof window === 'undefined') {
+      return null;
+    }
     const params = new URLSearchParams();
     if (typeof query.lat === 'number' && typeof query.lon === 'number') {
       params.append('lat', String(query.lat));
@@ -710,7 +693,8 @@ export class WeatherService {
     if (query.city) {
       params.append('city', query.city);
     }
-    const res = await fetch(`/api/weather/${type}?${params.toString()}`);
+    const { apiFetch } = await import('../../api');
+    const res = await apiFetch(`/api/weather/${type}?${params.toString()}`);
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
       throw new Error(errJson.error || `Erreur serveur proxy ${res.status}`);

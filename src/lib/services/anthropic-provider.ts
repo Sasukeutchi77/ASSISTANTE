@@ -198,31 +198,47 @@ export class AnthropicProvider implements AIProvider {
 
     const client = this.getClient();
     const model = this.resolveModel(options.model);
+    const timeoutMs = options.timeoutMs || parseInt(process.env.AI_TIMEOUT_MS || '20000', 10);
     const formattedMessages = this.formatMessages(options.messages);
 
-    const res = await client.messages.create({
-      model,
-      system: options.systemPrompt,
-      messages: formattedMessages,
-      max_tokens: options.maxTokens ?? 4096,
-      temperature: options.temperature ?? 0.7,
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    let text = '';
-    for (const block of res.content) {
-      if (block.type === 'text') {
-        text += block.text;
+    try {
+      const res = await client.messages.create(
+        {
+          model,
+          system: options.systemPrompt,
+          messages: formattedMessages,
+          max_tokens: options.maxTokens ?? 4096,
+          temperature: options.temperature ?? 0.7,
+        },
+        { signal: controller.signal },
+      );
+
+      let text = '';
+      for (const block of res.content) {
+        if (block.type === 'text') {
+          text += block.text;
+        }
       }
-    }
 
-    return {
-      text,
-      modelUsed: model,
-      usage: {
-        promptTokens: res.usage.input_tokens,
-        completionTokens: res.usage.output_tokens,
-      },
-    };
+      return {
+        text,
+        modelUsed: model,
+        usage: {
+          promptTokens: res.usage.input_tokens,
+          completionTokens: res.usage.output_tokens,
+        },
+      };
+    } catch (err: any) {
+      if (err.name === 'AbortError' || controller.signal.aborted) {
+        throw new Error(`Anthropic request timed out after ${timeoutMs}ms`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 

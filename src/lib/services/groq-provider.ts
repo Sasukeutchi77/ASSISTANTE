@@ -262,6 +262,7 @@ export class GroqProvider implements AIProvider {
 
     const client = this.getClient();
     const model = this.resolveModel(options.model);
+    const timeoutMs = options.timeoutMs || parseInt(process.env.AI_TIMEOUT_MS || '20000', 10);
 
     const formattedMessages: Groq.Chat.Completions.ChatCompletionMessageParam[] = [];
     if (options.systemPrompt) {
@@ -274,21 +275,36 @@ export class GroqProvider implements AIProvider {
       });
     }
 
-    const res = await client.chat.completions.create({
-      model,
-      messages: formattedMessages,
-      temperature: options.temperature ?? 0.7,
-      max_tokens: options.maxTokens ?? 4096,
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    return {
-      text: res.choices[0]?.message?.content || '',
-      modelUsed: model,
-      usage: {
-        promptTokens: res.usage?.prompt_tokens || 0,
-        completionTokens: res.usage?.completion_tokens || 0,
-      },
-    };
+    try {
+      const res = await client.chat.completions.create(
+        {
+          model,
+          messages: formattedMessages,
+          temperature: options.temperature ?? 0.7,
+          max_tokens: options.maxTokens ?? 4096,
+        },
+        { signal: controller.signal },
+      );
+
+      return {
+        text: res.choices[0]?.message?.content || '',
+        modelUsed: model,
+        usage: {
+          promptTokens: res.usage?.prompt_tokens || 0,
+          completionTokens: res.usage?.completion_tokens || 0,
+        },
+      };
+    } catch (err: any) {
+      if (err.name === 'AbortError' || controller.signal.aborted) {
+        throw new Error(`Groq request timed out after ${timeoutMs}ms`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   public async transcribeAudio(file: File | Blob | any, model = 'whisper-large-v3'): Promise<string> {

@@ -19,6 +19,7 @@ import { groqProvider } from './services/groq-provider.js';
 import { geminiProvider } from './services/gemini-provider.js';
 import { anthropicProvider } from './services/anthropic-provider.js';
 import { openRouterProvider, openAiProvider } from './services/openrouter-provider.js';
+import { redactSecrets } from './services/security-redactor.js';
 
 export type AIProviderId = 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'local';
 
@@ -324,7 +325,7 @@ export class JarvisAiRouter {
         };
       } catch (err: any) {
         const latencyMs = Date.now() - startTime;
-        const errMsg = err?.message || String(err);
+        const errMsg = redactSecrets(err?.message || String(err));
         console.warn(`[JarvisAiRouter] Provider ${providerId} failed in ${latencyMs}ms: ${errMsg}. Triggering fallback...`);
 
         attempts.push({

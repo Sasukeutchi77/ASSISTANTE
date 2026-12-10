@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { ProactiveAlert } from '../types';
 import { useJarvisVoice } from '../hooks/useJarvisVoice';
+import { apiFetch } from '../lib/api';
 
 export function ProactivePage() {
   const [alerts, setAlerts] = useState<ProactiveAlert[]>([]);
@@ -29,7 +30,7 @@ export function ProactivePage() {
   const fetchAlerts = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/v1/proactive/alerts');
+      const res = await apiFetch('/v1/proactive/alerts');
       const data = await res.json();
       if (data.alerts) {
         setAlerts(data.alerts);
@@ -47,7 +48,7 @@ export function ProactivePage() {
 
   const handleDismiss = async (id: string) => {
     try {
-      await fetch(`/v1/proactive/alerts/${id}/dismiss`, { method: 'POST' });
+      await apiFetch(`/v1/proactive/alerts/${id}/dismiss`, { method: 'POST' });
       setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, dismissed: true } : a)));
       toast.info('Suggestion archivée');
     } catch {
@@ -58,7 +59,7 @@ export function ProactivePage() {
   const handleExecute = async (alert: ProactiveAlert) => {
     try {
       setExecutingId(alert.id);
-      const res = await fetch(`/v1/proactive/alerts/${alert.id}/execute`, { method: 'POST' });
+      const res = await apiFetch(`/v1/proactive/alerts/${alert.id}/execute`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         toast.success(`Action "${alert.title}" déclenchée avec succès !`);
@@ -77,7 +78,7 @@ export function ProactivePage() {
   const handleGenerateAISuggestion = async () => {
     try {
       setGenerating(true);
-      const res = await fetch('/v1/proactive/generate-suggestion', { method: 'POST' });
+      const res = await apiFetch('/v1/proactive/generate-suggestion', { method: 'POST' });
       const data = await res.json();
       if (data.success && data.alert) {
         setAlerts((prev) => [data.alert, ...prev]);

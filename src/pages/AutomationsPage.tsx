@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import { AutomationRule } from '../types';
 import { useJarvisVoice } from '../hooks/useJarvisVoice';
+import { apiFetch } from '../lib/api';
 
 export function AutomationsPage() {
   const [rules, setRules] = useState<AutomationRule[]>([]);
@@ -44,7 +45,7 @@ export function AutomationsPage() {
   const fetchRules = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/v1/automations');
+      const res = await apiFetch('/v1/automations');
       const data = await res.json();
       if (data.rules) {
         setRules(data.rules);
@@ -63,7 +64,7 @@ export function AutomationsPage() {
   const handleEvaluate = async (rule: AutomationRule) => {
     try {
       setExecutingId(rule.id);
-      const res = await fetch(`/v1/automations/${rule.id}/evaluate`, { method: 'POST' });
+      const res = await apiFetch(`/v1/automations/${rule.id}/evaluate`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         toast.success(`Règle "${rule.name}" déclenchée avec succès !`);
@@ -81,7 +82,7 @@ export function AutomationsPage() {
   const handleSimulateTrigger = async (eventType: string, eventValue: any) => {
     try {
       setSimulating(eventType);
-      const res = await fetch('/v1/automations/simulate-trigger', {
+      const res = await apiFetch('/v1/automations/simulate-trigger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eventType, eventValue }),
@@ -103,7 +104,7 @@ export function AutomationsPage() {
   const handleToggle = async (rule: AutomationRule) => {
     const updated = !rule.isEnabled;
     try {
-      await fetch(`/v1/automations/${rule.id}`, {
+      await apiFetch(`/v1/automations/${rule.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isEnabled: updated }),
@@ -119,7 +120,7 @@ export function AutomationsPage() {
 
   const handleDelete = async (id: string, name: string) => {
     try {
-      await fetch(`/v1/automations/${id}`, { method: 'DELETE' });
+      await apiFetch(`/v1/automations/${id}`, { method: 'DELETE' });
       setRules((prev) => prev.filter((r) => r.id !== id));
       toast.success(`Règle "${name}" supprimée`);
     } catch {
@@ -135,7 +136,7 @@ export function AutomationsPage() {
     }
 
     try {
-      const res = await fetch('/v1/automations', {
+      const res = await apiFetch('/v1/automations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

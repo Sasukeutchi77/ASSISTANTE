@@ -216,26 +216,42 @@ export class AndroidApi {
    */
   public async openSettings(
     setting?: AndroidSettingDefinition,
-    params?: Record<string, any>
+    _params?: Record<string, any>
   ): Promise<AndroidApiExecutionResult> {
     const intentAction = setting?.actionIntent || 'android.settings.SETTINGS';
     const settingName = setting?.name || 'Paramètres';
 
     try {
       AndroidBridge.vibrate('light');
-      await AndroidBridge.openApp('settings');
+      const res = await apiFetch('/api/android/settings/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ intent: intentAction, capability: setting?.id || 'system' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const ok = Boolean(res.ok && data.success);
 
       return {
-        success: true,
+        success: ok,
         intentType: 'OPEN_SETTINGS',
         tier: 'SAFE_ACTION',
         methodUsed: intentAction,
-        actionSummary: `Navigation vers ${settingName}`,
-        spokenMessage: `Ouverture des ${settingName}, Monsieur.`,
+        actionSummary: ok ? `Navigation vers ${settingName} transmise` : `Impossible d'ouvrir ${settingName} hors terminal appairé`,
+        spokenMessage: data.message || (ok ? `Ouverture des ${settingName}, Monsieur.` : `Aucun terminal Android appairé pour ouvrir ${settingName}.`),
         data: {
           settingId: setting?.id || 'main',
           intentAction,
+          deviceConnected: Boolean(data.deviceConnected),
+          executionStatus: data.executionStatus,
+          commandId: data.commandId,
         },
+        ...(ok ? {} : {
+          error: {
+            code: 'SETTINGS_DEVICE_UNAVAILABLE',
+            message: data.message || `HTTP ${res.status}`,
+            recoverable: true,
+          },
+        }),
       };
     } catch (err: any) {
       return {
@@ -258,19 +274,26 @@ export class AndroidApi {
    * 3. Open Camera (Photo or Video)
    */
   public async openCamera(mode: 'photo' | 'video' = 'photo', facing: 'front' | 'back' = 'back'): Promise<AndroidApiExecutionResult> {
+    const action = mode === 'video' ? 'android.media.action.VIDEO_CAPTURE' : 'android.media.action.IMAGE_CAPTURE';
     try {
       AndroidBridge.vibrate('light');
-      const action = mode === 'video' ? 'android.media.action.VIDEO_CAPTURE' : 'android.media.action.IMAGE_CAPTURE';
-      await AndroidBridge.openApp('camera');
+      const bridgeRes = await AndroidBridge.openApp('camera');
 
       return {
-        success: true,
+        success: bridgeRes.success,
         intentType: 'OPEN_CAMERA',
         tier: 'SAFE_ACTION',
         methodUsed: action,
-        actionSummary: `Capteur caméra ouvert (${mode}, objectif ${facing})`,
-        spokenMessage: `Caméra activée, Monsieur.`,
-        data: { mode, facing },
+        actionSummary: bridgeRes.success ? `Capteur caméra ouvert (${mode}, objectif ${facing})` : bridgeRes.message,
+        spokenMessage: bridgeRes.success ? `Caméra activée, Monsieur.` : bridgeRes.message,
+        data: { mode, facing, deviceConnected: bridgeRes.deviceConnected, executionStatus: bridgeRes.executionStatus },
+        ...(bridgeRes.success ? {} : {
+          error: {
+            code: 'CAMERA_UNAVAILABLE',
+            message: bridgeRes.message,
+            recoverable: true,
+          },
+        }),
       };
     } catch (err: any) {
       return {
@@ -295,19 +318,27 @@ export class AndroidApi {
   public async viewDownloads(): Promise<AndroidApiExecutionResult> {
     try {
       AndroidBridge.vibrate('light');
-      await AndroidBridge.openApp('files');
+      const bridgeRes = await AndroidBridge.openApp('files');
 
       return {
-        success: true,
+        success: bridgeRes.success,
         intentType: 'VIEW_DOWNLOADS',
         tier: 'READ',
         methodUsed: 'android.intent.action.VIEW_DOWNLOADS',
-        actionSummary: 'Affichage des téléchargements et fichiers locaux',
-        spokenMessage: `Voici vos fichiers téléchargés, Monsieur.`,
+        actionSummary: bridgeRes.success ? 'Affichage des téléchargements et fichiers' : bridgeRes.message,
+        spokenMessage: bridgeRes.success ? `Voici vos fichiers et sources, Monsieur.` : bridgeRes.message,
         data: {
           directory: 'Downloads',
-          activeDownloads: 0,
+          deviceConnected: bridgeRes.deviceConnected,
+          executionStatus: bridgeRes.executionStatus,
         },
+        ...(bridgeRes.success ? {} : {
+          error: {
+            code: 'STORAGE_UNAVAILABLE',
+            message: bridgeRes.message,
+            recoverable: true,
+          },
+        }),
       };
     } catch (err: any) {
       return {
@@ -333,25 +364,33 @@ export class AndroidApi {
     try {
       AndroidBridge.vibrate(enabled ? 'medium' : 'success');
 
-      // Call backend API if running in full stack
-      try {
-        await apiFetch('/api/android/dnd', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled, mode }),
-        });
-      } catch {}
+      const res = await apiFetch('/api/android/dnd', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled, mode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const ok = Boolean(res.ok && data.success);
 
       return {
-        success: true,
+        success: ok,
         intentType: 'SET_SILENT_MODE',
         tier: 'SAFE_ACTION',
         methodUsed: 'AudioManager.setRingerMode / NotificationManager.setInterruptionFilter',
-        actionSummary: enabled ? `Mode silencieux activé (${mode})` : 'Mode silencieux désactivé (son normal)',
-        spokenMessage: enabled
-          ? `Mode silencieux activé. Les alertes sonores sont coupées.`
-          : `Mode silencieux désactivé. Sonneries rétablies.`,
-        data: { enabled, mode },
+        actionSummary: ok
+          ? (enabled ? `Mode silencieux demandé (${mode})` : 'Désactivation du mode silencieux demandée')
+          : (data.message || 'Terminal Android non connecté'),
+        spokenMessage: data.message || (ok
+          ? (enabled ? `Mode silencieux transmis au terminal.` : `Rétablissement des sonneries transmis au terminal.`)
+          : `Aucun terminal Android connecté pour modifier le mode sonore.`),
+        data: { enabled, mode, deviceConnected: Boolean(data.deviceConnected), executionStatus: data.executionStatus, commandId: data.commandId },
+        ...(ok ? {} : {
+          error: {
+            code: 'AUDIO_DEVICE_OFFLINE',
+            message: data.message || `HTTP ${res.status}`,
+            recoverable: true,
+          },
+        }),
       };
     } catch (err: any) {
       return {
@@ -375,15 +414,26 @@ export class AndroidApi {
    */
   public async toggleFlashlight(enabled: boolean): Promise<AndroidApiExecutionResult> {
     try {
-      AndroidBridge.vibrate('light');
+      const res = await AndroidBridge.toggleFlashlight(enabled);
       return {
-        success: true,
+        success: res.success,
         intentType: 'TOGGLE_FLASHLIGHT',
         tier: 'SAFE_ACTION',
         methodUsed: 'CameraManager.setTorchMode',
-        actionSummary: enabled ? 'Lampe torche activée' : 'Lampe torche éteinte',
-        spokenMessage: enabled ? 'Lampe torche allumée, Monsieur.' : 'Lampe torche éteinte.',
+        actionSummary: res.success
+          ? (enabled ? 'Lampe torche activée' : 'Lampe torche éteinte')
+          : (res.message || 'Lampe torche indisponible'),
+        spokenMessage: res.success
+          ? (enabled ? 'Lampe torche allumée, Monsieur.' : 'Lampe torche éteinte.')
+          : (res.message || 'Aucun terminal Android appairé pour allumer la lampe torche.'),
         data: { enabled },
+        ...(res.success ? {} : {
+          error: {
+            code: 'TORCH_UNAVAILABLE',
+            message: res.message || 'Flashlight unavailable',
+            recoverable: true,
+          },
+        }),
       };
     } catch (err: any) {
       return {
@@ -407,15 +457,23 @@ export class AndroidApi {
    */
   public async adjustVolume(level: number): Promise<AndroidApiExecutionResult> {
     try {
-      AndroidBridge.vibrate('light');
+      const clamped = Math.max(0, Math.min(100, Math.round(level)));
+      const res = await AndroidBridge.adjustVolume(clamped);
       return {
-        success: true,
+        success: res.success,
         intentType: 'ADJUST_VOLUME',
         tier: 'SAFE_ACTION',
         methodUsed: 'AudioManager.setStreamVolume',
-        actionSummary: `Volume sonore ajusté à ${level}%`,
-        spokenMessage: `Volume réglé à ${level}%, Monsieur.`,
-        data: { level },
+        actionSummary: res.success ? `Volume sonore demandé à ${clamped}%` : (res.message || 'Volume non modifiable'),
+        spokenMessage: res.success ? `Volume réglé à ${clamped}%, Monsieur.` : (res.message || 'Aucun terminal Android appairé pour régler le volume.'),
+        data: { level: clamped },
+        ...(res.success ? {} : {
+          error: {
+            code: 'VOLUME_UNAVAILABLE',
+            message: res.message || 'Volume device offline',
+            recoverable: true,
+          },
+        }),
       };
     } catch (err: any) {
       return {
@@ -438,73 +496,47 @@ export class AndroidApi {
    * 8. Read Telemetry (READ)
    */
   public async readTelemetry(): Promise<AndroidApiExecutionResult> {
-    const batteryLevel = 88;
-    const isCharging = true;
-    const ramUsage = '3.8 Go / 12 Go (31%)';
-
-    return {
-      success: true,
-      intentType: 'READ_TELEMETRY',
-      tier: 'READ',
-      methodUsed: 'BatteryManager & ActivityManager.getMemoryInfo',
-      actionSummary: `Batterie: ${batteryLevel}% (En charge), RAM: ${ramUsage}`,
-      spokenMessage: `Niveau de batterie à ${batteryLevel}%, système en charge. Consommation mémoire optimale.`,
-      data: {
-        batteryLevel,
-        isCharging,
-        ramUsage,
-        tempCelsius: 32.4,
-        osVersion: 'Android 15 (API 35)',
-      },
-    };
-  }
-
-  /**
-   * 9. Read Screen Context (READ)
-   */
-  public async readScreenContext(): Promise<AndroidApiExecutionResult> {
-    return {
-      success: true,
-      intentType: 'READ_SCREEN_CONTEXT',
-      tier: 'READ',
-      methodUsed: 'AccessibilityNodeInfo.getRootInActiveWindow',
-      actionSummary: 'Contexte d’écran extrait avec succès',
-      spokenMessage: `Analyse de votre écran effectuée. Je suis prêt à vous guider sur les éléments affichés.`,
-      data: {
-        activePackage: 'com.openjarvis.android',
-        elementsCount: 24,
-      },
-    };
-  }
-
-  /**
-   * 10. SENSITIVE: Lock Device
-   */
-  public async lockDevice(): Promise<AndroidApiExecutionResult> {
     try {
-      AndroidBridge.vibrate('heavy');
-      await apiFetch('/api/android/admin/lock', { method: 'POST' }).catch(() => {});
+      const batt = await AndroidBridge.getBatteryStatus();
+      if (!batt.available || batt.level < 0) {
+        return {
+          success: false,
+          intentType: 'READ_TELEMETRY',
+          tier: 'READ',
+          methodUsed: 'BatteryManager & AndroidDeviceBridge',
+          actionSummary: 'Télémétrie matérielle indisponible',
+          spokenMessage: 'Aucun terminal Android appairé ni capteur batterie navigateur accessible.',
+          error: {
+            code: 'TELEMETRY_UNAVAILABLE',
+            message: 'No paired Android telemetry or browser Battery API available',
+            recoverable: true,
+          },
+        };
+      }
 
       return {
         success: true,
-        intentType: 'DEVICE_ADMIN_LOCK',
-        tier: 'SENSITIVE_ACTION',
-        methodUsed: 'DevicePolicyManager.lockNow',
-        actionSummary: 'Verrouillage matériel immédiat exécuté',
-        spokenMessage: `Terminal verrouillé et sécurisé, Monsieur.`,
-        data: { lockedAt: Date.now() },
+        intentType: 'READ_TELEMETRY',
+        tier: 'READ',
+        methodUsed: 'BatteryManager & AndroidDeviceBridge',
+        actionSummary: `Batterie: ${batt.level}% (${batt.charging ? 'En charge' : 'Sur batterie'})`,
+        spokenMessage: `Niveau de batterie à ${batt.level}%, ${batt.charging ? 'appareil en charge' : 'sur batterie'}.`,
+        data: {
+          batteryLevel: batt.level,
+          isCharging: batt.charging,
+        },
       };
     } catch (err: any) {
       return {
         success: false,
-        intentType: 'DEVICE_ADMIN_LOCK',
-        tier: 'SENSITIVE_ACTION',
-        methodUsed: 'DevicePolicyManager.lockNow',
-        actionSummary: 'Erreur lors du verrouillage',
-        spokenMessage: `Impossible d'exécuter le verrouillage administrateur.`,
+        intentType: 'READ_TELEMETRY',
+        tier: 'READ',
+        methodUsed: 'BatteryManager',
+        actionSummary: 'Erreur de lecture télémétrique',
+        spokenMessage: 'Impossible de lire la télémétrie matérielle.',
         error: {
-          code: 'DEVICE_ADMIN_ERROR',
-          message: err?.message || 'DevicePolicyManager lock failed',
+          code: 'TELEMETRY_ERROR',
+          message: err?.message || 'Telemetry error',
           recoverable: true,
         },
       };
@@ -512,53 +544,107 @@ export class AndroidApi {
   }
 
   /**
+   * 9. Read Screen Context (READ)
+   */
+  public async readScreenContext(): Promise<AndroidApiExecutionResult> {
+    const ctx = await AndroidBridge.inspectScreenContent();
+    const ok = !ctx.error;
+    return {
+      success: ok,
+      intentType: 'READ_SCREEN_CONTEXT',
+      tier: 'READ',
+      methodUsed: 'AccessibilityNodeInfo.getRootInActiveWindow',
+      actionSummary: ok ? `Écran inspecté : ${ctx.activeAppTitle}` : 'Contexte d’écran indisponible',
+      spokenMessage: ok ? ctx.screenText : 'Impossible de récupérer le contexte d’écran actuellement.',
+      data: ctx,
+      ...(ok ? {} : {
+        error: {
+          code: 'SCREEN_CONTEXT_UNAVAILABLE',
+          message: ctx.error || 'Screen context unavailable',
+          recoverable: true,
+        },
+      }),
+    };
+  }
+
+  /**
+   * 10. SENSITIVE: Lock Device
+   */
+  public async lockDevice(): Promise<AndroidApiExecutionResult> {
+    const res = await AndroidBridge.lockDevice();
+    return {
+      success: res.success,
+      intentType: 'DEVICE_ADMIN_LOCK',
+      tier: 'SENSITIVE_ACTION',
+      methodUsed: 'DevicePolicyManager.lockNow',
+      actionSummary: res.message,
+      spokenMessage: res.message,
+      data: {
+        deviceConnected: res.deviceConnected,
+        executionStatus: res.executionStatus,
+        requestedAt: Date.now(),
+      },
+      ...(res.success ? {} : {
+        error: {
+          code: 'DEVICE_ADMIN_OFFLINE',
+          message: res.message,
+          recoverable: true,
+        },
+      }),
+    };
+  }
+
+  /**
    * 11. SENSITIVE: Factory Reset
    */
-  public async factoryReset(): Promise<AndroidApiExecutionResult> {
-    try {
-      AndroidBridge.vibrate('heavy');
-      return {
-        success: true,
-        intentType: 'DEVICE_ADMIN_RESET',
-        tier: 'SENSITIVE_ACTION',
-        methodUsed: 'DevicePolicyManager.wipeData',
-        actionSummary: 'Ordre de réinitialisation d’usine transmis au DeviceAdminReceiver',
-        spokenMessage: `Procédure de réinitialisation confirmée. Les données locales sont en cours d'effacement.`,
-        data: { wipeInitiated: true },
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        intentType: 'DEVICE_ADMIN_RESET',
-        tier: 'SENSITIVE_ACTION',
-        methodUsed: 'DevicePolicyManager.wipeData',
-        actionSummary: 'Échec de la réinitialisation',
-        spokenMessage: `Échec de l'effacement des données.`,
+  public async factoryReset(confirmed = false, authorizationToken?: string): Promise<AndroidApiExecutionResult> {
+    const res = await AndroidBridge.executeFactoryReset(authorizationToken, confirmed);
+    return {
+      success: res.success,
+      intentType: 'DEVICE_ADMIN_RESET',
+      tier: 'SENSITIVE_ACTION',
+      methodUsed: 'DevicePolicyManager.wipeData',
+      actionSummary: res.message,
+      spokenMessage: res.message,
+      data: {
+        requiresAuthorization: res.requiresAuthorization,
+        authorization: res.authorization,
+        deviceConnected: res.deviceConnected,
+        executionStatus: res.executionStatus,
+      },
+      ...(res.success ? {} : {
         error: {
-          code: 'FACTORY_RESET_FAILED',
-          message: err?.message || 'Wipe data permission denied',
-          recoverable: false,
+          code: res.requiresAuthorization ? 'AUTHORIZATION_REQUIRED' : 'FACTORY_RESET_UNAVAILABLE',
+          message: res.message,
+          recoverable: Boolean(res.requiresAuthorization),
         },
-      };
-    }
+      }),
+    };
   }
 
   /**
    * 12. Check System Update
    */
   public async checkSystemUpdate(): Promise<AndroidApiExecutionResult> {
+    const update = await AndroidBridge.checkSystemUpdate();
+    const ok = !update.error;
     return {
-      success: true,
+      success: ok,
       intentType: 'SYSTEM_UPDATE_CHECK',
       tier: 'READ',
       methodUsed: 'SystemUpdateManager',
-      actionSummary: 'Système Android 15 à jour (Patch sécurité Avril 2026)',
-      spokenMessage: `Votre système Android 15 est parfaitement à jour, Monsieur. Aucun correctif en attente.`,
-      data: {
-        currentVersion: 'Android 15 (Vanilla Ice Cream)',
-        securityPatchLevel: '2026-04-01',
-        isUpdateAvailable: false,
-      },
+      actionSummary: update.statusText,
+      spokenMessage: ok
+        ? `${update.currentVersion}. ${update.statusText}`
+        : update.statusText,
+      data: update,
+      ...(ok ? {} : {
+        error: {
+          code: 'OTA_CHECK_ERROR',
+          message: update.error || 'OTA check failed',
+          recoverable: true,
+        },
+      }),
     };
   }
 
@@ -566,16 +652,28 @@ export class AndroidApi {
    * 13. SENSITIVE: Apply System Update
    */
   public async applySystemUpdate(): Promise<AndroidApiExecutionResult> {
+    const res = await AndroidBridge.launchSystemUpdateInstaller();
     return {
-      success: true,
+      success: res.success,
       intentType: 'SYSTEM_UPDATE_APPLY',
       tier: 'SENSITIVE_ACTION',
       methodUsed: 'RecoverySystem.installPackage',
-      actionSummary: 'Installation de la mise à jour système programmée',
-      spokenMessage: `Installation du correctif système programmée. Le terminal redémarrera automatiquement.`,
-      data: { otaStatus: 'scheduled_reboot' },
+      actionSummary: res.message,
+      spokenMessage: res.message,
+      data: {
+        deviceConnected: res.deviceConnected,
+        executionStatus: res.executionStatus,
+      },
+      ...(res.success ? {} : {
+        error: {
+          code: 'OTA_DEVICE_OFFLINE',
+          message: res.message,
+          recoverable: true,
+        },
+      }),
     };
   }
+
   /**
    * 14. Navigate Back (AccessibilityService / History)
    */
@@ -590,7 +688,7 @@ export class AndroidApi {
         intentType: 'NAVIGATE_BACK',
         tier: 'SAFE_ACTION',
         methodUsed: 'AccessibilityService.GLOBAL_ACTION_BACK',
-        actionSummary: 'Retour en arrière système exécuté',
+        actionSummary: 'Retour en arrière exécuté',
         spokenMessage: 'Retour en arrière effectué, Monsieur.',
         data: { action: 'GLOBAL_ACTION_BACK' },
       };
@@ -652,22 +750,31 @@ export class AndroidApi {
   public async showLocation(): Promise<AndroidApiExecutionResult> {
     try {
       AndroidBridge.vibrate('light');
-      let coords = { latitude: 48.8566, longitude: 2.3522, accuracy: 12 };
-
-      if (typeof navigator !== 'undefined' && navigator.geolocation) {
-        try {
-          const pos: GeolocationPosition = await new Promise((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000, enableHighAccuracy: true });
-          });
-          coords = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracy: pos.coords.accuracy,
-          };
-        } catch {}
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        return {
+          success: false,
+          intentType: 'SHOW_LOCATION',
+          tier: 'READ',
+          methodUsed: 'LocationManager',
+          actionSummary: 'Géolocalisation indisponible',
+          spokenMessage: 'Le capteur de géolocalisation n’est pas disponible sur cet environnement.',
+          error: {
+            code: 'LOCATION_UNSUPPORTED',
+            message: 'Geolocation API not supported',
+            recoverable: true,
+          },
+        };
       }
 
-      // Open Google Maps view
+      const pos: GeolocationPosition = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000, enableHighAccuracy: true });
+      });
+      const coords = {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+      };
+
       await AndroidBridge.openApp('maps', `${coords.latitude},${coords.longitude}`);
 
       return {
@@ -703,20 +810,30 @@ export class AndroidApi {
   public async readNotifications(): Promise<AndroidApiExecutionResult> {
     try {
       AndroidBridge.vibrate('light');
-      let count = 0;
+      const res = await apiFetch('/api/communications/notifications');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          intentType: 'READ_NOTIFICATIONS',
+          tier: 'READ',
+          methodUsed: 'NotificationListenerService',
+          actionSummary: 'Notifications inaccessibles',
+          spokenMessage: 'Impossible d’accéder à vos notifications système.',
+          error: {
+            code: 'NOTIFICATION_LISTENER_ERROR',
+            message: err.error || `HTTP ${res.status}`,
+            recoverable: true,
+          },
+        };
+      }
+      const data = await res.json();
+      const count = data.notifications?.length || 0;
       let summaryText = 'Aucune notification urgente en attente, Monsieur.';
-
-      try {
-        const res = await apiFetch('/api/communications/notifications');
-        if (res.ok) {
-          const data = await res.json();
-          count = data.notifications?.length || 0;
-          if (count > 0) {
-            const first = data.notifications[0];
-            summaryText = `Vous avez ${count} notification${count > 1 ? 's' : ''}. Dernière alerte de ${first.sender || first.appName} : "${first.content}".`;
-          }
-        }
-      } catch {}
+      if (count > 0) {
+        const first = data.notifications[0];
+        summaryText = `Vous avez ${count} notification${count > 1 ? 's' : ''}. Dernière alerte de ${first.sender || first.appName} : "${first.content}".`;
+      }
 
       return {
         success: true,
@@ -725,7 +842,7 @@ export class AndroidApi {
         methodUsed: 'NotificationListenerService.getActiveNotifications',
         actionSummary: `${count} notification(s) lue(s)`,
         spokenMessage: summaryText,
-        data: { count },
+        data: { count, notifications: data.notifications || [] },
       };
     } catch (err: any) {
       return {
@@ -749,35 +866,28 @@ export class AndroidApi {
    * 18. Make Phone Call (TelecomManager / ACTION_CALL)
    */
   public async makePhoneCall(recipient: string): Promise<AndroidApiExecutionResult> {
-    try {
-      AndroidBridge.vibrate('medium');
-      // Launch call intent via Bridge
-      await AndroidBridge.makePhoneCall(recipient);
-
-      return {
-        success: true,
-        intentType: 'MAKE_PHONE_CALL',
-        tier: 'SENSITIVE_ACTION',
-        methodUsed: 'TelecomManager.placeCall (Intent.ACTION_CALL)',
-        actionSummary: `Appel téléphonique émis vers ${recipient}`,
-        spokenMessage: `Composition du numéro et appel vers ${recipient} en cours, Monsieur.`,
-        data: { recipient },
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        intentType: 'MAKE_PHONE_CALL',
-        tier: 'SENSITIVE_ACTION',
-        methodUsed: 'TelecomManager',
-        actionSummary: `Échec de l’appel vers ${recipient}`,
-        spokenMessage: `Impossible de passer l’appel vers ${recipient}.`,
+    const res = await AndroidBridge.makePhoneCall(recipient);
+    return {
+      success: res.success,
+      intentType: 'MAKE_PHONE_CALL',
+      tier: 'SENSITIVE_ACTION',
+      methodUsed: 'TelecomManager.placeCall (Intent.ACTION_CALL)',
+      actionSummary: res.message,
+      spokenMessage: res.message,
+      data: {
+        recipient,
+        deepLink: res.deepLink,
+        deviceConnected: res.deviceConnected,
+        executionStatus: res.executionStatus,
+      },
+      ...(res.success ? {} : {
         error: {
           code: 'CALL_FAILED',
-          message: err?.message || 'Phone call intent failed',
+          message: res.message,
           recoverable: true,
         },
-      };
-    }
+      }),
+    };
   }
 
   /**
@@ -792,7 +902,12 @@ export class AndroidApi {
       methodUsed: 'KeyguardManager.requestDismissKeyguard / Accessibility',
       actionSummary: res.message,
       spokenMessage: res.message,
-      data: { requiresAuthorization: res.requiresAuthorization, authorization: res.authorization },
+      data: {
+        requiresAuthorization: res.requiresAuthorization,
+        authorization: res.authorization,
+        deviceConnected: res.deviceConnected,
+        executionStatus: res.executionStatus,
+      },
     };
   }
 
@@ -808,7 +923,7 @@ export class AndroidApi {
       methodUsed: res.intentAction || 'android.settings.APPLICATION_DEVELOPMENT_SETTINGS',
       actionSummary: res.message,
       spokenMessage: res.message,
-      data: { settingId, intentAction: res.intentAction },
+      data: { settingId, intentAction: res.intentAction, deviceConnected: res.deviceConnected, executionStatus: res.executionStatus },
     };
   }
 
@@ -822,14 +937,15 @@ export class AndroidApi {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: rawCommand }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      const ok = Boolean(res.ok && data.success !== false);
       return {
-        success: res.ok,
+        success: ok,
         intentType: 'SCHEDULE_MESSAGE',
         tier: 'SAFE_ACTION',
         methodUsed: 'JarvisScheduler + SmsManager',
-        actionSummary: data.message || 'Message programmé enregistré',
-        spokenMessage: data.message || 'Message programmé avec succès.',
+        actionSummary: data.message || (ok ? 'Message programmé enregistré' : 'Échec de programmation du message'),
+        spokenMessage: data.message || (ok ? 'Message programmé avec succès.' : 'Impossible de programmer ce message.'),
         data: data.payload,
       };
     } catch (err: any) {
@@ -854,14 +970,15 @@ export class AndroidApi {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: rawCommand }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      const ok = Boolean(res.ok && data.success !== false);
       return {
-        success: res.ok,
+        success: ok,
         intentType: 'SEND_SMS',
         tier: 'SAFE_ACTION',
         methodUsed: 'SmsManager.sendTextMessage',
-        actionSummary: data.message || 'Message envoyé',
-        spokenMessage: data.message || 'Message envoyé avec succès.',
+        actionSummary: data.message || (ok ? 'Message traité' : 'Échec d’envoi du message'),
+        spokenMessage: data.message || (ok ? 'Message envoyé avec succès.' : 'Impossible d’envoyer ce message.'),
         data: data.payload,
       };
     } catch (err: any) {
@@ -886,9 +1003,10 @@ export class AndroidApi {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: unreadOnly ? 'Lis mes messages non lus' : 'Lis mes messages' }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      const ok = Boolean(res.ok && data.success !== false);
       return {
-        success: res.ok,
+        success: ok,
         intentType: 'READ_MESSAGES',
         tier: 'READ',
         methodUsed: 'Telephony.Sms.Inbox & NotificationListenerService',

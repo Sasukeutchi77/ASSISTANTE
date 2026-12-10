@@ -272,7 +272,8 @@ export class GitHubService {
   public static async analyzeRepository(owner: string, repo: string): Promise<RepositorySummary> {
     const isBrowser = typeof window !== 'undefined' && typeof window.document !== 'undefined';
     if (isBrowser) {
-      const res = await fetch('/api/github/repo', {
+      const { apiFetch } = await import('../api');
+      const res = await apiFetch('/api/github/repo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner, repo }),
@@ -353,7 +354,8 @@ export class GitHubService {
   ): Promise<FileContentResult> {
     const isBrowser = typeof window !== 'undefined' && typeof window.document !== 'undefined';
     if (isBrowser) {
-      const res = await fetch('/api/github/file', {
+      const { apiFetch } = await import('../api');
+      const res = await apiFetch('/api/github/file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner, repo, path, ref }),
@@ -421,7 +423,8 @@ export class GitHubService {
   public static async analyzeDependencies(owner: string, repo: string, ref?: string): Promise<DependencyAnalysis> {
     const isBrowser = typeof window !== 'undefined' && typeof window.document !== 'undefined';
     if (isBrowser) {
-      const res = await fetch('/api/github/dependencies', {
+      const { apiFetch } = await import('../api');
+      const res = await apiFetch('/api/github/dependencies', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner, repo, ref }),
@@ -524,7 +527,8 @@ export class GitHubService {
   ): Promise<IssueSummary[]> {
     const isBrowser = typeof window !== 'undefined' && typeof window.document !== 'undefined';
     if (isBrowser) {
-      const res = await fetch('/api/github/issues', {
+      const { apiFetch } = await import('../api');
+      const res = await apiFetch('/api/github/issues', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ owner, repo, state, limit }),

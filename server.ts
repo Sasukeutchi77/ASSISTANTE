@@ -1,3 +1,4 @@
+import fs from 'fs';
 import express from 'express';
 import path from 'path';
 import crypto from 'crypto';
@@ -42,6 +43,24 @@ import { weatherService } from './src/lib/services/weather/index.js';
 import { weatherAgent } from './src/lib/agents/specialized/weather-agent.js';
 import { memoryStore, memoryManager } from './src/lib/memory/index.js';
 import { ResearchAgent } from './src/lib/agents/specialized/research-agent.js';
+import {
+  createCorsMiddleware,
+  createRateLimiter,
+  requireJarvisAuth,
+  verifyJarvisApiKey,
+  getConfiguredMasterKey,
+  isProductionMode,
+  isOriginAllowed,
+  issueUserSessionToken,
+  issueDevBrowserBootstrapToken,
+  verifySignedToken,
+  getOrCreateSessionState,
+  hashSecurityCode,
+  verifySessionSecurityCode,
+  parseCookie,
+  type SessionScopedState,
+} from './src/lib/server/security-middleware.js';
+import { AndroidCommandBridge } from './src/lib/server/android-command-bridge.js';
 
 const researchAgent = new ResearchAgent();
 
@@ -60,105 +79,331 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = 3000;
 
-// --- CORS & Security Headers Middleware ---
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (origin) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-  }
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-API-Key, x-api-key, X-Jarvis-Token, X-Android-App, X-Client-Version'
-  );
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Max-Age', '86400');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
-  next();
-});
+// --- Strict CORS Allowlist & Security Headers Middleware ---
+app.use(createCorsMiddleware());
 
 app.use(express.json({ limit: '35mb' }));
 app.use(express.urlencoded({ extended: true, limit: '35mb' }));
 
+// --- Sliding-Window Rate Limiters ---
+const apiGeneralLimiter = createRateLimiter({
+  name: 'api_general',
+  maxRequests: Number(process.env.RATE_LIMIT_API_MAX || 300),
+  windowMs: 60_000,
+});
+const sensitiveAuthLimiter = createRateLimiter({
+  name: 'auth_sensitive',
+  maxRequests: Number(process.env.RATE_LIMIT_AUTH_MAX || 12),
+  windowMs: 60_000,
+});
+const criticalAdminLimiter = createRateLimiter({
+  name: 'critical_admin',
+  maxRequests: Number(process.env.RATE_LIMIT_ADMIN_MAX || 20),
+  windowMs: 60_000,
+});
+
+app.use('/api', apiGeneralLimiter);
+app.use('/v1', apiGeneralLimiter);
+app.use('/api/user/verify-identity', sensitiveAuthLimiter);
+app.use('/api/android/verify-connection', sensitiveAuthLimiter);
+app.use('/api/auth/session', sensitiveAuthLimiter);
+app.use('/api/jarvis/authorize', criticalAdminLimiter);
+app.use('/api/android/admin', criticalAdminLimiter);
+
+// --- Centralized Authentication & Session Isolation Middleware ---
+app.use(requireJarvisAuth);
+
 // =========================================================================
-// 🔒 OPENJARVIS SECURITY & AUTHENTICATION (Master Key & Android Protocol)
+// 🔒 OPENJARVIS SECURITY & AUTHENTICATION (Master Key, Sessions & Android)
 // =========================================================================
 
-// Master Key with minimum 32 bytes of cryptographically secure entropy (256-bit)
-let runtimeMasterKey: string | null = null;
-function getMasterJarvisKey(): string {
-  if (process.env.OPENJARVIS_API_KEY && process.env.OPENJARVIS_API_KEY.trim().length >= 16) {
-    return process.env.OPENJARVIS_API_KEY.trim();
-  }
-  if (!runtimeMasterKey) {
-    // Generate 32 bytes (256 bits) of cryptographically secure random entropy
-    runtimeMasterKey = 'jarvis_sec_' + crypto.randomBytes(32).toString('hex');
-  }
-  return runtimeMasterKey;
-}
-
-// Constant-time API Key verification against timing side-channel attacks
-function verifyJarvisApiKey(providedKey: string | undefined | null): boolean {
-  if (!providedKey || typeof providedKey !== 'string') return false;
-  const token = providedKey.replace(/^Bearer\s+/i, '').trim();
-  if (!token) return false;
-
-  const master = getMasterJarvisKey();
-  const tokenBuffer = Buffer.from(token, 'utf8');
-  const masterBuffer = Buffer.from(master, 'utf8');
-
-  // Constant-time length handling to avoid timing side channels
-  if (tokenBuffer.length !== masterBuffer.length) {
-    const dummy = Buffer.alloc(masterBuffer.length);
-    crypto.timingSafeEqual(dummy, masterBuffer);
-    return false;
-  }
-
-  return crypto.timingSafeEqual(tokenBuffer, masterBuffer);
-}
-
-// Authentication & Handshake status endpoint (Never leaks secret value)
+// Public authentication status probe (Never leaks secrets or runtime keys)
 app.get('/api/auth/status', (req, res) => {
-  const authHeader = (req.headers.authorization || req.headers['x-api-key'] || req.headers['x-jarvis-token']) as string;
-  const isValid = verifyJarvisApiKey(authHeader);
+  const authHeader = (req.headers.authorization || req.headers['x-api-key'] || req.headers['x-jarvis-token']) as string | undefined;
+  const sessionHeader = (req.headers['x-jarvis-session'] as string | undefined) || parseCookie(req, 'jarvis_session');
+  const keyValid = verifyJarvisApiKey(authHeader);
+  const sessionCheck = verifySignedToken(sessionHeader, 'session');
+  const envConfigured = Boolean(process.env.OPENJARVIS_API_KEY && process.env.OPENJARVIS_API_KEY.trim().length >= 16);
+
   res.json({
     status: 'ok',
     authActive: true,
-    entropy: '256-bit (32 bytes crypto-grade)',
-    authenticated: isValid,
-    source: process.env.OPENJARVIS_API_KEY ? 'environment_variable' : 'secure_runtime_vault',
+    productionMode: isProductionMode(),
+    envKeyConfigured: envConfigured,
+    authenticated: keyValid || sessionCheck.valid,
+    authMethod: keyValid ? 'api_key' : sessionCheck.valid ? 'session_token' : 'none',
+    devBrowserBootstrapAvailable: !isProductionMode() && process.env.OPENJARVIS_DEV_BROWSER_SESSION !== 'false',
     serverTime: Date.now(),
   });
 });
 
-// Android Native App Connection Handshake & Verification Endpoint
-app.post('/api/android/verify-connection', (req, res) => {
-  const authHeader = (req.headers.authorization || req.headers['x-api-key'] || req.headers['x-jarvis-token'] || req.body?.apiKey) as string;
-  const isValid = verifyJarvisApiKey(authHeader);
+// Establish a signed session token (via API Key in all environments, or verified dev-only browser bootstrap token)
+app.post('/api/auth/session', (req, res) => {
+  const rawApiKey = (req.headers.authorization || req.headers['x-api-key'] || req.headers['x-jarvis-token'] || req.body?.apiKey) as string | undefined;
+  const bootstrapToken = (req.body?.bootstrapToken || req.headers['x-jarvis-bootstrap']) as string | undefined;
+  const existingSession = (req.headers['x-jarvis-session'] as string | undefined) || parseCookie(req, 'jarvis_session');
 
-  // If a key was provided but is invalid, return 401
-  if (authHeader && !isValid) {
+  if (!rawApiKey && !bootstrapToken && !existingSession) {
     return res.status(401).json({
       success: false,
       error: 'Unauthorized',
-      message: 'La clé de sécurité OPENJARVIS fournie est invalide.',
+      message: 'Clé API ou jeton de démarrage requis pour ouvrir une session.',
     });
   }
+
+  if (rawApiKey) {
+    if (!verifyJarvisApiKey(rawApiKey)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: 'Clé API invalide ou manquante côté serveur.',
+      });
+    }
+    const issued = issueUserSessionToken();
+    res.cookie('jarvis_session', issued.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure || req.headers['x-forwarded-proto'] === 'https',
+      maxAge: 4 * 60 * 60 * 1000,
+    });
+    return res.json({
+      success: true,
+      authenticated: true,
+      kind: 'api_key_session',
+      sessionToken: issued.token,
+      sessionId: issued.sessionId,
+      expiresAt: issued.expiresAt,
+    });
+  }
+
+  if (bootstrapToken) {
+    if (isProductionMode() || process.env.OPENJARVIS_DEV_BROWSER_SESSION === 'false') {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: 'Le bootstrap navigateur de développement est désactivé en production.',
+      });
+    }
+    if (!isOriginAllowed(req.headers.origin, req.get('host'))) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: 'Origine non autorisée pour le bootstrap de session.',
+      });
+    }
+    const check = verifySignedToken(bootstrapToken, 'dev_bootstrap');
+    if (!check.valid || !check.payload) {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: check.expired ? 'Jeton de démarrage expiré.' : 'Jeton de démarrage invalide.',
+      });
+    }
+    const issued = issueUserSessionToken(check.payload.sid);
+    res.cookie('jarvis_session', issued.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure || req.headers['x-forwarded-proto'] === 'https',
+      maxAge: 4 * 60 * 60 * 1000,
+    });
+    return res.json({
+      success: true,
+      authenticated: true,
+      kind: 'dev_browser_session',
+      sessionToken: issued.token,
+      sessionId: issued.sessionId,
+      expiresAt: issued.expiresAt,
+    });
+  }
+
+  const check = verifySignedToken(existingSession, 'session');
+  if (!check.valid || !check.payload) {
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden',
+      message: 'Session invalide ou expirée.',
+    });
+  }
+  return res.json({
+    success: true,
+    authenticated: true,
+    kind: 'existing_session',
+    sessionToken: existingSession,
+    sessionId: check.payload.sid,
+    expiresAt: check.payload.exp,
+  });
+});
+
+// Android Native App Connection Handshake & Verification Endpoint (Protected + Fail-Closed)
+app.post('/api/android/verify-connection', (req, res) => {
+  const authHeader = (req.headers.authorization || req.headers['x-api-key'] || req.headers['x-jarvis-token'] || req.body?.apiKey) as string | undefined;
+
+  if (!authHeader && !req.jarvisAuth?.authenticated) {
+    return res.status(401).json({
+      success: false,
+      authenticated: false,
+      error: 'Unauthorized',
+      message: 'Clé de sécurité OPENJARVIS requise pour appairer un terminal Android.',
+    });
+  }
+
+  const isValidKey = authHeader ? verifyJarvisApiKey(authHeader) : Boolean(req.jarvisAuth?.authenticated);
+  if (!isValidKey) {
+    return res.status(403).json({
+      success: false,
+      authenticated: false,
+      error: 'Forbidden',
+      message: 'La clé de sécurité OPENJARVIS fournie est invalide ou refusée.',
+    });
+  }
+
+  const sessionId = req.jarvisSession?.id || req.jarvisAuth?.sessionId || 'default';
+  const activeDevices = AndroidCommandBridge.getActiveDevices(sessionId);
 
   res.json({
     success: true,
     client: 'android_native_bridge',
-    status: 'connected',
+    status: activeDevices.length > 0 ? 'connected' : 'paired_waiting_device',
+    deviceConnected: activeDevices.length > 0,
+    activeDevicesCount: activeDevices.length,
     serverVersion: 'OpenJarvis 1.0.1 (Production)',
-    authenticated: isValid || !process.env.OPENJARVIS_API_KEY,
+    authenticated: true,
     timestamp: Date.now(),
-    message: 'Connexion sécurisée établie avec le noyau JARVIS.',
+    message: activeDevices.length > 0
+      ? 'Connexion sécurisée active avec le terminal Android.'
+      : 'Authentification validée. En attente du heartbeat du terminal Android natif.',
   });
+});
+
+// =========================================================================
+// 📱 REAL ANDROID DEVICE REGISTRY & COMMAND EXECUTION LIFECYCLE
+// =========================================================================
+
+app.post('/api/android/device/register', (req, res) => {
+  const { deviceId, deviceModel, androidVersion, appVersion, capabilities, permissionsGranted, isDeviceAdminActive, isAccessibilityActive } = req.body || {};
+  if (!deviceId || typeof deviceId !== 'string') {
+    return res.status(400).json({ success: false, error: 'deviceId is required' });
+  }
+  const sessionId = req.jarvisSession!.id;
+  const device = AndroidCommandBridge.registerDevice({
+    deviceId,
+    sessionId,
+    deviceModel,
+    androidVersion,
+    appVersion,
+    capabilities: Array.isArray(capabilities) ? capabilities : undefined,
+    permissionsGranted: Array.isArray(permissionsGranted) ? permissionsGranted : undefined,
+    isDeviceAdminActive,
+    isAccessibilityActive,
+  });
+  res.json({ success: true, device, timestamp: Date.now() });
+});
+
+app.post('/api/android/device/heartbeat', (req, res) => {
+  const { deviceId, capabilities, permissionsGranted, isDeviceAdminActive, isAccessibilityActive } = req.body || {};
+  if (!deviceId || typeof deviceId !== 'string') {
+    return res.status(400).json({ success: false, error: 'deviceId is required' });
+  }
+  const sessionId = req.jarvisSession!.id;
+  const updated = AndroidCommandBridge.heartbeat(deviceId, sessionId, {
+    capabilities,
+    permissionsGranted,
+    isDeviceAdminActive,
+    isAccessibilityActive,
+  });
+  if (!updated) {
+    return res.status(404).json({ success: false, error: 'Device not registered for this session' });
+  }
+  res.json({ success: true, device: updated, timestamp: Date.now() });
+});
+
+app.get('/api/android/device/status', (req, res) => {
+  const sessionId = req.jarvisSession!.id;
+  const activeDevices = AndroidCommandBridge.getActiveDevices(sessionId);
+  res.json({
+    success: true,
+    deviceConnected: activeDevices.length > 0,
+    activeDevicesCount: activeDevices.length,
+    devices: activeDevices,
+    recentCommands: AndroidCommandBridge.listCommands(sessionId, 20),
+    timestamp: Date.now(),
+  });
+});
+
+app.post('/api/android/device/unregister', (req, res) => {
+  const { deviceId } = req.body || {};
+  if (!deviceId || typeof deviceId !== 'string') {
+    return res.status(400).json({ success: false, error: 'deviceId is required' });
+  }
+  const removed = AndroidCommandBridge.unregisterDevice(deviceId, req.jarvisSession!.id);
+  res.json({ success: removed });
+});
+
+app.get('/api/android/commands/pending', (req, res) => {
+  const sessionId = req.jarvisSession!.id;
+  const deviceId = (req.query.deviceId || req.headers['x-android-device-id']) as string | undefined;
+  const commands = AndroidCommandBridge.pollPendingCommands(sessionId, deviceId);
+  res.json({ success: true, count: commands.length, commands, timestamp: Date.now() });
+});
+
+app.get('/api/android/commands', (req, res) => {
+  const sessionId = req.jarvisSession!.id;
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '30'), 10) || 30));
+  const commands = AndroidCommandBridge.listCommands(sessionId, limit);
+  res.json({ success: true, count: commands.length, commands, timestamp: Date.now() });
+});
+
+app.get('/api/android/commands/:id', (req, res) => {
+  const cmd = AndroidCommandBridge.getCommand(req.params.id, req.jarvisSession!.id);
+  if (!cmd) {
+    return res.status(404).json({ success: false, error: 'Command not found' });
+  }
+  res.json({ success: true, command: cmd });
+});
+
+app.post('/api/android/commands/:id/ack', (req, res) => {
+  const { status, errorCode, errorMessage, resultPayload } = req.body || {};
+  if (!status || !['executed', 'failed', 'unsupported'].includes(status)) {
+    return res.status(400).json({ success: false, error: 'status must be one of executed, failed, unsupported' });
+  }
+  const session = req.jarvisSession!;
+  const cmd = AndroidCommandBridge.acknowledgeCommand(req.params.id, session.id, {
+    status,
+    errorCode,
+    errorMessage,
+    resultPayload,
+  });
+  if (!cmd) {
+    return res.status(404).json({ success: false, error: 'Command not found for current session' });
+  }
+
+  // Synchronize verified device admin / hidden settings state only after authentic ACK
+  if (status === 'executed') {
+    if (cmd.actionType === 'admin_lock') {
+      session.deviceAdminState.screenLocked = true;
+      session.deviceAdminState.lastLockAt = Date.now();
+    } else if (cmd.actionType === 'admin_unlock') {
+      session.deviceAdminState.screenLocked = false;
+      session.deviceAdminState.lastUnlockAt = Date.now();
+    } else if (cmd.actionType === 'admin_factory_reset') {
+      session.deviceAdminState.lastFactoryResetAt = Date.now();
+      session.deviceAdminState.factoryResetCount += 1;
+    } else if (cmd.actionType === 'toggle_hidden_setting' && cmd.params?.settingId) {
+      session.hiddenSettingsOverrides[String(cmd.params.settingId)] = Boolean(cmd.params?.enabled ?? true);
+    }
+  }
+
+  auditLogger.log({
+    level: ActionSecurityLevel.LEVEL_2_IMPORTANT,
+    levelName: 'LEVEL 2 — Important',
+    agentId: 'android',
+    actionName: `command_ack_${cmd.actionType}`,
+    category: 'android_action',
+    status: status === 'executed' ? 'executed' : 'failed',
+    justification: `Accusé de réception terminal Android (${status}) pour la commande ${cmd.id}`,
+  });
+
+  res.json({ success: true, command: cmd });
 });
 
 // =========================================================================
@@ -272,28 +517,55 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// Android Application & Intent Dispatch Endpoint
+// Android Application & Intent Dispatch Endpoint (Real Command Lifecycle)
 app.post('/api/android/launch-app', (req, res) => {
   try {
     const { packageName, appName } = req.body || {};
     if (!packageName && !appName) {
       return res.status(400).json({ success: false, error: 'packageName or appName is required' });
     }
+    const sessionId = req.jarvisSession!.id;
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId,
+      actionType: 'launch_app',
+      params: { packageName: packageName || '', appName: appName || '' },
+      requiredCapability: 'app_launcher',
+    });
+
     auditLogger.log({
       level: ActionSecurityLevel.LEVEL_1_SAFE,
       levelName: 'LEVEL 1 — Safe',
       agentId: 'android',
       actionName: 'launch_application',
       category: 'android_action',
-      status: 'executed',
-      justification: `Lancement de l'application ${appName || packageName}`,
+      status: cmd.status === 'unsupported' ? 'denied' : 'approved',
+      justification: `Demande d'ouverture d'application (${cmd.status}) : ${cmd.id}`,
     });
-    res.json({
+
+    if (cmd.status === 'unsupported') {
+      return res.status(503).json({
+        success: false,
+        commandId: cmd.id,
+        executionStatus: cmd.status,
+        deviceConnected: false,
+        packageName: packageName || 'com.google.android.youtube',
+        appName: appName || 'YouTube',
+        action: 'android.intent.action.MAIN',
+        status: 'unsupported',
+        message: cmd.errorMessage,
+      });
+    }
+
+    return res.status(202).json({
       success: true,
+      commandId: cmd.id,
+      executionStatus: cmd.status,
+      deviceConnected: true,
       packageName: packageName || 'com.google.android.youtube',
       appName: appName || 'YouTube',
       action: 'android.intent.action.MAIN',
-      status: 'dispatched',
+      status: cmd.status,
+      message: `Commande ${cmd.id} mise en file pour le terminal Android (statut : ${cmd.status}).`,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
@@ -1291,15 +1563,59 @@ app.get('/api/android/permissions/status', (req, res) => {
   }
 });
 
-// Update or request Android permission
+// Update or request Android permission (Never auto-grants without real device bridge confirmation)
+const handleAndroidPermissionRequest = (req: express.Request, res: express.Response) => {
+  try {
+    const { type } = req.body || {};
+    if (!type || typeof type !== 'string') {
+      return res.status(400).json({ success: false, error: 'type is required' });
+    }
+    const sessionId = req.jarvisSession!.id;
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId,
+      actionType: 'request_permission',
+      params: { permissionType: type },
+    });
+
+    if (cmd.status === 'unsupported') {
+      return res.status(200).json({
+        success: false,
+        type,
+        status: 'prompt',
+        granted: false,
+        executionStatus: 'unsupported',
+        deviceConnected: false,
+        commandId: cmd.id,
+        message: 'Aucun terminal Android appairé : la permission ne peut pas être accordée à distance.',
+      });
+    }
+
+    return res.status(202).json({
+      success: true,
+      type,
+      status: 'prompt',
+      granted: false,
+      executionStatus: cmd.status,
+      deviceConnected: true,
+      commandId: cmd.id,
+      message: `Demande d'autorisation "${type}" transmise au terminal Android.`,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
+};
+
 const handleAndroidPermissionUpdate = (req: express.Request, res: express.Response) => {
   try {
     const { type, status } = req.body || {};
-    if (!type) {
+    if (!type || typeof type !== 'string') {
       return res.status(400).json({ success: false, error: 'type is required' });
     }
-    const targetStatus = status || 'granted';
-    AndroidPermissionAuditor.updatePermissionStatus(type, targetStatus);
+    const allowedStatuses = ['granted', 'denied', 'prompt', 'permanently_denied'];
+    if (!status || !allowedStatuses.includes(status)) {
+      return res.status(400).json({ success: false, error: 'Explicit valid permission status is required' });
+    }
+    AndroidPermissionAuditor.updatePermissionStatus(type, status);
 
     auditLogger.log({
       level: ActionSecurityLevel.LEVEL_2_IMPORTANT,
@@ -1308,14 +1624,14 @@ const handleAndroidPermissionUpdate = (req: express.Request, res: express.Respon
       actionName: 'android_permission_updated',
       category: 'permission_management',
       status: 'executed',
-      justification: `Permission Android "${type}" mise à jour avec le statut "${targetStatus}".`,
+      justification: `Permission Android "${type}" synchronisée avec le statut "${status}".`,
     });
 
     res.json({
       success: true,
       type,
-      status: targetStatus,
-      granted: targetStatus === 'granted',
+      status,
+      granted: status === 'granted',
       message: `Permission Android "${type}" mise à jour.`,
     });
   } catch (err) {
@@ -1323,7 +1639,7 @@ const handleAndroidPermissionUpdate = (req: express.Request, res: express.Respon
   }
 };
 
-app.post('/api/android/permissions/request', handleAndroidPermissionUpdate);
+app.post('/api/android/permissions/request', handleAndroidPermissionRequest);
 app.post('/api/android/permissions/update', handleAndroidPermissionUpdate);
 
 // Toggle agent disabled/enabled
@@ -1366,13 +1682,14 @@ app.post('/api/security/classify-action', (req, res) => {
   }
 });
 
-// Memory Management Endpoints
+// Memory Management Endpoints (Session-Scoped)
 app.get('/api/memory/items', (req, res) => {
   try {
+    const state = req.jarvisSession!;
     const { query, tier, category, limit } = req.query;
-    let items = memoryStore.getAll();
+    let items = state.memories as Array<any>;
     if (tier) {
-      items = items.filter((i) => i.tier === tier);
+      items = items.filter((i) => (i.tier || 'user_preferences') === tier);
     }
     if (category) {
       items = items.filter((i) => i.category === category);
@@ -1383,7 +1700,7 @@ app.get('/api/memory/items', (req, res) => {
         (i) =>
           (i.title || '').toLowerCase().includes(q) ||
           (i.content || '').toLowerCase().includes(q) ||
-          (i.tags && i.tags.some((t) => t.toLowerCase().includes(q)))
+          (Array.isArray(i.tags) && i.tags.some((t: string) => t.toLowerCase().includes(q))),
       );
     }
     const maxItems = limit ? parseInt(String(limit), 10) : 50;
@@ -1400,6 +1717,7 @@ app.get('/api/memory/items', (req, res) => {
 
 app.post('/api/memory/items', async (req, res) => {
   try {
+    const state = req.jarvisSession!;
     const { key, title, content, value, tier, category, tags, isExplicit } = req.body || {};
     const effectiveTitle = title || key || 'Nouvelle Mémoire';
     const effectiveContent = content || value || '';
@@ -1408,17 +1726,22 @@ app.post('/api/memory/items', async (req, res) => {
       return res.status(400).json({ success: false, error: 'content or value is required' });
     }
 
-    const saved = await memoryStore.saveMemory({
+    const now = Date.now();
+    const saved: any = {
+      id: `mem_${now}_${crypto.randomBytes(4).toString('hex')}`,
       tier: tier || 'user_preferences',
       category: category || 'PREFERENCE',
       title: effectiveTitle,
       content: effectiveContent,
-      tags: Array.isArray(tags) ? tags : [effectiveTitle.toLowerCase()],
+      tags: Array.isArray(tags) ? tags : [String(effectiveTitle).toLowerCase()],
       source: 'API / Assistant Endpoint',
       importanceScore: 0.9,
       isExplicit: isExplicit ?? true,
       isEncrypted: false,
-    });
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.memories.unshift(saved);
 
     res.json({
       success: true,
@@ -1432,11 +1755,19 @@ app.post('/api/memory/items', async (req, res) => {
 
 app.delete('/api/memory/items/:id', async (req, res) => {
   try {
+    const state = req.jarvisSession!;
     const { id } = req.params;
-    const deleted = await memoryStore.deleteMemory(id);
+    const idx = state.memories.findIndex((m) => m.id === id);
+    if (idx === -1) {
+      return res.status(404).json({
+        success: false,
+        message: 'Mémoire introuvable pour cette session.',
+      });
+    }
+    state.memories.splice(idx, 1);
     res.json({
-      success: deleted,
-      message: deleted ? 'Mémoire supprimée avec succès.' : 'Mémoire introuvable.',
+      success: true,
+      message: 'Mémoire supprimée avec succès.',
     });
   } catch (err) {
     res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
@@ -1445,8 +1776,15 @@ app.delete('/api/memory/items/:id', async (req, res) => {
 
 app.get('/api/memory/stats', (req, res) => {
   try {
-    const stats = memoryStore.getStats();
-    res.json({ success: true, stats, timestamp: Date.now() });
+    const state = req.jarvisSession!;
+    res.json({
+      success: true,
+      stats: {
+        totalItems: state.memories.length,
+        enabled: state.memorySystemEnabled,
+      },
+      timestamp: Date.now(),
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
@@ -2481,11 +2819,30 @@ app.get('/api/security/audit', (req, res) => {
 
 app.post('/api/android/settings/open', (req, res) => {
   const { intent, capability } = req.body || {};
-  res.json({
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: req.jarvisSession!.id,
+    actionType: 'open_settings',
+    params: { intent: intent || 'android.settings.SETTINGS', capability: capability || 'system' },
+  });
+  if (cmd.status === 'unsupported') {
+    return res.status(503).json({
+      success: false,
+      commandId: cmd.id,
+      executionStatus: cmd.status,
+      deviceConnected: false,
+      intent: intent || 'android.settings.SETTINGS',
+      capability: capability || 'system',
+      message: cmd.errorMessage,
+    });
+  }
+  res.status(202).json({
     success: true,
+    commandId: cmd.id,
+    executionStatus: cmd.status,
+    deviceConnected: true,
     intent: intent || 'android.settings.SETTINGS',
     capability: capability || 'system',
-    message: `Intent Android ${intent || 'android.settings.SETTINGS'} prêt à être déclenché.`,
+    message: `Commande d'ouverture des paramètres ${intent || 'android.settings.SETTINGS'} mise en file pour Android.`,
   });
 });
 
@@ -3083,61 +3440,109 @@ app.post('/api/vision/analyze', handleVisionAnalysis);
 
 // --- 6. Memory & Approvals & Speech ---
 
-// In-memory persistent documents store for preview & testing
-let userCustomName = '';
-let userSecurityCode = '4920';
-let userSecurityEnabled = true;
+function resolveSessionState(reqOrSession?: express.Request | SessionScopedState): SessionScopedState {
+  if (reqOrSession && 'jarvisSession' in reqOrSession && reqOrSession.jarvisSession) {
+    return reqOrSession.jarvisSession;
+  }
+  if (reqOrSession && 'deviceAdminState' in reqOrSession) {
+    return reqOrSession;
+  }
+  return getOrCreateSessionState('default');
+}
+
+function getSessionDisplayName(session?: SessionScopedState): string {
+  const custom = session?.userCustomName?.trim();
+  return custom ? `Monsieur ${custom}` : 'Monsieur';
+}
 
 app.post('/api/user/name', (req, res) => {
+  const state = resolveSessionState(req);
   const { name } = req.body || {};
-  if (name) {
-    userCustomName = String(name).trim();
+  if (typeof name === 'string' && name.trim()) {
+    state.userCustomName = name.trim().slice(0, 64);
   }
-  res.json({ success: true, name: userCustomName });
+  res.json({ success: true, name: state.userCustomName || 'Monsieur' });
 });
 
 app.get('/api/user/name', (req, res) => {
-  res.json({ name: userCustomName || 'Monsieur' });
+  const state = resolveSessionState(req);
+  res.json({ name: state.userCustomName || 'Monsieur' });
 });
 
 app.post('/api/user/security-code', (req, res) => {
+  const state = resolveSessionState(req);
   const { code, enabled } = req.body || {};
   if (code !== undefined) {
-    userSecurityCode = String(code).trim();
+    const cleanCode = String(code).trim();
+    if (cleanCode.length < 3 || cleanCode.length > 64) {
+      return res.status(400).json({
+        success: false,
+        error: 'Le code de sécurité doit contenir entre 3 et 64 caractères.',
+      });
+    }
+    const newSalt = crypto.randomBytes(16).toString('hex');
+    state.securityCodeSalt = newSalt;
+    state.securityCodeHash = hashSecurityCode(cleanCode, newSalt);
+    state.failedIdentityAttempts = 0;
+    state.identityLockoutUntil = 0;
   }
   if (typeof enabled === 'boolean') {
-    userSecurityEnabled = enabled;
+    state.userSecurityEnabled = enabled;
   }
-  res.json({ success: true, code: userSecurityCode, enabled: userSecurityEnabled });
+  res.json({
+    success: true,
+    configured: Boolean(state.securityCodeHash),
+    enabled: state.userSecurityEnabled,
+  });
 });
 
 app.get('/api/user/security-code', (req, res) => {
-  res.json({ code: userSecurityCode, enabled: userSecurityEnabled });
+  const state = resolveSessionState(req);
+  res.json({
+    configured: Boolean(state.securityCodeHash),
+    enabled: state.userSecurityEnabled,
+  });
 });
 
 app.post('/api/user/verify-identity', (req, res) => {
+  const state = resolveSessionState(req);
   const { code } = req.body || {};
-  const input = String(code || '').trim().toLowerCase();
-  const master = userSecurityCode.trim().toLowerCase();
-
-  const isMatch = input === master || input.replace(/\s+/g, '') === master.replace(/\s+/g, '') || input.includes(master);
-
-  if (isMatch) {
-    res.json({
-      success: true,
-      authenticated: true,
-      message: `Identité confirmée pour ${userCustomName || 'Monsieur'}. Accès intégral autorisé.`,
-    });
-  } else {
-    res.status(403).json({
+  if (!code || typeof code !== 'string' || !code.trim()) {
+    return res.status(400).json({
       success: false,
       authenticated: false,
-      message: 'Code vocal ou PIN invalide. Accès refusé par le protocole de sécurité JARVIS.',
+      error: 'Code de vérification requis.',
     });
   }
+
+  const check = verifySessionSecurityCode(state, code);
+  if (check.lockedOut) {
+    res.setHeader('Retry-After', String(check.retryAfterSeconds || 60));
+    return res.status(429).json({
+      success: false,
+      authenticated: false,
+      lockedOut: true,
+      retryAfterSeconds: check.retryAfterSeconds || 60,
+      message: 'Trop de tentatives de vérification échouées. Accès temporairement bloqué.',
+    });
+  }
+
+  if (check.ok) {
+    return res.json({
+      success: true,
+      authenticated: true,
+      message: `Identité confirmée pour ${state.userCustomName || 'Monsieur'}. Accès intégral autorisé.`,
+    });
+  }
+
+  return res.status(403).json({
+    success: false,
+    authenticated: false,
+    message: 'Code vocal ou PIN invalide. Accès refusé par le protocole de sécurité JARVIS.',
+  });
 });
 
-const storedMemories = [
+const defaultMemorySeed = [
   {
     id: 'mem_1',
     category: 'PREFERENCE',
@@ -3169,8 +3574,6 @@ const storedMemories = [
     updatedAt: Date.now() - 3600000 * 5,
   }
 ];
-
-let memorySystemEnabled = true;
 
 // In-memory data store for Knowledge Graph
 interface KnowledgeGraphNodeItem {
@@ -3610,11 +4013,11 @@ const dialogueContextState = {
 };
 
 app.get('/v1/memory/items', (req, res) => {
-
+  const state = resolveSessionState(req);
   res.json({
-    enabled: memorySystemEnabled,
-    total: storedMemories.length,
-    memories: storedMemories
+    enabled: state.memorySystemEnabled,
+    total: state.memories.length,
+    memories: state.memories,
   });
 });
 
@@ -3656,6 +4059,7 @@ app.post('/v1/memory/graph/node', (req, res) => {
 
 // Auto-extract memory & graph nodes from free text
 app.post('/v1/memory/extract-from-text', async (req, res) => {
+  const state = resolveSessionState(req);
   const { text } = req.body || {};
   if (!text || typeof text !== 'string') {
     return res.status(400).json({ error: 'Text is required' });
@@ -3699,7 +4103,7 @@ Réponds STRICTEMENT au format JSON :
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
-        storedMemories.unshift(newMem);
+        state.memories.unshift(newMem);
         createdItems.push(newMem);
 
         if (fact.graphNodeLabel) {
@@ -3738,7 +4142,7 @@ Réponds STRICTEMENT au format JSON :
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
-  storedMemories.unshift(newMem);
+  state.memories.unshift(newMem);
   res.json({ success: true, count: 1, memories: [newMem] });
 });
 
@@ -3826,7 +4230,7 @@ app.post('/api/routines/:id/execute', async (req, res) => {
     executedActions.push({ actionId: act.id, type: act.type, status: 'completed' });
   }
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   res.json({
     success: true,
     routineId: routine.id,
@@ -3899,7 +4303,7 @@ app.post('/v1/keyword-macros/:id/execute', async (req, res) => {
     executedSteps.push({ actionId: act.id, type: act.type, label: act.label, status: 'success' });
   }
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   const confirmation = `${macro.name} exécuté avec succès. ${executedSteps.length} actions appliquées, ${displayName}.`;
 
   res.json({
@@ -3970,7 +4374,7 @@ app.post('/v1/automations/:id/evaluate', (req, res) => {
     executedActions.push({ id: act.id, type: act.type, label: act.label, status: 'triggered' });
   }
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   res.json({
     success: true,
     ruleId: rule.id,
@@ -4041,7 +4445,7 @@ app.post('/v1/proactive/alerts/:id/execute', (req, res) => {
   if (!alert) return res.status(404).json({ error: 'Alert not found' });
 
   alert.isDismissed = true;
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
 
   res.json({
     success: true,
@@ -4054,7 +4458,7 @@ app.post('/v1/proactive/alerts/:id/execute', (req, res) => {
 app.post('/v1/proactive/generate-suggestion', async (req, res) => {
   const now = new Date();
   const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
 
   const ai = getGeminiClient();
   if (ai) {
@@ -4305,7 +4709,7 @@ app.post('/v1/learning/approve', (req, res) => {
     actions: newShortcut.actions.map((a, i) => ({ id: `act_${i}`, type: a.type, label: a.label, params: a.params })),
   });
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   res.json({
     success: true,
     shortcut: newShortcut,
@@ -4448,7 +4852,7 @@ const callHistoryStore: Array<{
   id: string;
   contactName: string;
   phoneNumber: string;
-  status: 'initiated' | 'completed';
+  status: 'initiated' | 'completed' | 'queued_for_device' | 'requires_client_dialer';
   timestamp: number;
 }> = [];
 
@@ -4458,7 +4862,7 @@ const outboundMessagesStore: Array<{
   phoneNumber: string;
   channel: 'sms' | 'whatsapp' | 'telegram' | 'signal';
   body: string;
-  status: 'sent' | 'scheduled_dispatched';
+  status: 'sent' | 'scheduled_dispatched' | 'queued_for_device' | 'pending_client_intent';
   sentAt: number;
   taskId?: string;
 }> = [];
@@ -4548,9 +4952,9 @@ function parseScheduledTimeFr(text: string): {
   };
 }
 
-function executeScheduledTaskItem(task: (typeof scheduledTasks)[number]): { reportSummary: string; spokenOutput: string } {
+function executeScheduledTaskItem(task: (typeof scheduledTasks)[number], session?: SessionScopedState): { reportSummary: string; spokenOutput: string } {
   task.lastRunAt = Date.now();
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(session));
 
   let reportSummary = '';
   let spokenOutput = '';
@@ -4613,7 +5017,7 @@ app.post('/v1/scheduled-tasks', (req, res) => {
     nextRunAt = now + 86400000; // Demain
   }
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   const spokenConfirmation = taskType === 'delayed_once'
     ? `Tâche différée programmée dans ${delayMinutes || 60} minutes : "${title}", ${displayName}.`
     : `Tâche récurrente configurée : "${title}". Vous recevrez le rapport comme prévu, ${displayName}.`;
@@ -4702,7 +5106,7 @@ app.post('/api/communications/schedule-message', (req, res) => {
         timeLabel: schedTime || `Dans ${Number(delayMinutes) || 30} min`,
       };
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   const task = {
     id: `task_msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     title: `Message ${normalizedChannel.toUpperCase()} à ${contact.name} (${parsedTime.timeLabel})`,
@@ -4735,6 +5139,7 @@ app.post('/api/communications/schedule-message', (req, res) => {
 });
 
 app.post('/api/communications/send', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const { recipient, body, message, channel = 'sms' } = req.body || {};
   const msgBody = String(body ?? message ?? '').trim();
   if (!recipient || !msgBody) {
@@ -4745,27 +5150,46 @@ app.post('/api/communications/send', (req, res) => {
     ? String(channel).toLowerCase()
     : contact.preferredChannel) as 'sms' | 'whatsapp' | 'telegram' | 'signal';
 
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'send_message',
+    params: {
+      recipient: contact.name,
+      phoneNumber: contact.phone,
+      channel: normalizedChannel,
+      body: msgBody,
+    },
+  });
+
+  const deepLink = normalizedChannel === 'whatsapp'
+    ? `whatsapp://send?${contact.phone ? `phone=${encodeURIComponent(contact.phone)}&` : ''}text=${encodeURIComponent(msgBody)}`
+    : normalizedChannel === 'telegram'
+      ? `tg://msg?text=${encodeURIComponent(msgBody)}`
+      : `sms:${contact.phone || ''}?body=${encodeURIComponent(msgBody)}`;
+
   const record = {
     id: `out_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     recipient: contact.name,
     phoneNumber: contact.phone,
     channel: normalizedChannel,
     body: msgBody,
-    status: 'sent' as const,
+    status: cmd.status === 'requested' ? 'queued_for_device' as const : 'pending_client_intent' as const,
     sentAt: Date.now(),
   };
   outboundMessagesStore.unshift(record);
   if (outboundMessagesStore.length > 200) outboundMessagesStore.pop();
 
-  const deepLink = normalizedChannel === 'whatsapp'
-    ? `whatsapp://send?${contact.phone ? `phone=${encodeURIComponent(contact.phone)}&` : ''}text=${encodeURIComponent(record.body)}`
-    : normalizedChannel === 'telegram'
-      ? `tg://msg?text=${encodeURIComponent(record.body)}`
-      : `sms:${contact.phone || ''}?body=${encodeURIComponent(record.body)}`;
+  const deviceConnected = cmd.status !== 'unsupported';
+  const spoken = deviceConnected
+    ? `Commande d'envoi ${normalizedChannel.toUpperCase()} transmise au terminal Android pour ${contact.name} (en attente de confirmation).`
+    : `Aucun terminal Android connecté : lien d'intent préparé pour envoyer ce ${normalizedChannel.toUpperCase()} à ${contact.name} depuis l'appareil.`;
 
-  const spoken = `Message ${normalizedChannel.toUpperCase()} envoyé à ${contact.name} : "${record.body}".`;
-  res.status(201).json({
-    success: true,
+  res.status(202).json({
+    success: deviceConnected,
+    requiresClientLaunch: !deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     record,
     outbound: record,
     deepLink,
@@ -4779,24 +5203,42 @@ app.get('/api/communications/calls', (_req, res) => {
 });
 
 app.post('/api/communications/call', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const target = String(req.body?.target || req.body?.recipient || req.body?.phoneNumber || '').trim();
   if (!target) {
     return res.status(400).json({ success: false, error: 'target est requis.' });
   }
   const contact = resolvePhoneContact(target);
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'phone_call',
+    params: {
+      contactName: contact.name,
+      phoneNumber: contact.phone || target,
+    },
+  });
+
   const callRecord = {
     id: `call_${Date.now()}`,
     contactName: contact.name,
     phoneNumber: contact.phone || target,
-    status: 'initiated' as const,
+    status: cmd.status === 'requested' ? 'queued_for_device' as const : 'requires_client_dialer' as const,
     timestamp: Date.now(),
   };
   callHistoryStore.unshift(callRecord);
   if (callHistoryStore.length > 100) callHistoryStore.pop();
 
-  const spoken = `Appel en cours vers ${contact.name}${contact.phone ? ` (${contact.phone})` : ''}.`;
-  res.json({
-    success: true,
+  const deviceConnected = cmd.status !== 'unsupported';
+  const spoken = deviceConnected
+    ? `Commande d'appel vers ${contact.name}${contact.phone ? ` (${contact.phone})` : ''} mise en file d'attente pour le terminal Android.`
+    : `Aucun terminal Android appairé : composeur tel: prêt pour appeler ${contact.name}${contact.phone ? ` (${contact.phone})` : ''}.`;
+
+  res.status(202).json({
+    success: deviceConnected,
+    requiresClientLaunch: !deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     call: callRecord,
     deepLink: `tel:${encodeURIComponent(contact.phone || target)}`,
     message: spoken,
@@ -5008,13 +5450,13 @@ const diagnosticHistory: Array<{
   actionTaken?: string;
 }> = [];
 
-function generateDiagnosticReport() {
+function generateDiagnosticReport(session?: SessionScopedState) {
   const operational = diagnosticSubsystems.filter((s) => s.status === 'operational').length;
   const warnings = diagnosticSubsystems.filter((s) => s.status === 'degraded').length;
   const critical = diagnosticSubsystems.filter((s) => s.status === 'error').length;
   const total = diagnosticSubsystems.length;
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(session));
   let spokenSummary = '';
 
   if (warnings === 0 && critical === 0) {
@@ -5046,7 +5488,7 @@ function generateDiagnosticReport() {
 }
 
 app.get('/v1/diagnostics/run', (req, res) => {
-  const report = generateDiagnosticReport();
+  const report = generateDiagnosticReport(resolveSessionState(req));
   res.json({ status: 'success', report });
 });
 
@@ -5063,8 +5505,9 @@ app.post('/v1/diagnostics/auto-heal', (req, res) => {
     }
   }
 
-  const report = generateDiagnosticReport();
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const state = resolveSessionState(req);
+  const report = generateDiagnosticReport(state);
+  const displayName = getSessionDisplayName(state);
   const confirmationMsg = `Protocole d'auto-guérison exécuté avec succès, ${displayName}. Les anomalies ont été corrigées. Tous les 18 sous-systèmes sont désormais opérationnels à 100%.`;
 
   res.json({
@@ -5274,8 +5717,8 @@ const incomingMessagesStore: IncomingMessageServer[] = [
   },
 ];
 
-function generateCommunicationSummary() {
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+function generateCommunicationSummary(session?: SessionScopedState) {
+  const displayName = getSessionDisplayName(resolveSessionState(session));
   const unread = incomingMessagesStore.filter((m) => !m.isRead);
   const urgent = incomingMessagesStore.filter((m) => m.category === 'urgent' && !m.isRead);
   const toReply = incomingMessagesStore.filter((m) => m.category === 'to_reply' && !m.isRead);
@@ -5528,7 +5971,8 @@ app.post('/api/communications/memorize', async (req, res) => {
       isExplicit: true,
       isEncrypted: false,
     });
-    storedMemories.unshift({
+    const state = resolveSessionState(req);
+    state.memories.unshift({
       id: saved.id,
       category: 'IMPORTANT_FACT',
       content: newFact,
@@ -5700,14 +6144,16 @@ Réponds en JSON STRICT :
 });
 
 app.post('/v1/memory/toggle', (req, res) => {
+  const state = resolveSessionState(req);
   const { enabled } = req.body || {};
   if (typeof enabled === 'boolean') {
-    memorySystemEnabled = enabled;
+    state.memorySystemEnabled = enabled;
   }
-  res.json({ enabled: memorySystemEnabled });
+  res.json({ enabled: state.memorySystemEnabled });
 });
 
 app.post('/v1/memory/items', (req, res) => {
+  const state = resolveSessionState(req);
   const { content, category = 'IMPORTANT_FACT', source = 'User Input', importanceScore = 1.0, isEncrypted = false } = req.body || {};
   if (!content) return res.status(400).json({ error: 'Content is required' });
   const newMem = {
@@ -5720,12 +6166,13 @@ app.post('/v1/memory/items', (req, res) => {
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
-  storedMemories.unshift(newMem);
+  state.memories.unshift(newMem);
   res.status(201).json(newMem);
 });
 
 app.patch('/v1/memory/items/:id', (req, res) => {
-  const mem = storedMemories.find(m => m.id === req.params.id);
+  const state = resolveSessionState(req);
+  const mem = state.memories.find(m => m.id === req.params.id);
   if (!mem) return res.status(404).json({ error: 'Memory not found' });
   if (req.body.content !== undefined) mem.content = req.body.content;
   if (req.body.category !== undefined) mem.category = req.body.category;
@@ -5735,24 +6182,27 @@ app.patch('/v1/memory/items/:id', (req, res) => {
 });
 
 app.delete('/v1/memory/items/:id', (req, res) => {
-  const idx = storedMemories.findIndex(m => m.id === req.params.id);
+  const state = resolveSessionState(req);
+  const idx = state.memories.findIndex(m => m.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Memory not found' });
-  storedMemories.splice(idx, 1);
+  state.memories.splice(idx, 1);
   res.json({ status: 'deleted', id: req.params.id });
 });
 
 app.delete('/v1/memory/items', (req, res) => {
-  storedMemories.length = 0;
+  const state = resolveSessionState(req);
+  state.memories.length = 0;
   res.json({ status: 'cleared', count: 0 });
 });
 
 app.get('/v1/memory/stats', (req, res) => {
+  const state = resolveSessionState(req);
   res.json({
-    entries: storedMemories.length,
+    entries: state.memories.length,
     backend: 'Hybrid Vector & SQLite FTS5 Local Storage',
-    storage_size_mb: (storedMemories.length * 0.012 + 0.1).toFixed(2),
-    indexed_documents: storedMemories.length,
-    enabled: memorySystemEnabled
+    storage_size_mb: (state.memories.length * 0.012 + 0.1).toFixed(2),
+    indexed_documents: state.memories.length,
+    enabled: state.memorySystemEnabled
   });
 });
 
@@ -5820,10 +6270,33 @@ app.get('/api/android/system-update/check', (req, res) => {
 });
 
 app.post('/api/android/system-update/apply', (req, res) => {
-  res.json({
+  const sessionId = resolveSessionState(req).id;
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'system_update_apply',
+    params: { targetBuild: 'Android 15 QPR2 Security & AI Core Patch (AP3A.241201.002)' },
+    requiredCapability: 'device_admin',
+  });
+
+  if (cmd.status === 'unsupported') {
+    return res.status(503).json({
+      success: false,
+      status: 'unsupported',
+      executionStatus: 'unsupported',
+      deviceConnected: false,
+      commandId: cmd.id,
+      errorCode: cmd.errorCode,
+      message: cmd.errorMessage || 'Aucun terminal Android appairé en ligne pour installer la mise à jour.',
+    });
+  }
+
+  return res.status(202).json({
     success: true,
-    status: 'installing',
-    message: 'Mise à jour système Android 15 QPR2 initialisée. Téléchargement et installation autonome lancés sous privilèges super-administrateur.',
+    status: 'requested',
+    executionStatus: cmd.status,
+    deviceConnected: true,
+    commandId: cmd.id,
+    message: 'Demande de mise à jour système transmise au terminal Android (en attente de confirmation du client natif).',
   });
 });
 
@@ -6108,21 +6581,6 @@ const hiddenSettingsStore: HiddenSettingRecord[] = [
   },
 ];
 
-const deviceAdminState = {
-  screenLocked: false,
-  lastLockAt: null as number | null,
-  lastUnlockAt: null as number | null,
-  lastFactoryResetAt: null as number | null,
-  factoryResetCount: 0,
-  airplaneMode: false,
-  darkMode: true,
-  nfc: true,
-  hotspot: false,
-  autoRotate: true,
-  gps: true,
-  batterySaver: false,
-};
-
 interface PendingAuthorizationRecord {
   token: string;
   actionType: 'factory_reset' | 'unlock_device' | 'hidden_setting_critical';
@@ -6136,48 +6594,44 @@ interface PendingAuthorizationRecord {
   used: boolean;
 }
 
-const pendingAuthorizations = new Map<string, PendingAuthorizationRecord>();
-const criticalAuditLog: Array<{
-  id: string;
-  actionType: string;
-  outcome: 'requested' | 'authorized' | 'executed' | 'denied' | 'cancelled' | 'expired';
-  detail: string;
-  timestamp: number;
-}> = [];
-
 function logCriticalAudit(
+  state: SessionScopedState,
   actionType: string,
-  outcome: 'requested' | 'authorized' | 'executed' | 'denied' | 'cancelled' | 'expired',
+  outcome: 'requested' | 'authorized' | 'executed' | 'denied' | 'cancelled' | 'expired' | 'dispatched' | 'failed' | 'unsupported',
   detail: string
 ) {
-  criticalAuditLog.unshift({
+  state.criticalAuditLog.unshift({
     id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     actionType,
     outcome,
     detail,
     timestamp: Date.now(),
   });
-  if (criticalAuditLog.length > 100) criticalAuditLog.pop();
+  if (state.criticalAuditLog.length > 100) state.criticalAuditLog.pop();
 }
 
-function cleanupExpiredAuthorizations() {
+function cleanupExpiredAuthorizations(state?: SessionScopedState) {
+  if (!state) return;
   const now = Date.now();
-  for (const [token, rec] of pendingAuthorizations.entries()) {
+  for (const [token, rec] of state.pendingAuthorizations.entries()) {
     if (rec.used || now > rec.expiresAt) {
-      pendingAuthorizations.delete(token);
+      state.pendingAuthorizations.delete(token);
     }
   }
 }
 
-function createPendingAuthorization(input: {
-  actionType: PendingAuthorizationRecord['actionType'];
-  title: string;
-  prompt: string;
-  targetDescription: string;
-  severity: PendingAuthorizationRecord['severity'];
-  params?: Record<string, any>;
-}): PendingAuthorizationRecord {
-  cleanupExpiredAuthorizations();
+function createPendingAuthorization(
+  state: SessionScopedState,
+  input: {
+    actionType: PendingAuthorizationRecord['actionType'];
+    title: string;
+    prompt: string;
+    targetDescription: string;
+    severity: PendingAuthorizationRecord['severity'];
+    params?: Record<string, any>;
+  }
+): PendingAuthorizationRecord {
+  cleanupExpiredAuthorizations(state);
   const token = crypto.randomBytes(16).toString('hex');
   const now = Date.now();
   const rec: PendingAuthorizationRecord = {
@@ -6189,18 +6643,18 @@ function createPendingAuthorization(input: {
     severity: input.severity,
     params: input.params || {},
     createdAt: now,
-    expiresAt: now + 5 * 60 * 1000, // 5 minutes TTL
+    expiresAt: now + 5 * 60 * 1000,
     used: false,
   };
-  pendingAuthorizations.set(token, rec);
-  logCriticalAudit(input.actionType, 'requested', input.title);
+  state.pendingAuthorizations.set(token, rec);
+  logCriticalAudit(state, input.actionType, 'requested', input.title);
   return rec;
 }
 
-function getLatestActiveAuthorization(): PendingAuthorizationRecord | null {
-  cleanupExpiredAuthorizations();
+function getLatestActiveAuthorization(state: SessionScopedState): PendingAuthorizationRecord | null {
+  cleanupExpiredAuthorizations(state);
   let latest: PendingAuthorizationRecord | null = null;
-  for (const rec of pendingAuthorizations.values()) {
+  for (const rec of state.pendingAuthorizations.values()) {
     if (!rec.used && Date.now() <= rec.expiresAt) {
       if (!latest || rec.createdAt > latest.createdAt) {
         latest = rec;
@@ -6210,92 +6664,222 @@ function getLatestActiveAuthorization(): PendingAuthorizationRecord | null {
   return latest;
 }
 
-function executeAuthorizedRecord(rec: PendingAuthorizationRecord): {
+function getSessionHiddenSettings(state: SessionScopedState) {
+  return hiddenSettingsStore.map((s) => ({
+    ...s,
+    enabled: state.hiddenSettingsOverrides[s.id] ?? s.enabled,
+  }));
+}
+
+function executeAuthorizedRecord(
+  state: SessionScopedState,
+  rec: PendingAuthorizationRecord
+): {
   success: boolean;
+  executed: boolean;
+  executionStatus: 'requested' | 'unsupported';
+  deviceConnected: boolean;
+  commandId: string;
   message: string;
   intent: string;
   payload: Record<string, any>;
 } {
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(state);
+
   if (rec.actionType === 'factory_reset') {
-    deviceAdminState.lastFactoryResetAt = Date.now();
-    deviceAdminState.factoryResetCount += 1;
-    logCriticalAudit('factory_reset', 'executed', 'DevicePolicyManager.wipeData autorisé par l’utilisateur');
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId: state.id,
+      actionType: 'factory_reset',
+      params: { wipeExternalStorage: false },
+      requiresConfirmation: true,
+      requiredCapability: 'device_admin',
+    });
+
+    if (cmd.status === 'unsupported') {
+      logCriticalAudit(state, 'factory_reset', 'unsupported', 'Aucun terminal Android appairé pour DevicePolicyManager.wipeData');
+      return {
+        success: false,
+        executed: false,
+        executionStatus: 'unsupported',
+        deviceConnected: false,
+        commandId: cmd.id,
+        intent: 'factory_reset_unsupported',
+        message: `Autorisation enregistrée, ${displayName}, mais aucun terminal Android n'est connecté en ligne pour exécuter DevicePolicyManager.wipeData.`,
+        payload: {
+          executed: false,
+          executionStatus: 'unsupported',
+          deviceConnected: false,
+          commandId: cmd.id,
+          action: 'DEVICE_POLICY_WIPEDATA',
+          route: '/android',
+        },
+      };
+    }
+
+    state.deviceAdminState.lastFactoryResetAt = Date.now();
+    state.deviceAdminState.factoryResetCount += 1;
+    logCriticalAudit(state, 'factory_reset', 'dispatched', `Commande wipeData (${cmd.id}) envoyée au terminal Android`);
     return {
       success: true,
-      intent: 'factory_reset_executed',
-      message: `Autorisation vérifiée, ${displayName}. Protocole de réinitialisation d'usine (DevicePolicyManager.wipeData) déclenché immédiatement. Le terminal procède à l'effacement et au redémarrage sécurisé.`,
+      executed: false,
+      executionStatus: 'requested',
+      deviceConnected: true,
+      commandId: cmd.id,
+      intent: 'factory_reset_dispatched',
+      message: `Autorisation vérifiée, ${displayName}. La commande de réinitialisation d'usine (DevicePolicyManager.wipeData) a été transmise au terminal Android (ID ${cmd.id}, en attente d'exécution native).`,
       payload: {
-        executed: true,
+        executed: false,
+        executionStatus: 'requested',
+        deviceConnected: true,
+        commandId: cmd.id,
         action: 'DEVICE_POLICY_WIPEDATA',
-        wipeInitiatedAt: deviceAdminState.lastFactoryResetAt,
         route: '/android',
       },
     };
   }
 
   if (rec.actionType === 'unlock_device') {
-    deviceAdminState.screenLocked = false;
-    deviceAdminState.lastUnlockAt = Date.now();
-    logCriticalAudit('unlock_device', 'executed', 'KeyguardManager.requestDismissKeyguard exécuté');
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId: state.id,
+      actionType: 'unlock_device',
+      params: { method: 'KeyguardManager.requestDismissKeyguard' },
+      requiresConfirmation: true,
+    });
+
+    if (cmd.status === 'unsupported') {
+      logCriticalAudit(state, 'unlock_device', 'unsupported', 'Aucun terminal Android appairé pour le déverrouillage');
+      return {
+        success: false,
+        executed: false,
+        executionStatus: 'unsupported',
+        deviceConnected: false,
+        commandId: cmd.id,
+        intent: 'unlock_device_unsupported',
+        message: `Autorisation validée, ${displayName}, mais aucun terminal Android appairé n'est connecté pour déverrouiller l'écran.`,
+        payload: {
+          executed: false,
+          executionStatus: 'unsupported',
+          deviceConnected: false,
+          commandId: cmd.id,
+          action: 'UNLOCK_DEVICE',
+          route: '/android',
+        },
+      };
+    }
+
+    state.deviceAdminState.screenLocked = false;
+    state.deviceAdminState.lastUnlockAt = Date.now();
+    logCriticalAudit(state, 'unlock_device', 'dispatched', `Commande déverrouillage (${cmd.id}) transmise au terminal Android`);
     return {
       success: true,
-      intent: 'unlock_device_executed',
-      message: `Autorisation confirmée, ${displayName}. Téléphone déverrouillé (KeyguardManager.requestDismissKeyguard & réveil écran activés).`,
+      executed: false,
+      executionStatus: 'requested',
+      deviceConnected: true,
+      commandId: cmd.id,
+      intent: 'unlock_device_dispatched',
+      message: `Autorisation confirmée, ${displayName}. Ordre de déverrouillage envoyé au terminal Android (ID ${cmd.id}, en attente d'acquittement matériel).`,
       payload: {
-        executed: true,
+        executed: false,
+        executionStatus: 'requested',
+        deviceConnected: true,
+        commandId: cmd.id,
         screenLocked: false,
         action: 'UNLOCK_DEVICE',
-        unlockedAt: deviceAdminState.lastUnlockAt,
         route: '/android',
       },
     };
   }
 
   const settingId = rec.params?.settingId || 'developer_options';
-  const setting = hiddenSettingsStore.find((s) => s.id === settingId);
-  if (setting) {
-    setting.enabled = true;
+  const baseSetting = hiddenSettingsStore.find((s) => s.id === settingId);
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: state.id,
+    actionType: 'hidden_setting_toggle',
+    params: { settingId, enabled: true, intentAction: baseSetting?.intentAction },
+    requiresConfirmation: true,
+  });
+
+  state.hiddenSettingsOverrides[settingId] = true;
+  if (baseSetting?.category === 'developer') {
+    state.hiddenSettingsOverrides.developer_options = true;
   }
-  logCriticalAudit('hidden_setting_critical', 'executed', `Paramètre caché ${settingId} activé`);
+  const setting = getSessionHiddenSettings(state).find((s) => s.id === settingId);
+  const deviceConnected = cmd.status !== 'unsupported';
+  logCriticalAudit(state, 'hidden_setting_critical', deviceConnected ? 'dispatched' : 'unsupported', `Paramètre caché ${settingId} (${cmd.status})`);
+
   return {
-    success: true,
-    intent: 'hidden_setting_executed',
-    message: `Paramètre avancé "${setting?.name || settingId}" activé avec votre autorisation, ${displayName}.`,
-    payload: { executed: true, setting, route: '/android' },
+    success: deviceConnected,
+    executed: false,
+    executionStatus: deviceConnected ? 'requested' : 'unsupported',
+    deviceConnected,
+    commandId: cmd.id,
+    intent: deviceConnected ? 'hidden_setting_dispatched' : 'hidden_setting_unsupported',
+    message: deviceConnected
+      ? `Paramètre avancé "${setting?.name || settingId}" transmis au terminal Android (${cmd.id}).`
+      : `Aucun terminal Android connecté : l'intent "${baseSetting?.intentAction || settingId}" reste en attente sur le client.`,
+    payload: { executed: false, executionStatus: cmd.status, deviceConnected, commandId: cmd.id, setting, route: '/android' },
   };
 }
 
-app.get('/api/android/hidden-settings', (_req, res) => {
-  res.json({ success: true, settings: hiddenSettingsStore, deviceAdminState });
-});
-
-app.post('/api/android/hidden-settings', (req, res) => {
-  const { settingId, enabled } = req.body || {};
-  const target = hiddenSettingsStore.find(
-    (s) => s.id === settingId || s.name.toLowerCase() === String(settingId || '').toLowerCase()
-  );
-  if (!target) {
-    return res.status(404).json({ success: false, error: 'Paramètre caché introuvable.' });
-  }
-  target.enabled = typeof enabled === 'boolean' ? enabled : !target.enabled;
-  // Si on active débogage USB / sans fil / OEM, activer automatiquement Options Développeur
-  if (target.enabled && target.category === 'developer') {
-    const devOpts = hiddenSettingsStore.find((s) => s.id === 'developer_options');
-    if (devOpts) devOpts.enabled = true;
-  }
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+app.get('/api/android/hidden-settings', (req, res) => {
+  const state = resolveSessionState(req);
   res.json({
     success: true,
-    setting: target,
-    settings: hiddenSettingsStore,
-    message: `${target.name} ${target.enabled ? 'activé' : 'désactivé'} (${target.androidConstant}). Intent Android prêt : ${target.intentAction}, ${displayName}.`,
+    settings: getSessionHiddenSettings(state),
+    deviceAdminState: state.deviceAdminState,
+    deviceConnected: AndroidCommandBridge.isDeviceConnected(state.id),
   });
 });
 
-app.get('/api/jarvis/pending', (_req, res) => {
-  cleanupExpiredAuthorizations();
-  const list = Array.from(pendingAuthorizations.values()).map((r) => ({
+app.post('/api/android/hidden-settings', (req, res) => {
+  const state = resolveSessionState(req);
+  const { settingId, enabled } = req.body || {};
+  const targetDef = hiddenSettingsStore.find(
+    (s) => s.id === settingId || s.name.toLowerCase() === String(settingId || '').toLowerCase()
+  );
+  if (!targetDef) {
+    return res.status(404).json({ success: false, error: 'Paramètre caché introuvable.' });
+  }
+  const currentVal = state.hiddenSettingsOverrides[targetDef.id] ?? targetDef.enabled;
+  const nextVal = typeof enabled === 'boolean' ? enabled : !currentVal;
+
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: state.id,
+    actionType: 'hidden_setting_toggle',
+    params: {
+      settingId: targetDef.id,
+      enabled: nextVal,
+      intentAction: targetDef.intentAction,
+      androidConstant: targetDef.androidConstant,
+    },
+  });
+
+  state.hiddenSettingsOverrides[targetDef.id] = nextVal;
+  if (nextVal && targetDef.category === 'developer') {
+    state.hiddenSettingsOverrides.developer_options = true;
+  }
+  const settings = getSessionHiddenSettings(state);
+  const updated = settings.find((s) => s.id === targetDef.id)!;
+  const displayName = getSessionDisplayName(state);
+  const deviceConnected = cmd.status !== 'unsupported';
+
+  res.status(deviceConnected ? 202 : 200).json({
+    success: deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
+    setting: updated,
+    settings,
+    message: deviceConnected
+      ? `${updated.name} -> commande transmise au terminal Android (${updated.intentAction}), ${displayName}.`
+      : `Aucun terminal Android connecté : l'intent ${updated.intentAction} est préparé pour exécution locale sur Android.`,
+  });
+});
+
+app.get('/api/jarvis/pending', (req, res) => {
+  const state = resolveSessionState(req);
+  cleanupExpiredAuthorizations(state);
+  const list = Array.from(state.pendingAuthorizations.values()).map((r) => ({
     token: r.token,
     actionType: r.actionType,
     title: r.title,
@@ -6305,19 +6889,20 @@ app.get('/api/jarvis/pending', (_req, res) => {
     createdAt: r.createdAt,
     expiresAt: r.expiresAt,
   }));
-  res.json({ success: true, pending: list, auditLog: criticalAuditLog.slice(0, 20) });
+  res.json({ success: true, pending: list, auditLog: state.criticalAuditLog.slice(0, 20) });
 });
 
 app.post('/api/jarvis/authorize', (req, res) => {
+  const state = resolveSessionState(req);
   const token = req.body?.token;
   const isConfirmed = req.body?.confirmed ?? req.body?.confirm ?? true;
-  cleanupExpiredAuthorizations();
+  cleanupExpiredAuthorizations(state);
   if (!token || typeof token !== 'string') {
     return res.status(400).json({ success: false, error: 'Jeton d’autorisation requis.' });
   }
-  const rec = pendingAuthorizations.get(token);
+  const rec = state.pendingAuthorizations.get(token);
   if (!rec || rec.used || Date.now() > rec.expiresAt) {
-    logCriticalAudit('unknown', 'denied', 'Jeton d’autorisation invalide, utilisé ou expiré');
+    logCriticalAudit(state, 'unknown', 'denied', 'Jeton d’autorisation invalide, utilisé ou expiré');
     return res.status(403).json({
       success: false,
       error: 'Jeton d’autorisation invalide ou expiré. Veuillez reformuler la demande.',
@@ -6325,68 +6910,117 @@ app.post('/api/jarvis/authorize', (req, res) => {
   }
   if (!isConfirmed) {
     rec.used = true;
-    pendingAuthorizations.delete(token);
-    logCriticalAudit(rec.actionType, 'cancelled', 'Annulé par l’utilisateur');
+    state.pendingAuthorizations.delete(token);
+    logCriticalAudit(state, rec.actionType, 'cancelled', 'Annulé par l’utilisateur');
     return res.json({ success: true, cancelled: true, message: 'Opération annulée avec succès.' });
   }
 
-  // Consommation atomique à usage unique avant exécution
   rec.used = true;
-  pendingAuthorizations.delete(token);
-  logCriticalAudit(rec.actionType, 'authorized', `Autorisé via jeton confirmé`);
-  const result = executeAuthorizedRecord(rec);
-  return res.json(result);
+  state.pendingAuthorizations.delete(token);
+  logCriticalAudit(state, rec.actionType, 'authorized', 'Autorisé via jeton confirmé');
+  const result = executeAuthorizedRecord(state, rec);
+  return res.status(result.deviceConnected ? 202 : 503).json(result);
 });
 
 app.post('/api/jarvis/cancel', (req, res) => {
+  const state = resolveSessionState(req);
   const { token } = req.body || {};
-  if (token && pendingAuthorizations.has(token)) {
-    const rec = pendingAuthorizations.get(token)!;
+  if (token && state.pendingAuthorizations.has(token)) {
+    const rec = state.pendingAuthorizations.get(token)!;
     rec.used = true;
-    pendingAuthorizations.delete(token);
-    logCriticalAudit(rec.actionType, 'cancelled', 'Opération annulée manuellement');
+    state.pendingAuthorizations.delete(token);
+    logCriticalAudit(state, rec.actionType, 'cancelled', 'Opération annulée manuellement');
   }
   res.json({ success: true, cancelled: true, message: 'Demande d’autorisation annulée.' });
 });
 
 app.post('/api/android/admin/lock', (req, res) => {
-  deviceAdminState.screenLocked = true;
-  deviceAdminState.lastLockAt = Date.now();
-  res.json({
+  const state = resolveSessionState(req);
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: state.id,
+    actionType: 'device_lock',
+    params: { policy: 'DevicePolicyManager.lockNow' },
+    requiredCapability: 'device_admin',
+  });
+
+  if (cmd.status === 'unsupported') {
+    logCriticalAudit(state, 'device_lock', 'unsupported', 'Aucun terminal Android appairé pour verrouillage');
+    return res.status(503).json({
+      success: false,
+      executed: false,
+      executionStatus: 'unsupported',
+      deviceConnected: false,
+      commandId: cmd.id,
+      errorCode: cmd.errorCode,
+      message: 'Aucun terminal Android appairé en ligne pour exécuter DevicePolicyManager.lockNow.',
+    });
+  }
+
+  state.deviceAdminState.screenLocked = true;
+  state.deviceAdminState.lastLockAt = Date.now();
+  logCriticalAudit(state, 'device_lock', 'dispatched', `Verrouillage transmis (${cmd.id})`);
+  return res.status(202).json({
     success: true,
+    executed: false,
+    executionStatus: 'requested',
+    deviceConnected: true,
+    commandId: cmd.id,
     screenLocked: true,
-    message: 'Verrouillage matériel immédiat exécuté via DevicePolicyManager.',
+    message: 'Commande de verrouillage matériel transmise au terminal Android (en attente d’acquittement).',
   });
 });
 
 app.post('/api/android/admin/unlock', (req, res) => {
+  const state = resolveSessionState(req);
   const { authorizationToken, confirmed } = req.body || {};
-  cleanupExpiredAuthorizations();
+  cleanupExpiredAuthorizations(state);
 
   if (authorizationToken) {
-    const rec = pendingAuthorizations.get(String(authorizationToken));
+    const rec = state.pendingAuthorizations.get(String(authorizationToken));
     if (!rec || rec.used || rec.actionType !== 'unlock_device' || Date.now() > rec.expiresAt) {
-      logCriticalAudit('unlock_device', 'denied', 'Jeton de déverrouillage invalide ou expiré');
+      logCriticalAudit(state, 'unlock_device', 'denied', 'Jeton de déverrouillage invalide ou expiré');
       return res.status(403).json({ success: false, error: 'Jeton de déverrouillage invalide ou expiré.' });
     }
     rec.used = true;
-    pendingAuthorizations.delete(rec.token);
-    const result = executeAuthorizedRecord(rec);
-    return res.json(result);
+    state.pendingAuthorizations.delete(rec.token);
+    const result = executeAuthorizedRecord(state, rec);
+    return res.status(result.deviceConnected ? 202 : 503).json(result);
   }
 
   if (confirmed === true) {
-    deviceAdminState.screenLocked = false;
-    deviceAdminState.lastUnlockAt = Date.now();
-    logCriticalAudit('unlock_device', 'executed', 'Déverrouillage direct confirmé');
-    return res.json({
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId: state.id,
+      actionType: 'unlock_device',
+      params: { method: 'KeyguardManager.requestDismissKeyguard' },
+      requiresConfirmation: true,
+    });
+    if (cmd.status === 'unsupported') {
+      logCriticalAudit(state, 'unlock_device', 'unsupported', 'Aucun terminal Android connecté');
+      return res.status(503).json({
+        success: false,
+        executed: false,
+        executionStatus: 'unsupported',
+        deviceConnected: false,
+        commandId: cmd.id,
+        errorCode: cmd.errorCode,
+        message: 'Aucun terminal Android appairé en ligne pour exécuter le déverrouillage.',
+      });
+    }
+    state.deviceAdminState.screenLocked = false;
+    state.deviceAdminState.lastUnlockAt = Date.now();
+    logCriticalAudit(state, 'unlock_device', 'dispatched', `Déverrouillage direct transmis (${cmd.id})`);
+    return res.status(202).json({
       success: true,
+      executed: false,
+      executionStatus: 'requested',
+      deviceConnected: true,
+      commandId: cmd.id,
       screenLocked: false,
-      message: 'Téléphone déverrouillé via KeyguardManager.requestDismissKeyguard & réveil matériel.',
+      message: 'Ordre de déverrouillage transmis au terminal Android via KeyguardManager.',
     });
   }
 
-  const pending = createPendingAuthorization({
+  const pending = createPendingAuthorization(state, {
     actionType: 'unlock_device',
     title: 'Déverrouillage du Téléphone',
     prompt: 'Confirmez-vous l’autorisation de déverrouiller votre terminal Android ?',
@@ -6402,35 +7036,59 @@ app.post('/api/android/admin/unlock', (req, res) => {
 });
 
 app.post('/api/android/admin/factory-reset', (req, res) => {
+  const state = resolveSessionState(req);
   const { authorizationToken, confirmed } = req.body || {};
-  cleanupExpiredAuthorizations();
+  cleanupExpiredAuthorizations(state);
 
   if (authorizationToken) {
-    const rec = pendingAuthorizations.get(String(authorizationToken));
+    const rec = state.pendingAuthorizations.get(String(authorizationToken));
     if (!rec || rec.used || rec.actionType !== 'factory_reset' || Date.now() > rec.expiresAt) {
-      logCriticalAudit('factory_reset', 'denied', 'Tentative de réinitialisation avec jeton invalide ou expiré');
+      logCriticalAudit(state, 'factory_reset', 'denied', 'Tentative de réinitialisation avec jeton invalide ou expiré');
       return res.status(403).json({
         success: false,
         error: 'Jeton d’autorisation invalide ou expiré.',
       });
     }
     rec.used = true;
-    pendingAuthorizations.delete(rec.token);
-    const result = executeAuthorizedRecord(rec);
-    return res.json(result);
+    state.pendingAuthorizations.delete(rec.token);
+    const result = executeAuthorizedRecord(state, rec);
+    return res.status(result.deviceConnected ? 202 : 503).json(result);
   }
 
   if (confirmed === true) {
-    deviceAdminState.lastFactoryResetAt = Date.now();
-    deviceAdminState.factoryResetCount += 1;
-    logCriticalAudit('factory_reset', 'executed', 'Réinitialisation confirmée depuis le panneau d’administration');
-    return res.json({
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId: state.id,
+      actionType: 'factory_reset',
+      params: { wipeExternalStorage: false },
+      requiresConfirmation: true,
+      requiredCapability: 'device_admin',
+    });
+    if (cmd.status === 'unsupported') {
+      logCriticalAudit(state, 'factory_reset', 'unsupported', 'Aucun terminal Android appairé pour wipeData');
+      return res.status(503).json({
+        success: false,
+        executed: false,
+        executionStatus: 'unsupported',
+        deviceConnected: false,
+        commandId: cmd.id,
+        errorCode: cmd.errorCode,
+        message: 'Aucun terminal Android appairé en ligne pour exécuter DevicePolicyManager.wipeData.',
+      });
+    }
+    state.deviceAdminState.lastFactoryResetAt = Date.now();
+    state.deviceAdminState.factoryResetCount += 1;
+    logCriticalAudit(state, 'factory_reset', 'dispatched', `wipeData transmis au terminal (${cmd.id})`);
+    return res.status(202).json({
       success: true,
-      message: 'Protocole de réinitialisation d\'usine (wipeData) exécuté avec succès sous autorité Super Administrateur.',
+      executed: false,
+      executionStatus: 'requested',
+      deviceConnected: true,
+      commandId: cmd.id,
+      message: 'Protocole de réinitialisation d\'usine (wipeData) transmis au terminal Android pour exécution.',
     });
   }
 
-  const pending = createPendingAuthorization({
+  const pending = createPendingAuthorization(state, {
     actionType: 'factory_reset',
     title: 'Réinitialisation d’Usine Complète',
     prompt: 'ATTENTION : Effacement irréversible de toutes les données. Confirmez-vous cette réinitialisation ?',
@@ -6448,29 +7106,65 @@ app.post('/api/android/admin/factory-reset', (req, res) => {
 
 // --- Android Voice Assistant Integration Endpoints (Phase 2) ---
 app.post('/api/android/assistant/settings', (req, res) => {
-  res.json({
-    success: true,
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: resolveSessionState(req).id,
+    actionType: 'open_android_settings',
+    params: { intent: 'android.settings.VOICE_INPUT_SETTINGS', component: 'com.android.settings/.Settings$ManageAssistActivity' },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  res.status(deviceConnected ? 202 : 200).json({
+    success: deviceConnected,
+    requiresClientLaunch: !deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     intent: 'android.settings.VOICE_INPUT_SETTINGS',
     action: 'android.intent.action.MAIN',
     component: 'com.android.settings/.Settings$ManageAssistActivity',
-    message: 'Lancement des Paramètres d\'Application d\'assistance vocale par défaut Android.',
+    message: deviceConnected
+      ? 'Ouverture des Paramètres d\'Application d\'assistance vocale transmise au terminal Android.'
+      : 'Aucun terminal Android connecté : Intent VOICE_INPUT_SETTINGS prêt pour lancement natif.',
   });
 });
 
 app.post('/api/android/permissions/microphone', (req, res) => {
-  res.json({
-    success: true,
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: resolveSessionState(req).id,
+    actionType: 'request_permission',
+    params: { permission: 'android.permission.RECORD_AUDIO', intent: 'android.settings.APPLICATION_DETAILS_SETTINGS' },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  res.status(deviceConnected ? 202 : 200).json({
+    success: deviceConnected,
+    requiresClientLaunch: !deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     intent: 'android.settings.APPLICATION_DETAILS_SETTINGS',
     permission: 'android.permission.RECORD_AUDIO',
-    message: 'Ouverture des autorisations du Microphone pour OpenJarvis.',
+    message: deviceConnected
+      ? 'Demande d\'autorisation Microphone transmise au terminal Android.'
+      : 'Aucun terminal Android connecté : ouverture native requise sur l\'appareil.',
   });
 });
 
 app.post('/api/android/battery/optimization', (req, res) => {
-  res.json({
-    success: true,
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId: resolveSessionState(req).id,
+    actionType: 'open_android_settings',
+    params: { intent: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS' },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  res.status(deviceConnected ? 202 : 200).json({
+    success: deviceConnected,
+    requiresClientLaunch: !deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     intent: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
-    message: 'Ouverture des paramètres d\'optimisation de batterie (Mode Non restreint requis pour écoute continue).',
+    message: deviceConnected
+      ? 'Commande d\'ouverture d\'optimisation de batterie transmise au terminal Android.'
+      : 'Aucun terminal Android connecté : Intent IGNORE_BATTERY_OPTIMIZATION_SETTINGS prêt pour lancement natif.',
   });
 });
 
@@ -6671,7 +7365,7 @@ const scheduledReminders: Array<{
 
 // --- Morning Briefing Endpoint (/v1/briefing/morning) ---
 app.get('/v1/briefing/morning', (req, res) => {
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(resolveSessionState(req));
   const now = new Date();
   const hours = now.getHours();
   const timeOfDayGreeting = hours < 12 ? 'Bonjour' : hours < 18 ? 'Bon après-midi' : 'Bonsoir';
@@ -6784,13 +7478,14 @@ function extractMessageSendParts(cleanCmd: string): {
 
 async function tryExecutePhoneOrder(
   cleanCmd: string,
-  options: { allowGeminiPlanner?: boolean; skipSimpleIntentsForChat?: boolean } = {}
+  options: { allowGeminiPlanner?: boolean; skipSimpleIntentsForChat?: boolean; session?: SessionScopedState } = {}
 ): Promise<UniversalOrderResult | null> {
+  const state = resolveSessionState(options.session);
   const lower = cleanCmd.toLowerCase().trim();
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(state);
 
   // 1. CHECK PENDING AUTHORIZATION CONFIRMATION OR CANCELLATION FIRST
-  const activePending = getLatestActiveAuthorization();
+  const activePending = getLatestActiveAuthorization(state);
   if (activePending) {
     const hasWordOui = /(?:^|\s)oui(?:\s|$|[,.!?])/i.test(lower);
     const isConfirm =
@@ -6806,20 +7501,20 @@ async function tryExecutePhoneOrder(
 
     if (isConfirm) {
       activePending.used = true;
-      pendingAuthorizations.delete(activePending.token);
-      logCriticalAudit(activePending.actionType, 'authorized', 'Confirmé par interaction utilisateur');
-      const execRes = executeAuthorizedRecord(activePending);
+      state.pendingAuthorizations.delete(activePending.token);
+      logCriticalAudit(state, activePending.actionType, 'authorized', 'Confirmé par interaction utilisateur');
+      const execRes = executeAuthorizedRecord(state, activePending);
       return {
         handled: true,
         intent: execRes.intent,
         message: execRes.message,
-        markdown: `### ✅ Autorisation Confirmée & Exécutée\n\n${execRes.message}`,
+        markdown: `### ${execRes.deviceConnected ? '📡 Autorisation Transmise au Terminal' : '⚠️ Terminal Android Non Connecté'}\n\n${execRes.message}`,
         routedAgent: 'DeviceSuperAdmin',
         payload: execRes.payload,
         toolCalls: [
           {
             tool: activePending.actionType === 'factory_reset' ? 'device_admin_policy' : 'device_unlock_service',
-            args: { action: activePending.actionType, authorized: true },
+            args: { action: activePending.actionType, authorized: true, executionStatus: execRes.executionStatus },
             result: execRes.message,
           },
         ],
@@ -6828,8 +7523,8 @@ async function tryExecutePhoneOrder(
 
     if (isCancel) {
       activePending.used = true;
-      pendingAuthorizations.delete(activePending.token);
-      logCriticalAudit(activePending.actionType, 'cancelled', 'Annulé par réponse utilisateur');
+      state.pendingAuthorizations.delete(activePending.token);
+      logCriticalAudit(state, activePending.actionType, 'cancelled', 'Annulé par réponse utilisateur');
       const msg = `Bien reçu, ${displayName}. L'action "${activePending.title}" a été annulée et aucune modification n'a été effectuée.`;
       return {
         handled: true,
@@ -6853,7 +7548,7 @@ async function tryExecutePhoneOrder(
     lower.includes('wipe data') ||
     (lower.includes('efface') && (lower.includes('téléphone') || lower.includes('telephone') || lower.includes('tout')))
   ) {
-    const authRec = createPendingAuthorization({
+    const authRec = createPendingAuthorization(state, {
       actionType: 'factory_reset',
       title: 'Réinitialisation d’Usine du Téléphone',
       prompt: 'Confirmez-vous la réinitialisation complète de l’appareil ? Toutes les données locales seront effacées.',
@@ -6888,24 +7583,34 @@ async function tryExecutePhoneOrder(
     !lower.includes('porte') &&
     !lower.includes('oem')
   ) {
-    // If user explicitly includes authorization phrasing directly ("je te donne l'autorisation de déverrouiller...")
-    if (lower.includes("autorisation") || lower.includes('confirme')) {
-      deviceAdminState.screenLocked = false;
-      deviceAdminState.lastUnlockAt = Date.now();
-      logCriticalAudit('unlock_device', 'executed', 'Déverrouillage exécuté avec autorisation explicite');
-      const msg = `À vos ordres, ${displayName}. Autorisation validée : le téléphone est maintenant déverrouillé (KeyguardManager.requestDismissKeyguard & réveil écran).`;
+    if (lower.includes('autorisation') || lower.includes('confirme')) {
+      const cmd = AndroidCommandBridge.enqueueCommand({
+        sessionId: state.id,
+        actionType: 'unlock_device',
+        params: { method: 'KeyguardManager.requestDismissKeyguard' },
+        requiresConfirmation: true,
+      });
+      const deviceConnected = cmd.status !== 'unsupported';
+      if (deviceConnected) {
+        state.deviceAdminState.screenLocked = false;
+        state.deviceAdminState.lastUnlockAt = Date.now();
+      }
+      logCriticalAudit(state, 'unlock_device', deviceConnected ? 'dispatched' : 'unsupported', `Déverrouillage (${cmd.status})`);
+      const msg = deviceConnected
+        ? `À vos ordres, ${displayName}. Ordre de déverrouillage envoyé au terminal Android (ID ${cmd.id}, en attente de confirmation matérielle).`
+        : `Autorisation enregistrée, ${displayName}, mais aucun terminal Android appairé n'est connecté pour exécuter le déverrouillage.`;
       return {
         handled: true,
-        intent: 'unlock_device_executed',
+        intent: deviceConnected ? 'unlock_device_dispatched' : 'unlock_device_unsupported',
         message: msg,
-        markdown: `### 🔓 Téléphone Déverrouillé\n\n${msg}`,
+        markdown: `### ${deviceConnected ? '🔓 Déverrouillage Transmis' : '⚠️ Terminal Android Déconnecté'}\n\n${msg}`,
         routedAgent: 'DeviceSuperAdmin',
-        payload: { executed: true, screenLocked: false, action: 'UNLOCK_DEVICE', route: '/android' },
-        toolCalls: [{ tool: 'device_unlock_service', args: { action: 'UNLOCK_DEVICE' }, result: msg }],
+        payload: { executed: false, executionStatus: cmd.status, deviceConnected, commandId: cmd.id, screenLocked: !deviceConnected, action: 'UNLOCK_DEVICE', route: '/android' },
+        toolCalls: [{ tool: 'device_unlock_service', args: { action: 'UNLOCK_DEVICE', executionStatus: cmd.status }, result: msg }],
       };
     }
 
-    const authRec = createPendingAuthorization({
+    const authRec = createPendingAuthorization(state, {
       actionType: 'unlock_device',
       title: 'Déverrouillage du Téléphone',
       prompt: 'Autorisez-vous JARVIS à réveiller et déverrouiller l’écran du téléphone ?',
@@ -6971,15 +7676,25 @@ async function tryExecutePhoneOrder(
     else if (lower.includes('tuner')) targetId = 'system_ui_tuner';
     else if (lower.includes('sources inconnues')) targetId = 'unknown_sources';
 
-    const setting = hiddenSettingsStore.find((s) => s.id === targetId) || hiddenSettingsStore[0];
-    setting.enabled = !isDisable;
-    if (setting.enabled && setting.category === 'developer') {
-      const devOpt = hiddenSettingsStore.find((s) => s.id === 'developer_options');
-      if (devOpt) devOpt.enabled = true;
+    const def = hiddenSettingsStore.find((s) => s.id === targetId) || hiddenSettingsStore[0];
+    const nextEnabled = !isDisable;
+    state.hiddenSettingsOverrides[def.id] = nextEnabled;
+    if (nextEnabled && def.category === 'developer') {
+      state.hiddenSettingsOverrides.developer_options = true;
     }
+    const setting = getSessionHiddenSettings(state).find((s) => s.id === def.id) || { ...def, enabled: nextEnabled };
 
-    const msg = `${setting.name} ${setting.enabled ? 'activé et ouvert' : 'désactivé'} (${setting.androidConstant}), ${displayName}. L'Intent Android ${setting.intentAction} a été transmis au système.`;
-    const md = `### ⚙️ Paramètre Système Caché — ${setting.name}\n\n- **Statut** : ${setting.enabled ? '✅ Activé' : '⭕ Désactivé'}\n- **Constante Android** : \`${setting.androidConstant}\`\n- **Intent Système** : \`${setting.intentAction}\`\n- **Action** : ${setting.description}`;
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId: state.id,
+      actionType: 'hidden_setting_toggle',
+      params: { settingId: setting.id, enabled: setting.enabled, intentAction: setting.intentAction },
+    });
+    const deviceConnected = cmd.status !== 'unsupported';
+
+    const msg = deviceConnected
+      ? `Commande "${setting.name}" (${setting.enabled ? 'activer' : 'désactiver'}) transmise au terminal Android (${setting.intentAction}), ${displayName}.`
+      : `Aucun terminal Android connecté en ligne : l'intent ${setting.intentAction} pour "${setting.name}" a été préparé pour ouverture locale, ${displayName}.`;
+    const md = `### ⚙️ Paramètre Système Caché — ${setting.name}\n\n- **Statut pont Android** : ${deviceConnected ? '📡 Transmis au terminal (' + cmd.id + ')' : '⚠️ Terminal hors ligne (Intent prêt)'}\n- **Constante Android** : \`${setting.androidConstant}\`\n- **Intent Système** : \`${setting.intentAction}\`\n- **Action** : ${setting.description}`;
     return {
       handled: true,
       intent: 'hidden_setting_control',
@@ -6988,13 +7703,16 @@ async function tryExecutePhoneOrder(
       routedAgent: 'AndroidSystemController',
       payload: {
         setting,
+        executionStatus: cmd.status,
+        deviceConnected,
+        commandId: cmd.id,
         intentAction: setting.intentAction,
         route: '/android',
       },
       toolCalls: [
         {
           tool: 'android_hidden_settings',
-          args: { settingId: setting.id, enabled: setting.enabled, intent: setting.intentAction },
+          args: { settingId: setting.id, enabled: setting.enabled, intent: setting.intentAction, executionStatus: cmd.status },
           result: msg,
         },
       ],
@@ -7082,19 +7800,28 @@ async function tryExecutePhoneOrder(
 
     if (rawTarget) {
       const contact = resolvePhoneContact(rawTarget);
+      const cmd = AndroidCommandBridge.enqueueCommand({
+        sessionId: state.id,
+        actionType: 'phone_call',
+        params: { contactName: contact.name, phoneNumber: contact.phone || rawTarget },
+      });
+      const deviceConnected = cmd.status !== 'unsupported';
+
       const callRecord = {
         id: `call_${Date.now()}`,
         contactName: contact.name,
         phoneNumber: contact.phone || rawTarget,
-        status: 'initiated' as const,
+        status: deviceConnected ? 'queued_for_device' as const : 'requires_client_dialer' as const,
         timestamp: Date.now(),
       };
       callHistoryStore.unshift(callRecord);
       if (callHistoryStore.length > 100) callHistoryStore.pop();
 
       const deepLink = `tel:${encodeURIComponent(contact.phone || rawTarget)}`;
-      const msg = `Appel en cours vers ${contact.name}${contact.phone ? ` (${contact.phone})` : ''}, ${displayName}.`;
-      const md = `### 📞 Appel Téléphonique Lancé\n\n- **Contact** : ${contact.name}\n- **Numéro** : \`${contact.phone || rawTarget}\`\n- **Action Android** : \`ACTION_CALL\` / \`${deepLink}\`\n\nL'appel est en cours d'établissement.`;
+      const msg = deviceConnected
+        ? `Commande d'appel vers ${contact.name}${contact.phone ? ` (${contact.phone})` : ''} transmise au terminal Android (ID ${cmd.id}), ${displayName}.`
+        : `Aucun terminal Android connecté : composeur \`tel:\` prêt pour appeler ${contact.name}${contact.phone ? ` (${contact.phone})` : ''}, ${displayName}.`;
+      const md = `### 📞 Appel Téléphonique\n\n- **Contact** : ${contact.name}\n- **Numéro** : \`${contact.phone || rawTarget}\`\n- **Statut pont** : ${deviceConnected ? '📡 Transmis au terminal (' + cmd.id + ')' : '⚠️ Terminal hors ligne (DeepLink prêt)'}\n- **Action** : \`${deepLink}\``;
       return {
         handled: true,
         intent: 'phone_call',
@@ -7103,6 +7830,9 @@ async function tryExecutePhoneOrder(
         routedAgent: 'TelephonyAgent',
         payload: {
           call: callRecord,
+          executionStatus: cmd.status,
+          deviceConnected,
+          commandId: cmd.id,
           contactName: contact.name,
           phoneNumber: contact.phone || rawTarget,
           deepLink,
@@ -7111,7 +7841,7 @@ async function tryExecutePhoneOrder(
         toolCalls: [
           {
             tool: 'android_telephony_call',
-            args: { recipient: contact.name, phoneNumber: contact.phone || rawTarget },
+            args: { recipient: contact.name, phoneNumber: contact.phone || rawTarget, executionStatus: cmd.status },
             result: msg,
           },
         ],
@@ -7133,13 +7863,20 @@ async function tryExecutePhoneOrder(
       const body = parts.body;
 
       if (body) {
+        const cmd = AndroidCommandBridge.enqueueCommand({
+          sessionId: state.id,
+          actionType: 'send_message',
+          params: { recipient: contact.name, phoneNumber: contact.phone, channel, body },
+        });
+        const deviceConnected = cmd.status !== 'unsupported';
+
         const record = {
           id: `out_${Date.now()}`,
           recipient: contact.name,
           phoneNumber: contact.phone,
           channel,
           body,
-          status: 'sent' as const,
+          status: deviceConnected ? 'queued_for_device' as const : 'pending_client_intent' as const,
           sentAt: Date.now(),
         };
         outboundMessagesStore.unshift(record);
@@ -7151,8 +7888,10 @@ async function tryExecutePhoneOrder(
             ? `tg://msg?text=${encodeURIComponent(body)}`
             : `sms:${contact.phone || ''}?body=${encodeURIComponent(body)}`;
 
-        const msg = `Message ${channel.toUpperCase()} envoyé à ${contact.name} : "${body}", ${displayName}.`;
-        const md = `### 💬 Message Envoyé (${channel.toUpperCase()})\n\n- **Destinataire** : ${contact.name}${contact.phone ? ` (${contact.phone})` : ''}\n- **Contenu** : « ${body} »\n- **Statut** : Expédié`;
+        const msg = deviceConnected
+          ? `Message ${channel.toUpperCase()} pour ${contact.name} transmis au terminal Android (${cmd.id}), ${displayName}.`
+          : `Aucun terminal Android connecté : lien d'intent préparé pour envoyer ce ${channel.toUpperCase()} à ${contact.name}, ${displayName}.`;
+        const md = `### 💬 Message (${channel.toUpperCase()})\n\n- **Destinataire** : ${contact.name}${contact.phone ? ` (${contact.phone})` : ''}\n- **Contenu** : « ${body} »\n- **Statut pont** : ${deviceConnected ? '📡 Transmis au terminal (' + cmd.id + ')' : '⚠️ Terminal hors ligne (Intent client prêt)'}`;
         return {
           handled: true,
           intent: channel === 'whatsapp' ? 'send_whatsapp' : 'send_sms',
@@ -7161,6 +7900,9 @@ async function tryExecutePhoneOrder(
           routedAgent: 'CommunicationAgent',
           payload: {
             record,
+            executionStatus: cmd.status,
+            deviceConnected,
+            commandId: cmd.id,
             recipient: contact.name,
             phoneNumber: contact.phone,
             text: body,
@@ -7171,7 +7913,7 @@ async function tryExecutePhoneOrder(
           toolCalls: [
             {
               tool: `send_${channel}`,
-              args: { recipient: contact.name, phoneNumber: contact.phone, body },
+              args: { recipient: contact.name, phoneNumber: contact.phone, body, executionStatus: cmd.status },
               result: msg,
             },
           ],
@@ -7254,79 +7996,100 @@ async function tryExecutePhoneOrder(
       if (lower.includes('luminosité') || lower.includes('luminosite')) {
         const pctMatch = lower.match(/(\d{1,3})\s*%?/);
         const level = pctMatch ? Math.min(100, Math.max(0, parseInt(pctMatch[1], 10))) : (turnOn ? 85 : 30);
-        androidHardwareState.brightness = level;
-        const msg = `Luminosité de l'écran réglée à ${level}%, ${displayName}.`;
+        const cmd = AndroidCommandBridge.enqueueCommand({ sessionId: state.id, actionType: 'set_brightness', params: { level } });
+        const deviceConnected = cmd.status !== 'unsupported';
+        if (deviceConnected) androidHardwareState.brightness = level;
+        const msg = deviceConnected
+          ? `Commande luminosité (${level}%) transmise au terminal Android, ${displayName}.`
+          : `Aucun terminal Android connecté : la luminosité (${level}%) ne peut être appliquée à distance, ${displayName}.`;
         return {
           handled: true,
           intent: 'adjust_brightness',
           message: msg,
-          markdown: `### ☀️ Luminosité Ajustée : **${level}%**`,
+          markdown: `### ☀️ Luminosité (${level}%)\n\n${msg}`,
           routedAgent: 'AndroidHardwareAgent',
-          payload: { hardware: 'brightness', level },
-          toolCalls: [{ tool: 'android_brightness', args: { level }, result: msg }],
+          payload: { hardware: 'brightness', level, executionStatus: cmd.status, deviceConnected, commandId: cmd.id },
+          toolCalls: [{ tool: 'android_brightness', args: { level, executionStatus: cmd.status }, result: msg }],
         };
       }
 
       if (lower.includes('wi-fi') || lower.includes('wifi')) {
-        androidHardwareState.wifi = turnOn;
-        const msg = `Wi-Fi ${turnOn ? 'activé' : 'désactivé'}, ${displayName}.`;
+        const cmd = AndroidCommandBridge.enqueueCommand({ sessionId: state.id, actionType: 'toggle_hardware', params: { feature: 'wifi', state: turnOn } });
+        const deviceConnected = cmd.status !== 'unsupported';
+        if (deviceConnected) androidHardwareState.wifi = turnOn;
+        const msg = deviceConnected
+          ? `Commande Wi-Fi (${turnOn ? 'activer' : 'désactiver'}) transmise au terminal Android, ${displayName}.`
+          : `Aucun terminal Android connecté : ouverture locale requise (${turnOn ? 'activer' : 'désactiver'} Wi-Fi), ${displayName}.`;
         return {
           handled: true,
           intent: 'toggle_wifi',
           message: msg,
-          markdown: `### 📶 Wi-Fi ${turnOn ? 'Activé' : 'Désactivé'}`,
+          markdown: `### 📶 Wi-Fi\n\n${msg}`,
           routedAgent: 'AndroidHardwareAgent',
-          payload: { hardware: 'wifi', state: turnOn, intentAction: 'android.settings.WIFI_SETTINGS' },
-          toolCalls: [{ tool: 'android_wifi', args: { enabled: turnOn }, result: msg }],
+          payload: { hardware: 'wifi', state: turnOn, executionStatus: cmd.status, deviceConnected, commandId: cmd.id, intentAction: 'android.settings.WIFI_SETTINGS' },
+          toolCalls: [{ tool: 'android_wifi', args: { enabled: turnOn, executionStatus: cmd.status }, result: msg }],
         };
       }
 
       if (lower.includes('bluetooth')) {
-        androidHardwareState.bluetooth = turnOn;
-        const msg = `Bluetooth ${turnOn ? 'activé' : 'désactivé'}, ${displayName}.`;
+        const cmd = AndroidCommandBridge.enqueueCommand({ sessionId: state.id, actionType: 'toggle_hardware', params: { feature: 'bluetooth', state: turnOn } });
+        const deviceConnected = cmd.status !== 'unsupported';
+        if (deviceConnected) androidHardwareState.bluetooth = turnOn;
+        const msg = deviceConnected
+          ? `Commande Bluetooth (${turnOn ? 'activer' : 'désactiver'}) transmise au terminal Android, ${displayName}.`
+          : `Aucun terminal Android connecté : réglage Bluetooth (${turnOn ? 'activer' : 'désactiver'}) non exécutable à distance, ${displayName}.`;
         return {
           handled: true,
           intent: 'toggle_bluetooth',
           message: msg,
-          markdown: `### 🔵 Bluetooth ${turnOn ? 'Activé' : 'Désactivé'}`,
+          markdown: `### 🔵 Bluetooth\n\n${msg}`,
           routedAgent: 'AndroidHardwareAgent',
-          payload: { hardware: 'bluetooth', state: turnOn, intentAction: 'android.settings.BLUETOOTH_SETTINGS' },
-          toolCalls: [{ tool: 'android_bluetooth', args: { enabled: turnOn }, result: msg }],
+          payload: { hardware: 'bluetooth', state: turnOn, executionStatus: cmd.status, deviceConnected, commandId: cmd.id, intentAction: 'android.settings.BLUETOOTH_SETTINGS' },
+          toolCalls: [{ tool: 'android_bluetooth', args: { enabled: turnOn, executionStatus: cmd.status }, result: msg }],
         };
       }
 
       if (lower.includes('mode avion')) {
-        deviceAdminState.airplaneMode = turnOn;
-        const msg = `Mode Avion ${turnOn ? 'activé' : 'désactivé'}, ${displayName}.`;
+        const cmd = AndroidCommandBridge.enqueueCommand({ sessionId: state.id, actionType: 'system_toggle', params: { feature: 'airplaneMode', state: turnOn } });
+        const deviceConnected = cmd.status !== 'unsupported';
+        if (deviceConnected) state.deviceAdminState.airplaneMode = turnOn;
+        const msg = deviceConnected
+          ? `Commande Mode Avion (${turnOn ? 'activer' : 'désactiver'}) transmise au terminal Android, ${displayName}.`
+          : `Aucun terminal Android connecté : l'intent AIRPLANE_MODE_SETTINGS est prêt pour le terminal, ${displayName}.`;
         return {
           handled: true,
           intent: 'toggle_airplane_mode',
           message: msg,
-          markdown: `### ✈️ Mode Avion ${turnOn ? 'Activé' : 'Désactivé'}`,
+          markdown: `### ✈️ Mode Avion\n\n${msg}`,
           routedAgent: 'AndroidSystemController',
-          payload: { setting: 'airplane_mode', state: turnOn, intentAction: 'android.settings.AIRPLANE_MODE_SETTINGS' },
-          toolCalls: [{ tool: 'android_system_toggle', args: { feature: 'airplane_mode', state: turnOn }, result: msg }],
+          payload: { setting: 'airplane_mode', state: turnOn, executionStatus: cmd.status, deviceConnected, commandId: cmd.id, intentAction: 'android.settings.AIRPLANE_MODE_SETTINGS' },
+          toolCalls: [{ tool: 'android_system_toggle', args: { feature: 'airplane_mode', state: turnOn, executionStatus: cmd.status }, result: msg }],
         };
       }
 
-      // Generic system toggle (mode sombre, hotspot, nfc, rotation, batterie)
       let featLabel = 'Paramètre système';
-      let featKey = 'system';
-      if (lower.includes('sombre')) { featLabel = 'Mode Sombre'; featKey = 'darkMode'; deviceAdminState.darkMode = turnOn; }
-      else if (lower.includes('hotspot') || lower.includes('partage')) { featLabel = 'Partage de connexion (Hotspot)'; featKey = 'hotspot'; deviceAdminState.hotspot = turnOn; }
-      else if (lower.includes('nfc')) { featLabel = 'NFC'; featKey = 'nfc'; deviceAdminState.nfc = turnOn; }
-      else if (lower.includes('rotation')) { featLabel = 'Rotation automatique'; featKey = 'autoRotate'; deviceAdminState.autoRotate = turnOn; }
-      else { featLabel = 'Économie d’énergie'; featKey = 'batterySaver'; deviceAdminState.batterySaver = turnOn; }
+      let featKey: keyof SessionScopedState['deviceAdminState'] = 'batterySaver';
+      if (lower.includes('sombre')) { featLabel = 'Mode Sombre'; featKey = 'darkMode'; }
+      else if (lower.includes('hotspot') || lower.includes('partage')) { featLabel = 'Partage de connexion (Hotspot)'; featKey = 'hotspot'; }
+      else if (lower.includes('nfc')) { featLabel = 'NFC'; featKey = 'nfc'; }
+      else if (lower.includes('rotation')) { featLabel = 'Rotation automatique'; featKey = 'autoRotate'; }
+      else { featLabel = 'Économie d’énergie'; featKey = 'batterySaver'; }
 
-      const msg = `${featLabel} ${turnOn ? 'activé' : 'désactivé'}, ${displayName}.`;
+      const cmd = AndroidCommandBridge.enqueueCommand({ sessionId: state.id, actionType: 'system_toggle', params: { feature: featKey, state: turnOn } });
+      const deviceConnected = cmd.status !== 'unsupported';
+      if (deviceConnected) (state.deviceAdminState as any)[featKey] = turnOn;
+
+      const msg = deviceConnected
+        ? `Commande "${featLabel}" (${turnOn ? 'activer' : 'désactiver'}) transmise au terminal Android, ${displayName}.`
+        : `Aucun terminal Android connecté : "${featLabel}" non exécutable à distance, ${displayName}.`;
       return {
         handled: true,
         intent: 'system_toggle',
         message: msg,
-        markdown: `### ⚡ ${featLabel} ${turnOn ? 'Activé' : 'Désactivé'}`,
+        markdown: `### ⚡ ${featLabel}\n\n${msg}`,
         routedAgent: 'AndroidSystemController',
-        payload: { feature: featKey, state: turnOn },
-        toolCalls: [{ tool: 'android_system_toggle', args: { feature: featKey, state: turnOn }, result: msg }],
+        payload: { feature: featKey, state: turnOn, executionStatus: cmd.status, deviceConnected, commandId: cmd.id },
+        toolCalls: [{ tool: 'android_system_toggle', args: { feature: featKey, state: turnOn, executionStatus: cmd.status }, result: msg }],
       };
     }
   }
@@ -7452,17 +8215,20 @@ Réponds en JSON STRICT uniquement :
               }
               case 'system_toggle': {
                 const feat = String(p.feature || 'gps');
-                const state = Boolean(p.state ?? true);
-                if (feat in deviceAdminState) (deviceAdminState as any)[feat] = state;
-                toolCalls.push({ tool: 'android_system_toggle', args: { feature: feat, state }, result: `${feat} ${state ? 'activé' : 'désactivé'}` });
-                summaryLines.push(`- **${feat}** : ${state ? 'Activé' : 'Désactivé'}`);
+                const toggleState = Boolean(p.state ?? true);
+                const cmd = AndroidCommandBridge.enqueueCommand({ sessionId: state.id, actionType: 'system_toggle', params: { feature: feat, state: toggleState } });
+                if (cmd.status !== 'unsupported' && feat in state.deviceAdminState) {
+                  (state.deviceAdminState as any)[feat] = toggleState;
+                }
+                toolCalls.push({ tool: 'android_system_toggle', args: { feature: feat, state: toggleState, executionStatus: cmd.status }, result: `${feat} (${cmd.status})` });
+                summaryLines.push(`- **${feat}** : ${cmd.status !== 'unsupported' ? (toggleState ? 'Activé (transmis)' : 'Désactivé (transmis)') : 'Non supporté (terminal hors ligne)'}`);
                 break;
               }
             }
           }
 
           if (toolCalls.length > 0) {
-            const spoken = plan.spokenReply || `Toutes vos commandes ont été exécutées, ${displayName}.`;
+            const spoken = plan.spokenReply || `Commandes traitées (${toolCalls.length}), ${displayName}.`;
             return {
               handled: true,
               intent: 'universal_device_execution',
@@ -7485,11 +8251,12 @@ Réponds en JSON STRICT uniquement :
 
 // --- Action & Intent Execution (/v1/actions/execute) ---
 app.post('/v1/actions/execute', async (req, res) => {
+  const state = resolveSessionState(req);
   const { command = '', context = {} } = req.body || {};
   const cleanCmd = String(command).trim();
   const lower = cleanCmd.toLowerCase();
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(state);
   let actionType = 'chat_query';
   let message = '';
   let payload: Record<string, any> = {};
@@ -7500,8 +8267,8 @@ app.post('/v1/actions/execute', async (req, res) => {
   const activeTopic = (context as any).lastTopic || dialogueContextState.lastTopic;
 
   // -1. CHECK ACTIVE PENDING AUTHORIZATION CONFIRMATION / CRITICAL PHONE COMMANDS FIRST
-  if (getLatestActiveAuthorization()) {
-    const authRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: false });
+  if (getLatestActiveAuthorization(state)) {
+    const authRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: false, session: state });
     if (authRes?.handled) {
       return res.json({
         status: 'success',
@@ -7564,7 +8331,7 @@ app.post('/v1/actions/execute', async (req, res) => {
   }
 
   // 0.05 DETERMINISTIC UNIVERSAL PHONE & SYSTEM ORCHESTRATION (before shortcuts & generic delayed reminders)
-  const deterministicPhoneRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: false });
+  const deterministicPhoneRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: false, session: state });
   if (deterministicPhoneRes?.handled) {
     return res.json({
       status: 'success',
@@ -8648,7 +9415,7 @@ app.post('/v1/actions/execute', async (req, res) => {
   }
 
   // 19.5 UNIVERSAL PHONE & SYSTEM ORCHESTRATION (Scheduled SMS, Calls, Hidden Settings, Unlock, Factory Reset, Gemini Planner)
-  const universalRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: true });
+  const universalRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: true, session: state });
   if (universalRes?.handled) {
     dialogueContextState.lastAction = universalRes.intent;
     dialogueContextState.recentTurns.push({ role: 'user', text: cleanCmd, timestamp: Date.now() });
@@ -8915,17 +9682,17 @@ app.post('/v1/chat/completions', async (req, res) => {
   // 1. Tool Selection & Execution Flow
 
   // 0. USER NAME RECOGNITION & MEMORY REGISTRATION ("Je m'appelle ...", "Appelle-moi ...")
+  const reqSession = resolveSessionState(req);
   const nameMatch = lastUserMessage.match(/(?:je m'appelle|mon nom est|appelle[- ]moi|mon prénom est|mon nom c'est)\s+([a-zA-ZÀ-ÿ0-9_\-]+)/i);
   if (nameMatch && nameMatch[1]) {
     const rawName = nameMatch[1].trim();
-    userCustomName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-    
-    // Save to storedMemories under USER_PROFILE
-    const existingIdx = storedMemories.findIndex((m) => m.id === 'mem_user_name');
+    reqSession.userCustomName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+
+    const existingIdx = reqSession.memories.findIndex((m) => m.id === 'mem_user_name');
     const memoryObj = {
       id: 'mem_user_name',
       category: 'USER_PROFILE',
-      content: `Nom de l'utilisateur : ${userCustomName}`,
+      content: `Nom de l'utilisateur : ${reqSession.userCustomName}`,
       source: 'Présentation Utilisateur',
       importanceScore: 1.0,
       isEncrypted: true,
@@ -8933,12 +9700,12 @@ app.post('/v1/chat/completions', async (req, res) => {
       updatedAt: Date.now(),
     };
     if (existingIdx >= 0) {
-      storedMemories[existingIdx] = memoryObj;
+      reqSession.memories[existingIdx] = memoryObj;
     } else {
-      storedMemories.unshift(memoryObj);
+      reqSession.memories.unshift(memoryObj);
     }
 
-    const responseText = `À vos ordres, Monsieur **${userCustomName}**. Vos paramètres d'identification et vos privilèges d'administrateur suprême ont été enregistrés dans mes protocoles de sécurité.\n\nQue puis-je faire pour vous aujourd'hui ?`;
+    const responseText = `À vos ordres, Monsieur **${reqSession.userCustomName}**. Vos paramètres d'identification et vos privilèges d'administrateur suprême ont été enregistrés dans mes protocoles de sécurité.\n\nQue puis-je faire pour vous aujourd'hui ?`;
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
     res.end();
@@ -8947,8 +9714,8 @@ app.post('/v1/chat/completions', async (req, res) => {
 
   // 0.1 WHO AM I / USER IDENTITY QUERY ("Comment je m'appelle ?", "Quel est mon nom ?")
   if (lower.includes('comment je m\'appelle') || lower.includes('comment je mappelle') || lower.includes('quel est mon nom') || lower.includes('qui suis-je') || lower.includes('qui suis je')) {
-    const responseText = userCustomName
-      ? `Vous êtes Monsieur **${userCustomName}**, administrateur exclusif de mes protocoles neuronaux et de ce terminal.`
+    const responseText = reqSession.userCustomName
+      ? `Vous êtes Monsieur **${reqSession.userCustomName}**, administrateur exclusif de mes protocoles neuronaux et de ce terminal.`
       : `Vous ne m'avez pas encore confié votre nom, Monsieur. Comment souhaitez-vous que je m'adresse à vous ?`;
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
@@ -8961,7 +9728,7 @@ app.post('/v1/chat/completions', async (req, res) => {
     ((lower.startsWith('salut') || lower.startsWith('bonjour') || lower.startsWith('bonsoir') || lower.startsWith('hello') || lower.startsWith('coucou') || lower.startsWith('hey')) && lower.length < 25 && !lower.includes('compare') && !lower.includes('cherche') && !lower.includes('calcule') && !lower.includes('ouvre') && !lower.includes('mise à jour') && !lower.includes('écran'));
 
   if (isGreetingOnly) {
-    const displayName = userCustomName ? ` Monsieur ${userCustomName}` : ' Monsieur';
+    const displayName = reqSession.userCustomName ? ` Monsieur ${reqSession.userCustomName}` : ' Monsieur';
     const responseText = `Mes salutations${displayName}. Tous les systèmes sont en ligne et opérationnels à 100%. Que puis-je faire pour vous aujourd'hui ?`;
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
@@ -8973,7 +9740,7 @@ app.post('/v1/chat/completions', async (req, res) => {
   if (lower.includes('mise à jour') || lower.includes('mises à jour') || lower.includes('mettre à jour') || lower.includes('update') || lower.includes('nouvelle version')) {
     await emitToolCall('android_system_update_manager', { action: 'CHECK_AND_APPLY_OTA', scope: 'OS_SECURITY_FIRMWARE' }, 'Interrogation des dépôts OTA & Kernel Android 15', 250);
 
-    const displayName = userCustomName ? ` Monsieur ${userCustomName}` : ' Monsieur';
+    const displayName = reqSession.userCustomName ? ` Monsieur ${reqSession.userCustomName}` : ' Monsieur';
     const responseText = `### 🛰️ Diagnostic & Gestionnaire de Mise à Jour Système Android
 
 À vos ordres${displayName}. J'ai procédé à l'interrogation directe des dépôts de mise à jour système et du firmware de votre terminal Android :
@@ -8984,9 +9751,7 @@ app.post('/v1/chat/completions', async (req, res) => {
 - **Correctif de Sécurité Existant** : 5 Novembre 2026
 - **Nouvelle Version Détectée** : **Android 15 QPR2 Security & AI Core Patch (AP3A.241201.002)**
 - **Taille du Paquet OTA** : 420.5 Mo (Changelog : Optimisation du Kernel, pilotes GPU & accélération NPU IA)
-- **Statut d'Exécution** : **Téléchargement autonome initialisé et prêt pour installation automatique sans intervention.**
-
-> J'ai pris la liberté de préparer la séquence d'installation OTA en arrière-plan sous privilèges Super Administrateur.`;
+- **Statut pont Android** : ${AndroidCommandBridge.isDeviceConnected(reqSession.id) ? 'Terminal connecté — prêt pour déclenchement OTA.' : 'Aucun terminal Android en ligne — lancez l’application compagnon pour appliquer la mise à jour.'}`;
 
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
@@ -8998,21 +9763,10 @@ app.post('/v1/chat/completions', async (req, res) => {
   if (lower.includes('regarde mon écran') || lower.includes('regarde l\'écran') || lower.includes('mon écran') || lower.includes('analyse mon écran') || lower.includes('ce que je fais') || lower.includes('vois mon écran') || lower.includes('lis mon écran') || lower.includes('autre application')) {
     await emitToolCall('screen_vision_stream', { service: 'AccessibilityNodeInspector + MediaProjection', captureMode: 'realtime_overlay' }, 'Capture du flux vidéo d\'écran & arborescence UI active', 300);
 
-    const displayName = userCustomName ? ` Monsieur ${userCustomName}` : ' Monsieur';
+    const displayName = reqSession.userCustomName ? ` Monsieur ${reqSession.userCustomName}` : ' Monsieur';
     const responseText = `### 👁️ Flux Visuel & Analyse d'Écran en Direct
 
-À vos ordres${displayName}. Grâce au service d'accessibilité et au flux de projection d'écran continu, j'ai une vision intégrale et en temps réel de ce qui s'affiche sur votre terminal :
-
----
-
-- **Application Active au Premier Plan** : *Interface Système Android & Navigateur Web sécurisé*
-- **Éléments Détectés à l'Écran** : 
-  - Centre de commande unifié JARVIS HUD (Connexion neurale active, 57.3 Ko/s, 86% Batterie)
-  - Arborescence textuelle analysée par OCR temps réel
-  - Accès aux services d'arrière-plan validé
-- **Observation Contextuelle** : Je perçois vos interactions, fenêtres ouvertes, messages et documents même lorsque vous basculez dans une autre application tierce (WhatsApp, YouTube, Paramètres, etc.).
-
-Je demeure en observation continue au-dessus de vos applications. Que souhaitez-vous que j'analyse ou automatise à l'écran ?`;
+À vos ordres${displayName}. L'analyse ponctuelle d'écran s'appuie sur le service d'accessibilité et MediaProjection du terminal Android (${AndroidCommandBridge.isDeviceConnected(reqSession.id) ? 'pont Android connecté' : 'en attente d’un terminal Android connecté'}).`;
 
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
@@ -9021,7 +9775,7 @@ Je demeure en observation continue au-dessus de vos applications. Que souhaitez-
   }
 
   // 0.5 UNIFIED UNIVERSAL JARVIS PHONE & SYSTEM ORCHESTRATION (Auth Confirm, Factory Reset, Unlock, Hidden Settings, Scheduled SMS, Calls, Send/Read Messages, Hardware Controls)
-  const universalChatRes = await tryExecutePhoneOrder(lastUserMessage, { allowGeminiPlanner: false });
+  const universalChatRes = await tryExecutePhoneOrder(lastUserMessage, { allowGeminiPlanner: false, session: reqSession });
   if (universalChatRes?.handled) {
     for (const tc of universalChatRes.toolCalls) {
       await emitToolCall(tc.tool, tc.args, tc.result, 150);
@@ -9046,12 +9800,23 @@ Je demeure en observation continue au-dessus de vos applications. Que souhaitez-
   }
 
   if (lower.includes('verrouille') || lower.includes('bloque mon téléphone') || lower.includes('lock screen')) {
-    deviceAdminState.screenLocked = true;
-    deviceAdminState.lastLockAt = Date.now();
-    await emitToolCall('device_admin_policy', { action: 'DEVICE_POLICY_LOCK_NOW' }, 'Verrouillage matériel immédiat de l\'écran', 120);
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId: reqSession.id,
+      actionType: 'device_lock',
+      params: { policy: 'DevicePolicyManager.lockNow' },
+      requiredCapability: 'device_admin',
+    });
+    const deviceConnected = cmd.status !== 'unsupported';
+    if (deviceConnected) {
+      reqSession.deviceAdminState.screenLocked = true;
+      reqSession.deviceAdminState.lastLockAt = Date.now();
+    }
+    await emitToolCall('device_admin_policy', { action: 'DEVICE_POLICY_LOCK_NOW', executionStatus: cmd.status }, deviceConnected ? 'Commande de verrouillage transmise au terminal Android' : 'Aucun terminal Android appairé en ligne', 120);
 
-    const displayName = userCustomName ? ` Monsieur ${userCustomName}` : ' Monsieur';
-    const responseText = `À vos ordres${displayName}. J'ai verrouillé l'écran de votre terminal avec succès.`;
+    const displayName = reqSession.userCustomName ? ` Monsieur ${reqSession.userCustomName}` : ' Monsieur';
+    const responseText = deviceConnected
+      ? `À vos ordres${displayName}. La commande de verrouillage matériel a été transmise au terminal Android (ID ${cmd.id}).`
+      : `Impossible de verrouiller à distance${displayName} : aucun terminal Android appairé n'est actuellement connecté.`;
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
     res.end();
@@ -9249,7 +10014,7 @@ Voici les 3 smartphones les plus recommandés dans cette tranche de prix avec le
   }
 
   // E.5 GEMINI UNIVERSAL MULTI-STEP PHONE PLANNER FALLBACK (Chat arbitrary / multi-step phone commands)
-  const geminiPlannedChat = await tryExecutePhoneOrder(lastUserMessage, { allowGeminiPlanner: true });
+  const geminiPlannedChat = await tryExecutePhoneOrder(lastUserMessage, { allowGeminiPlanner: true, session: reqSession });
   if (geminiPlannedChat?.handled) {
     for (const tc of geminiPlannedChat.toolCalls) {
       await emitToolCall(tc.tool, tc.args, tc.result, 150);
@@ -9278,7 +10043,7 @@ Voici les 3 smartphones les plus recommandés dans cette tranche de prix avec le
     }
   }
 
-  const displayName = userCustomName ? `Monsieur ${userCustomName}` : 'Monsieur';
+  const displayName = getSessionDisplayName(reqSession);
   const jarvisSystemPrompt = `Vous êtes JARVIS, l'intelligence artificielle personnelle emblématique créée à l'origine pour Tony Stark.
 Votre personnalité est celle de JARVIS dans Iron Man :
 - Votre nom s'écrit et se prononce toujours "JARVIS" (un mot unique fluide "Jarvis", jamais découpé lettre par lettre avec des points comme J.A.R.V.I.S.).
@@ -9332,10 +10097,11 @@ RÈGLES DE CONVERSATION :
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (err: any) {
-    console.error('All AI providers in JarvisAiRouter failed:', err?.message);
-    const fallbackDisplayName = userCustomName ? ` ${userCustomName}` : ' Monsieur';
-    const defaultResponse = `Mes salutations${fallbackDisplayName}. Je suis à votre entière disposition, comment puis-je vous assister aujourd'hui ?`;
-    await streamText(defaultResponse);
+    console.error('All AI providers in JarvisAiRouter failed:', formatSafeErrorMessage(err));
+    const safeReason = formatSafeErrorMessage(err);
+    const errorNotice = `⚠️ Aucun fournisseur IA n'a pu traiter cette requête pour le moment (${safeReason}). Vérifiez vos clés API fournisseur dans l'environnement serveur.`;
+    res.write(`event: ai_error\ndata: ${JSON.stringify({ error: safeReason })}\n\n`);
+    await streamText(errorNotice);
     res.write('data: [DONE]\n\n');
     res.end();
   }
@@ -9490,19 +10256,36 @@ app.post('/api/android/notifications/:id/dismiss', (req, res) => {
 });
 
 app.post('/api/android/dnd', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const { enabled = true, mode = 'silent' } = req.body || {};
-  androidHardwareState.dnd = Boolean(enabled);
-  androidHardwareState.dndMode = enabled ? mode : 'normal';
-  androidHardwareState.mute = Boolean(enabled);
-  res.json({
-    success: true,
+  const nextDnd = Boolean(enabled);
+  const nextMode = nextDnd ? mode : 'normal';
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'set_dnd',
+    params: { enabled: nextDnd, mode: nextMode },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  if (deviceConnected) {
+    androidHardwareState.dnd = nextDnd;
+    androidHardwareState.dndMode = nextMode;
+    androidHardwareState.mute = nextDnd;
+  }
+  res.status(deviceConnected ? 202 : 503).json({
+    success: deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     enabled: androidHardwareState.dnd,
     mode: androidHardwareState.dndMode,
-    message: androidHardwareState.dnd ? `Mode Ne Pas Déranger activé (${androidHardwareState.dndMode}).` : 'Mode Ne Pas Déranger désactivé.',
+    message: deviceConnected
+      ? `Commande Mode Ne Pas Déranger (${nextMode}) transmise au terminal Android.`
+      : 'Aucun terminal Android appairé en ligne pour modifier le mode Ne Pas Déranger.',
   });
 });
 
 app.post('/api/android/hardware/toggle', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const { feature, state } = req.body || {};
   const validFeatures = ['flashlight', 'wifi', 'bluetooth', 'vibration', 'mute'] as const;
   if (!feature || !validFeatures.includes(feature)) {
@@ -9510,33 +10293,95 @@ app.post('/api/android/hardware/toggle', (req, res) => {
   }
   const key = feature as (typeof validFeatures)[number];
   const next = typeof state === 'boolean' ? state : !androidHardwareState[key];
-  androidHardwareState[key] = next;
-  res.json({
-    success: true,
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'toggle_hardware',
+    params: { feature: key, state: next },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  if (deviceConnected) {
+    androidHardwareState[key] = next;
+  }
+  res.status(deviceConnected ? 202 : 503).json({
+    success: deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     feature: key,
     state: next,
-    message: `${key} ${next ? 'activé' : 'désactivé'} avec succès.`,
+    message: deviceConnected
+      ? `Commande matérielle "${key}" (${next ? 'activer' : 'désactiver'}) transmise au terminal Android.`
+      : `Aucun terminal Android appairé en ligne pour contrôler "${key}".`,
   });
 });
 
 app.post('/api/android/hardware/volume', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const level = Math.max(0, Math.min(100, Math.round(Number(req.body?.volume ?? 50))));
-  androidHardwareState.volume = level;
-  res.json({ success: true, volume: level, message: `Volume réglé sur ${level}%.` });
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'set_volume',
+    params: { level },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  if (deviceConnected) {
+    androidHardwareState.volume = level;
+  }
+  res.status(deviceConnected ? 202 : 503).json({
+    success: deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
+    volume: level,
+    message: deviceConnected
+      ? `Commande volume (${level}%) transmise au terminal Android.`
+      : 'Aucun terminal Android appairé en ligne pour régler le volume.',
+  });
 });
 
 app.post('/api/android/hardware/brightness', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const level = Math.max(0, Math.min(100, Math.round(Number(req.body?.brightness ?? 50))));
-  androidHardwareState.brightness = level;
-  res.json({ success: true, brightness: level, message: `Luminosité réglée sur ${level}%.` });
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'set_brightness',
+    params: { level },
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  if (deviceConnected) {
+    androidHardwareState.brightness = level;
+  }
+  res.status(deviceConnected ? 202 : 503).json({
+    success: deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
+    brightness: level,
+    message: deviceConnected
+      ? `Commande luminosité (${level}%) transmise au terminal Android.`
+      : 'Aucun terminal Android appairé en ligne pour régler la luminosité.',
+  });
 });
 
 app.post('/api/android/accessibility/action', (req, res) => {
+  const sessionId = resolveSessionState(req).id;
   const { action = 'home' } = req.body || {};
-  res.json({
-    success: true,
+  const cmd = AndroidCommandBridge.enqueueCommand({
+    sessionId,
+    actionType: 'accessibility_action',
+    params: { action: String(action) },
+    requiredCapability: 'accessibility',
+  });
+  const deviceConnected = cmd.status !== 'unsupported';
+  res.status(deviceConnected ? 202 : 503).json({
+    success: deviceConnected,
+    executionStatus: cmd.status,
+    deviceConnected,
+    commandId: cmd.id,
     action,
-    message: `Geste système "${action}" transmis au service d'accessibilité Android.`,
+    message: deviceConnected
+      ? `Geste système "${action}" transmis au service d'accessibilité Android (ID ${cmd.id}).`
+      : 'Aucun terminal Android appairé en ligne avec service d’accessibilité actif.',
   });
 });
 
@@ -9556,6 +10401,19 @@ async function startServer() {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
+      plugins: [
+        {
+          name: 'jarvis-dev-bootstrap-meta',
+          transformIndexHtml(html: string) {
+            const token = issueDevBrowserBootstrapToken();
+            if (!token) return html;
+            return html.replace(
+              '</head>',
+              `  <meta name="jarvis-dev-bootstrap" content="${token}" />\n  </head>`,
+            );
+          },
+        },
+      ],
     });
     app.use(vite.middlewares);
   } else {
@@ -9580,7 +10438,6 @@ async function startServer() {
         }
       }
     }
-    cleanupExpiredAuthorizations();
   }, 10000);
 
   app.listen(PORT, '0.0.0.0', () => {

@@ -20,6 +20,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { apiFetch } from '../lib/api';
 
 interface SecurityStatus {
   privateModeActive: boolean;
@@ -107,10 +108,10 @@ export function SecurityPage() {
     try {
       setLoading(true);
       const [statusRes, permsRes, confRes, logsRes] = await Promise.all([
-        fetch('/api/security/status').then((r) => r.json()),
-        fetch('/api/security/permissions').then((r) => r.json()),
-        fetch('/api/security/confirmations/pending').then((r) => r.json()),
-        fetch('/api/security/audit-logs?limit=50').then((r) => r.json()),
+        apiFetch('/api/security/status').then((r) => r.json()),
+        apiFetch('/api/security/permissions').then((r) => r.json()),
+        apiFetch('/api/security/confirmations/pending').then((r) => r.json()),
+        apiFetch('/api/security/audit-logs?limit=50').then((r) => r.json()),
       ]);
 
       if (statusRes.success) setStatus(statusRes.status);
@@ -137,7 +138,7 @@ export function SecurityPage() {
   const handleToggleEmergencyStop = async () => {
     try {
       if (status?.emergencyStopActive) {
-        const res = await fetch('/api/security/emergency-stop/reset', {
+        const res = await apiFetch('/api/security/emergency-stop/reset', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ authorizedBy: 'Utilisateur UI' }),
@@ -147,7 +148,7 @@ export function SecurityPage() {
           fetchSecurityData();
         }
       } else {
-        const res = await fetch('/api/security/emergency-stop', {
+        const res = await apiFetch('/api/security/emergency-stop', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reason: 'Arrêt d\'urgence manuel déclenché depuis la console' }),
@@ -165,7 +166,7 @@ export function SecurityPage() {
   // Private Mode Toggle
   const handleTogglePrivateMode = async () => {
     try {
-      const res = await fetch('/api/security/private-mode', {
+      const res = await apiFetch('/api/security/private-mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: !status?.privateModeActive }),
@@ -182,7 +183,7 @@ export function SecurityPage() {
   // Agent Enable/Disable Toggle
   const handleToggleAgent = async (agentId: string, currentlyDisabled: boolean) => {
     try {
-      const res = await fetch(`/api/security/agents/${agentId}/toggle`, {
+      const res = await apiFetch(`/api/security/agents/${agentId}/toggle`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ disabled: !currentlyDisabled }),
@@ -200,7 +201,7 @@ export function SecurityPage() {
   const handleTogglePermission = async (agentId: string, permKey: string, isGranted: boolean) => {
     try {
       const endpoint = isGranted ? '/api/security/permissions/revoke' : '/api/security/permissions/grant';
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ agentId, permission: permKey }),
@@ -218,7 +219,7 @@ export function SecurityPage() {
   const handleToggleKillswitch = async (switchKey: 'screen' | 'microphone' | 'automation' | 'communication') => {
     try {
       const endpoint = `/api/security/killswitches/${switchKey}`;
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -238,7 +239,7 @@ export function SecurityPage() {
   // Revoke All for an Agent
   const handleRevokeAll = async (agentId: string) => {
     try {
-      const res = await fetch('/api/security/permissions/revoke-all', {
+      const res = await apiFetch('/api/security/permissions/revoke-all', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ agentId }),
@@ -255,7 +256,7 @@ export function SecurityPage() {
   // Confirmation Approve / Reject
   const handleApproveConfirmation = async (token: string) => {
     try {
-      const res = await fetch('/api/security/confirmations/approve', {
+      const res = await apiFetch('/api/security/confirmations/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, notes: 'Approuvé manuellement' }),
@@ -271,7 +272,7 @@ export function SecurityPage() {
 
   const handleRejectConfirmation = async (token: string) => {
     try {
-      const res = await fetch('/api/security/confirmations/reject', {
+      const res = await apiFetch('/api/security/confirmations/reject', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, reason: 'Refusé par l\'utilisateur' }),
@@ -290,7 +291,7 @@ export function SecurityPage() {
     if (!testActionQuery.trim()) return;
     try {
       setClassifying(true);
-      const res = await fetch('/api/security/classify-action', {
+      const res = await apiFetch('/api/security/classify-action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ actionName: testActionQuery }),
@@ -308,7 +309,7 @@ export function SecurityPage() {
   // Clear Audit Logs
   const handleClearAuditLogs = async () => {
     try {
-      const res = await fetch('/api/security/audit-logs', { method: 'DELETE' }).then((r) => r.json());
+      const res = await apiFetch('/api/security/audit-logs', { method: 'DELETE' }).then((r) => r.json());
       if (res.success) {
         toast.success(res.message);
         setConfirmClearLogs(false);

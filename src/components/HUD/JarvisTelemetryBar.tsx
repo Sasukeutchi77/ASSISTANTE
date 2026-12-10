@@ -11,6 +11,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
+import { apiFetch } from '../../lib/api';
 
 interface JarvisTelemetryBarProps {
   onOpenMemory?: () => void;
@@ -49,7 +50,7 @@ export const JarvisTelemetryBar: React.FC<JarvisTelemetryBarProps> = ({
     const checkStats = async () => {
       try {
         const start = performance.now();
-        const res = await fetch('/v1/memory/items');
+        const res = await apiFetch('/v1/memory/items');
         const end = performance.now();
         if (res.ok) {
           const data = await res.json();

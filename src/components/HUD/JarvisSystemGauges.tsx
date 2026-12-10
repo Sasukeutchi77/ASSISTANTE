@@ -9,6 +9,7 @@ import {
   Activity,
   Layers,
 } from 'lucide-react';
+import { apiFetch } from '../../lib/api';
 
 interface CircularGaugeProps {
   percentage: number;
@@ -163,7 +164,7 @@ export const JarvisSystemGauges: React.FC<{ ecoMode?: boolean; className?: strin
       // Network latency estimation
       if (typeof performance !== 'undefined') {
         const start = performance.now();
-        fetch('/api/health', { method: 'HEAD' })
+        apiFetch('/api/health', { method: 'HEAD' })
           .then(() => {
             const ms = Math.max(8, Math.round(performance.now() - start));
             setNetworkPing(ms);

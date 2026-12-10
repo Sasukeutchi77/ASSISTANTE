@@ -6,6 +6,7 @@ import com.openjarvis.android.core.engine.InferenceEngine
 import com.openjarvis.android.core.engine.ProviderType
 import com.openjarvis.android.core.engine.StreamChunk
 import com.openjarvis.android.logging.JarvisLogger
+import com.openjarvis.android.storage.SecureVault
 import com.openjarvis.android.storage.database.entity.DocumentEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit
  */
 class LanOpenJarvisEngine(
     private val configManager: ConfigManager,
+    private val secureVault: SecureVault? = null,
     override val modelName: String = "qwen2.5:7b"
 ) : InferenceEngine {
 
@@ -96,10 +98,14 @@ class LanOpenJarvisEngine(
         }
 
         val body = requestJson.toString().toRequestBody("application/json".toMediaType())
-        val request = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url(url)
             .post(body)
-            .build()
+        val serverApiKey = secureVault?.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)?.trim().orEmpty()
+        if (serverApiKey.isNotEmpty()) {
+            reqBuilder.addHeader("Authorization", "Bearer $serverApiKey")
+        }
+        val request = reqBuilder.build()
 
         try {
             client.newCall(request).execute().use { response ->

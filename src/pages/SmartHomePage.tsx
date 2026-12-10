@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SmartHomeDevice } from '../types';
+import { apiFetch } from '../lib/api';
 
 export function SmartHomePage() {
   const [devices, setDevices] = useState<SmartHomeDevice[]>([]);
@@ -37,7 +38,7 @@ export function SmartHomePage() {
   const fetchDevices = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/smart-home/devices');
+      const res = await apiFetch('/api/smart-home/devices');
       const data = await res.json();
       if (data.devices) {
         setDevices(data.devices);
@@ -61,7 +62,7 @@ export function SmartHomePage() {
     );
 
     try {
-      const res = await fetch('/api/smart-home/action', {
+      const res = await apiFetch('/api/smart-home/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deviceId: device.id, state: newState }),
@@ -84,7 +85,7 @@ export function SmartHomePage() {
     );
 
     try {
-      await fetch('/api/smart-home/action', {
+      await apiFetch('/api/smart-home/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deviceId: device.id, value: newValue }),
@@ -96,7 +97,7 @@ export function SmartHomePage() {
 
   const handleQuickAction = async (action: 'all_lights_off' | 'all_lights_on' | 'room_off' | 'room_on', room?: string) => {
     try {
-      const res = await fetch('/api/smart-home/action', {
+      const res = await apiFetch('/api/smart-home/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, room }),

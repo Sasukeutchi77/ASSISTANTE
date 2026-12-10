@@ -233,6 +233,7 @@ export class GeminiProvider implements AIProvider {
 
     const client = this.getClient();
     const initialModel = this.resolveModel(options.model);
+    const timeoutMs = options.timeoutMs || parseInt((typeof process !== 'undefined' && process.env?.AI_TIMEOUT_MS) || '20000', 10);
     const formattedContents = this.formatContents(options.messages);
 
     const candidateModels = [
@@ -244,12 +245,18 @@ export class GeminiProvider implements AIProvider {
 
     let lastError: any = null;
     for (const currentModel of candidateModels) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const res = await client.models.generateContent({
-          model: currentModel,
-          contents: formattedContents,
-          config: this.buildConfig(currentModel, options.systemPrompt, options.temperature ?? 0.7),
-        });
+        const res = await Promise.race([
+          client.models.generateContent({
+            model: currentModel,
+            contents: formattedContents,
+            config: this.buildConfig(currentModel, options.systemPrompt, options.temperature ?? 0.7),
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`Gemini request timed out after ${timeoutMs}ms`)), timeoutMs);
+          }),
+        ]);
 
         return {
           text: res.text || '',
@@ -257,21 +264,26 @@ export class GeminiProvider implements AIProvider {
         };
       } catch (err: any) {
         lastError = err;
+        if (err?.status === 401 || err?.message?.includes('API key not valid')) {
+          throw new Error('Gemini Authentication failed (401): Invalid GEMINI_API_KEY');
+        }
         const isRetriable =
-          err.status === 503 ||
-          err.status === 429 ||
-          err.status === 404 ||
-          err.status === 500 ||
-          err.message?.includes('high demand') ||
-          err.message?.includes('UNAVAILABLE') ||
-          err.message?.includes('RESOURCE_EXHAUSTED') ||
-          err.message?.includes('not found');
+          err?.status === 503 ||
+          err?.status === 429 ||
+          err?.status === 404 ||
+          err?.status === 500 ||
+          err?.message?.includes('high demand') ||
+          err?.message?.includes('UNAVAILABLE') ||
+          err?.message?.includes('RESOURCE_EXHAUSTED') ||
+          err?.message?.includes('not found');
 
         if (isRetriable && currentModel !== candidateModels[candidateModels.length - 1]) {
           console.warn(`[GeminiProvider] Model '${currentModel}' failed (${err.message?.slice(0, 80)}), trying fallback model...`);
           continue;
         }
         throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
 

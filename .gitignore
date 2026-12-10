@@ -64,7 +64,10 @@ MagicMock/
 # MkDocs build output
 site/
 
-# Frontend
+# Frontend & Node
+node_modules/
+.vite/
+coverage/
 frontend/node_modules/
 frontend/dist/
 

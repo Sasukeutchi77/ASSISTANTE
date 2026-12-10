@@ -23,6 +23,7 @@ import {
 import { toast } from 'sonner';
 import { WebBrowsingResult } from '../types';
 import { SearchPlan, WebSearchService } from '../lib/services/web-search-service';
+import { apiFetch } from '../lib/api';
 
 export function WebSearchPage() {
   const [query, setQuery] = useState('');
@@ -54,7 +55,7 @@ export function WebSearchPage() {
 
   const fetchCacheStats = async () => {
     try {
-      const res = await fetch('/api/research/cache/stats');
+      const res = await apiFetch('/api/research/cache/stats');
       if (res.ok) {
         const data = await res.json();
         if (data.stats) setCacheStats(data.stats);
@@ -66,7 +67,7 @@ export function WebSearchPage() {
 
   const handleClearCache = async () => {
     try {
-      await fetch('/api/research/cache/clear', { method: 'POST' });
+      await apiFetch('/api/research/cache/clear', { method: 'POST' });
       WebSearchService.clearCache();
       toast.success('Cache de recherche réinitialisé');
       fetchCacheStats();
@@ -86,7 +87,7 @@ export function WebSearchPage() {
 
     try {
       // 1. Generate search plan
-      const planRes = await fetch('/api/research/plan', {
+      const planRes = await apiFetch('/api/research/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: searchQuery }),
@@ -97,7 +98,7 @@ export function WebSearchPage() {
       }
 
       // 2. Execute web search
-      const res = await fetch('/api/web-search', {
+      const res = await apiFetch('/api/web-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -159,7 +160,7 @@ export function WebSearchPage() {
     setUrlInput(link);
 
     try {
-      const res = await fetch('/api/web/browse', {
+      const res = await apiFetch('/api/web/browse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: link.trim() }),
@@ -178,7 +179,7 @@ export function WebSearchPage() {
 
   const handleSaveToMemory = async (title: string, summary: string) => {
     try {
-      const res = await fetch('/v1/memory/items', {
+      const res = await apiFetch('/v1/memory/items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

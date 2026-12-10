@@ -60,7 +60,7 @@ class OpenJarvisCoreBridge(
     private val geminiEngine = GeminiCloudEngine(secureVault)
     private val openAiEngine = OpenAICloudEngine(secureVault)
     private val anthropicEngine = AnthropicCloudEngine(secureVault)
-    private val lanEngine = LanOpenJarvisEngine(configManager)
+    private val lanEngine = LanOpenJarvisEngine(configManager, secureVault)
 
     // Conversation history kept in memory for contextual turns
     private val conversationHistory = mutableListOf<EngineMessage>()

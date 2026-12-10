@@ -62,6 +62,7 @@ export class DeepgramVoiceService implements IVoiceProvider {
       const apiKey = process.env.DEEPGRAM_API_KEY;
       const res = await fetch('https://api.deepgram.com/v1/projects', {
         headers: { Authorization: `Token ${apiKey}` },
+        signal: AbortSignal.timeout(8000),
       });
       return res.ok;
     } catch {

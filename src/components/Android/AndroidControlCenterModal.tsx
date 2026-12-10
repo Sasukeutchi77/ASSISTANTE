@@ -91,7 +91,7 @@ export function AndroidControlCenterModal({ isOpen, onClose, onOpenConfirmation 
 
   const refreshReminders = async () => {
     try {
-      const res = await fetch('/v1/reminders');
+      const res = await apiFetch('/v1/reminders');
       if (res.ok) {
         const data = await res.json();
         setReminders(data.reminders || []);
@@ -150,22 +150,28 @@ export function AndroidControlCenterModal({ isOpen, onClose, onOpenConfirmation 
       'vibration',
       'geolocation',
     ];
+    let grantedCount = 0;
     for (const t of types) {
-      await AndroidBridge.requestPermission(t);
+      const r = await AndroidBridge.requestPermission(t);
+      if (r.granted) grantedCount += 1;
     }
     await refreshPermissions();
-    toast.success('Accès complet accordé à J.A.R.V.I.S.');
+    if (grantedCount === types.length) {
+      toast.success('Accès complet accordé à J.A.R.V.I.S.');
+    } else if (grantedCount > 0) {
+      toast.info(`${grantedCount}/${types.length} autorisations accordées. Les droits natifs nécessitent un terminal Android appairé.`);
+    } else {
+      toast.error('Aucune nouvelle autorisation accordée (terminal Android appairé requis).');
+    }
   };
 
   const handleLockPhone = async () => {
     AndroidBridge.vibrate('heavy');
-    try {
-      const res = await apiFetch('/api/android/admin/lock', { method: 'POST' });
-      if (res.ok) {
-        toast.success('Verrouillage matériel immédiat exécuté.');
-      }
-    } catch {
-      toast.error('Erreur lors du verrouillage');
+    const res = await AndroidBridge.lockDevice();
+    if (res.success) {
+      toast.success(res.message);
+    } else {
+      toast.error(res.message || 'Impossible de verrouiller sans terminal Android connecté.');
     }
   };
 
@@ -185,7 +191,11 @@ export function AndroidControlCenterModal({ isOpen, onClose, onOpenConfirmation 
     }
     try {
       const res = await AndroidBridge.unlockDevice(undefined, true);
-      toast.success(res.message);
+      if (res.success) {
+        toast.success(res.message);
+      } else {
+        toast.error(res.message);
+      }
     } catch (e: any) {
       toast.error(e?.message || 'Erreur lors du déverrouillage');
     }

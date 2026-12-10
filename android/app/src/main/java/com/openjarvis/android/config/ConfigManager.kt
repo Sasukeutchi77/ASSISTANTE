@@ -57,4 +57,8 @@ class ConfigManager(context: Context) {
         _config.value = newConfig
         JarvisLogger.i("ConfigManager", "Configuration updated: mode=${newConfig.executionMode}")
     }
+
+    fun getLanServerUrl(): String {
+        return _config.value.lanServerUrl
+    }
 }

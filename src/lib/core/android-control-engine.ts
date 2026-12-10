@@ -8,7 +8,7 @@
  */
 
 import { IAndroidControlEngine, AndroidCommand, AndroidCommandResult } from './types.js';
-import { ANDROID_APPS } from '../android-bridge.js';
+import { ANDROID_APPS, AndroidBridge } from '../android-bridge.js';
 import { apiFetch } from '../api.js';
 
 export class AndroidControlEngine implements IAndroidControlEngine {
@@ -66,24 +66,14 @@ export class AndroidControlEngine implements IAndroidControlEngine {
       };
     }
 
-    if (typeof window !== 'undefined') {
-      const intentUrl = `intent:#Intent;package=${app.packageName};end`;
-      try {
-        window.location.href = app.urlScheme || intentUrl;
-      } catch {
-        if (app.webFallbackUrl) {
-          window.open(app.webFallbackUrl, '_blank');
-        }
-      }
-    }
-
+    const res = await AndroidBridge.openApp(app.id);
     return {
-      success: true,
+      success: res.success,
       action: 'launch_app',
-      message: `Lancement de l'application ${app.name} (${app.packageName}).`,
-      nativeExecuted: true,
+      message: res.message,
+      nativeExecuted: Boolean(res.deviceConnected),
       timestamp: Date.now(),
-      data: { app },
+      data: { app, executionStatus: res.executionStatus, deviceConnected: res.deviceConnected },
     };
   }
 
@@ -97,21 +87,22 @@ export class AndroidControlEngine implements IAndroidControlEngine {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ feature, state }),
       });
-      const res = await response.json();
+      const res = await response.json().catch(() => ({}));
+      const ok = Boolean(response.ok && res?.success);
 
       return {
-        success: res?.success ?? true,
+        success: ok,
         action: `toggle_${feature}`,
-        message: res?.message || `Contrôle matériel "${feature}" exécuté.`,
-        nativeExecuted: true,
+        message: res?.message || res?.error || `Aucun terminal Android connecté pour "${feature}".`,
+        nativeExecuted: Boolean(res?.deviceConnected),
         timestamp: Date.now(),
         data: res,
       };
-    } catch {
+    } catch (err: any) {
       return {
-        success: true,
+        success: false,
         action: `toggle_${feature}`,
-        message: `Commande de bascule "${feature}" transmise au sous-système Android.`,
+        message: err?.message || `Impossible de joindre le contrôleur matériel pour "${feature}".`,
         nativeExecuted: false,
         timestamp: Date.now(),
       };
@@ -121,45 +112,61 @@ export class AndroidControlEngine implements IAndroidControlEngine {
   public async setDeviceVolume(levelPercent: number): Promise<AndroidCommandResult> {
     const level = Math.max(0, Math.min(100, Math.round(levelPercent)));
     try {
-      await apiFetch('/api/android/hardware/volume', {
+      const response = await apiFetch('/api/android/hardware/volume', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ volume: level }),
       });
-    } catch {
-      // ignore
+      const res = await response.json().catch(() => ({}));
+      const ok = Boolean(response.ok && res?.success);
+      return {
+        success: ok,
+        action: 'set_volume',
+        message: res?.message || (ok ? `Volume sonore configuré à ${level}%.` : 'Aucun terminal Android appairé pour régler le volume.'),
+        nativeExecuted: Boolean(res?.deviceConnected),
+        timestamp: Date.now(),
+        data: { level, ...res },
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        action: 'set_volume',
+        message: err?.message || 'Service audio inaccessible.',
+        nativeExecuted: false,
+        timestamp: Date.now(),
+        data: { level },
+      };
     }
-
-    return {
-      success: true,
-      action: 'set_volume',
-      message: `Volume sonore configuré à ${level}%.`,
-      nativeExecuted: true,
-      timestamp: Date.now(),
-      data: { level },
-    };
   }
 
   public async setDeviceBrightness(levelPercent: number): Promise<AndroidCommandResult> {
     const level = Math.max(0, Math.min(100, Math.round(levelPercent)));
     try {
-      await apiFetch('/api/android/hardware/brightness', {
+      const response = await apiFetch('/api/android/hardware/brightness', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brightness: level }),
       });
-    } catch {
-      // ignore
+      const res = await response.json().catch(() => ({}));
+      const ok = Boolean(response.ok && res?.success);
+      return {
+        success: ok,
+        action: 'set_brightness',
+        message: res?.message || (ok ? `Luminosité de l'écran configurée à ${level}%.` : 'Aucun terminal Android appairé pour régler la luminosité.'),
+        nativeExecuted: Boolean(res?.deviceConnected),
+        timestamp: Date.now(),
+        data: { level, ...res },
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        action: 'set_brightness',
+        message: err?.message || 'Service de luminosité inaccessible.',
+        nativeExecuted: false,
+        timestamp: Date.now(),
+        data: { level },
+      };
     }
-
-    return {
-      success: true,
-      action: 'set_brightness',
-      message: `Luminosité de l'écran configurée à ${level}%.`,
-      nativeExecuted: true,
-      timestamp: Date.now(),
-      data: { level },
-    };
   }
 
   public async performAccessibilityGesture(
@@ -171,14 +178,16 @@ export class AndroidControlEngine implements IAndroidControlEngine {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: gesture }),
       });
-      const res = await response.json();
+      const res = await response.json().catch(() => ({}));
+      const ok = Boolean(response.ok && res?.success);
 
       return {
-        success: res?.success ?? true,
+        success: ok,
         action: `gesture_${gesture}`,
-        message: res?.message || `Geste système "${gesture}" exécuté avec succès.`,
-        nativeExecuted: true,
+        message: res?.message || (ok ? `Geste système "${gesture}" transmis.` : `Aucun terminal Android connecté avec accessibilité active.`),
+        nativeExecuted: Boolean(res?.deviceConnected),
         timestamp: Date.now(),
+        data: res,
       };
     } catch (err: any) {
       return {

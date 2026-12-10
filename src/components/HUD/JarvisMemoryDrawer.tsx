@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { apiFetch } from '../../lib/api';
 
 interface MemoryItem {
   id: string;
@@ -39,7 +40,7 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
   const fetchMemories = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/v1/memory/items');
+      const res = await apiFetch('/v1/memory/items');
       if (res.ok) {
         const data = await res.json();
         setMemories(data.memories || []);
@@ -62,7 +63,7 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
     if (!newContent.trim()) return;
 
     try {
-      const res = await fetch('/v1/memory/items', {
+      const res = await apiFetch('/v1/memory/items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,7 +85,7 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
 
   const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(`/v1/memory/items/${id}`, { method: 'DELETE' });
+      const res = await apiFetch(`/v1/memory/items/${id}`, { method: 'DELETE' });
       if (res.ok) {
         toast.success('Souvenir effacé');
         fetchMemories();

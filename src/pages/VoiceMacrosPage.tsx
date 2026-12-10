@@ -25,6 +25,7 @@ import {
 import { toast } from 'sonner';
 import { VoiceKeywordMacro } from '../types';
 import { useJarvisVoice } from '../hooks/useJarvisVoice';
+import { apiFetch } from '../lib/api';
 
 export function VoiceMacrosPage() {
   const [macros, setMacros] = useState<VoiceKeywordMacro[]>([]);
@@ -54,7 +55,7 @@ export function VoiceMacrosPage() {
   const fetchMacros = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/v1/keyword-macros');
+      const res = await apiFetch('/v1/keyword-macros');
       const data = await res.json();
       if (data.macros) {
         setMacros(data.macros);
@@ -73,7 +74,7 @@ export function VoiceMacrosPage() {
   const handleExecute = async (macro: VoiceKeywordMacro) => {
     try {
       setExecutingId(macro.id);
-      const res = await fetch(`/v1/keyword-macros/${macro.id}/execute`, { method: 'POST' });
+      const res = await apiFetch(`/v1/keyword-macros/${macro.id}/execute`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         toast.success(`Macro "${macro.name}" exécutée (${data.executedSteps.length} actions)`);
@@ -91,7 +92,7 @@ export function VoiceMacrosPage() {
   const handleToggle = async (macro: VoiceKeywordMacro) => {
     const updated = !macro.isEnabled;
     try {
-      await fetch(`/v1/keyword-macros/${macro.id}`, {
+      await apiFetch(`/v1/keyword-macros/${macro.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isEnabled: updated }),
@@ -107,7 +108,7 @@ export function VoiceMacrosPage() {
 
   const handleDelete = async (id: string, name: string) => {
     try {
-      await fetch(`/v1/keyword-macros/${id}`, { method: 'DELETE' });
+      await apiFetch(`/v1/keyword-macros/${id}`, { method: 'DELETE' });
       setMacros((prev) => prev.filter((m) => m.id !== id));
       toast.success(`Macro "${name}" supprimée`);
     } catch {
@@ -128,7 +129,7 @@ export function VoiceMacrosPage() {
       .filter(Boolean);
 
     try {
-      const res = await fetch('/v1/keyword-macros', {
+      const res = await apiFetch('/v1/keyword-macros', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

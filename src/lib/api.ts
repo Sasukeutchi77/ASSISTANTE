@@ -78,48 +78,137 @@ export const getBase = (): string => {
   return '';
 };
 
-// Resolve the local server API key (OPENJARVIS_API_KEY). When `jarvis serve`
-// is started with a key, AuthMiddleware 401s every /v1 and /api request that
-// lacks a Bearer token — so the frontend must send it (#266). Sourced from the
-// same settings blob as the API URL, with an optional build-time env override.
-// Returns '' when unset, so a keyless local server keeps working unchanged.
+// Resolve the user-configured local server API key from Settings (when set).
+// Build-time VITE_OPENJARVIS_API_KEY is intentionally not supported so server
+// secrets are never bundled into frontend assets.
 export const getApiKey = (): string => {
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.apiKey) return String(parsed.apiKey);
+      if (parsed.apiKey) return String(parsed.apiKey).trim();
     }
   } catch {}
-  if (import.meta.env.VITE_OPENJARVIS_API_KEY) {
-    return import.meta.env.VITE_OPENJARVIS_API_KEY as string;
-  }
   return '';
 };
 
-// Build request headers with the Bearer Authorization token when a local key
-// is configured, merging any caller-supplied headers. Adds no Authorization
-// header when no key is set, so keyless local dev is byte-for-byte unchanged.
+// In-memory session token issued by POST /api/auth/session (never persisted in localStorage).
+let _activeSessionToken: string | null = null;
+let _sessionBootstrapPromise: Promise<string | null> | null = null;
+
+export const clearAuthSession = (): void => {
+  _activeSessionToken = null;
+  _sessionBootstrapPromise = null;
+};
+
+const readDevBootstrapMetaToken = (): string => {
+  if (typeof document === 'undefined') return '';
+  const meta = document.querySelector('meta[name="jarvis-dev-bootstrap"]');
+  return meta?.getAttribute('content')?.trim() || '';
+};
+
+/**
+ * Ensures an authenticated session token is established with the backend via:
+ * 1) User-configured API key (Settings) if present, OR
+ * 2) Non-production dev bootstrap meta token injected by the Express dev server.
+ */
+export const ensureAuthSession = async (forceRefresh = false): Promise<string | null> => {
+  if (!forceRefresh && _activeSessionToken) {
+    return _activeSessionToken;
+  }
+  if (_sessionBootstrapPromise && !forceRefresh) {
+    return _sessionBootstrapPromise;
+  }
+
+  _sessionBootstrapPromise = (async () => {
+    const apiKey = getApiKey();
+    const bootstrapToken = readDevBootstrapMetaToken();
+    if (!apiKey && !bootstrapToken) {
+      return null;
+    }
+
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const bodyPayload: Record<string, string> = {};
+      if (apiKey) {
+        headers.Authorization = `Bearer ${apiKey}`;
+        bodyPayload.apiKey = apiKey;
+      } else if (bootstrapToken) {
+        bodyPayload.bootstrapToken = bootstrapToken;
+      }
+
+      const res = await fetch(`${getBase()}/api/auth/session`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify(bodyPayload),
+      });
+      if (!res.ok) {
+        return null;
+      }
+      const data = await res.json().catch(() => null);
+      if (data?.sessionToken && typeof data.sessionToken === 'string') {
+        _activeSessionToken = data.sessionToken;
+        return _activeSessionToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      _sessionBootstrapPromise = null;
+    }
+  })();
+
+  return _sessionBootstrapPromise;
+};
+
+// Build request headers with session & API credentials without leaking secrets.
 export const authHeaders = (
   extra: Record<string, string> = {},
 ): Record<string, string> => {
+  const headers: Record<string, string> = { ...extra };
   const key = getApiKey();
-  return key ? { ...extra, Authorization: `Bearer ${key}` } : { ...extra };
+  if (key && !headers.Authorization) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  if (_activeSessionToken && !headers['X-Jarvis-Session']) {
+    headers['X-Jarvis-Session'] = _activeSessionToken;
+  }
+  return headers;
 };
 
-// Centralized fetch for the local server: prepends getBase() and injects the
-// Bearer auth header (when a key is set) on every call. Using this everywhere
-// guarantees no /v1 or /api request is sent without auth — the bug in #266 was
-// that direct fetch() calls omitted the header and 401'd. `path` is the
-// server-relative path (e.g. "/v1/savings").
-export const apiFetch = (
+// Centralized fetch for the server: ensures session bootstrap, prepends getBase(),
+// attaches session/API headers + credentials, and transparently refreshes once on 401/403.
+export const apiFetch = async (
   path: string,
   init: RequestInit = {},
 ): Promise<Response> => {
-  const headers = authHeaders(
-    (init.headers as Record<string, string> | undefined) ?? {},
-  );
-  return fetch(`${getBase()}${path}`, { ...init, headers });
+  const isAuthEndpoint = path.startsWith('/api/auth/');
+  if (!isAuthEndpoint && !_activeSessionToken) {
+    await ensureAuthSession();
+  }
+
+  const doFetch = () => {
+    const headers = authHeaders(
+      (init.headers as Record<string, string> | undefined) ?? {},
+    );
+    return fetch(`${getBase()}${path}`, {
+      ...init,
+      credentials: init.credentials ?? 'include',
+      headers,
+    });
+  };
+
+  let res = await doFetch();
+  if (!isAuthEndpoint && (res.status === 401 || res.status === 403)) {
+    const previousToken = _activeSessionToken;
+    clearAuthSession();
+    const refreshed = await ensureAuthSession(true);
+    if (refreshed && refreshed !== previousToken) {
+      res = await doFetch();
+    }
+  }
+  return res;
 };
 
 async function tauriInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -545,18 +634,15 @@ export async function bindAgentChannel(
   channelType: string,
   config?: Record<string, unknown>,
 ): Promise<ChannelBinding> {
-  const res = await fetch(
-    `${getBase()}/v1/managed-agents/${agentId}/channels`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        channel_type: channelType,
-        config: config || {},
-        routing_mode: 'dedicated',
-      }),
-    },
-  );
+  const res = await apiFetch(`/v1/managed-agents/${agentId}/channels`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      channel_type: channelType,
+      config: config || {},
+      routing_mode: 'dedicated',
+    }),
+  });
   if (!res.ok) throw new Error(`Failed: ${res.status}`);
   return res.json();
 }
@@ -565,10 +651,9 @@ export async function unbindAgentChannel(
   agentId: string,
   bindingId: string,
 ): Promise<void> {
-  const res = await fetch(
-    `${getBase()}/v1/managed-agents/${agentId}/channels/${bindingId}`,
-    { method: 'DELETE' },
-  );
+  const res = await apiFetch(`/v1/managed-agents/${agentId}/channels/${bindingId}`, {
+    method: 'DELETE',
+  });
   if (!res.ok) throw new Error(`Failed: ${res.status}`);
 }
 

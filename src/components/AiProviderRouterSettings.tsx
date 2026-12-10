@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Zap, RefreshCw, Layers, Globe } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface RouterConfig {
   primaryProvider: string;
@@ -34,7 +35,7 @@ export function AiProviderRouterSettings() {
   const fetchStatus = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/ai-providers/status');
+      const res = await apiFetch('/api/ai-providers/status');
       if (res.ok) {
         const data = await res.json();
         if (data.providers) setProviders(data.providers);
@@ -54,7 +55,7 @@ export function AiProviderRouterSettings() {
   const handleSave = async () => {
     try {
       setSaving(true);
-      const res = await fetch('/api/ai-providers/config', {
+      const res = await apiFetch('/api/ai-providers/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(activeConfig),

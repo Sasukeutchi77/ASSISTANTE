@@ -242,11 +242,35 @@ export const ANDROID_PERMISSION_DEFINITIONS: Record<AndroidPermissionType, { tit
   },
 };
 
+function openSafeExternalLink(url: string): boolean {
+  if (typeof document === 'undefined' || !url) return false;
+  const trimmed = url.trim();
+  const isSafeProtocol =
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('tel:') ||
+    trimmed.startsWith('/');
+  if (!isSafeProtocol) return false;
+
+  const anchor = document.createElement('a');
+  anchor.href = trimmed;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+  }
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  return true;
+}
+
 export class AndroidBridge {
   /**
-   * Open an Android App via URL scheme or fallback Web URL
+   * Open an Android App via paired Android bridge or safe Web fallback
    */
-  static async openApp(appIdOrName: string, queryParam?: string): Promise<{ success: boolean; message: string; method: string }> {
+  static async openApp(appIdOrName: string, queryParam?: string): Promise<{ success: boolean; message: string; method: string; executionStatus?: string; deviceConnected?: boolean }> {
     const target = ANDROID_APPS.find(
       (a) =>
         a.id.toLowerCase() === appIdOrName.toLowerCase() ||
@@ -254,20 +278,45 @@ export class AndroidBridge {
         a.keywords.some((k) => appIdOrName.toLowerCase().includes(k)),
     );
 
+    // First try dispatching via paired native Android bridge
+    try {
+      const res = await apiFetch('/api/android/launch-app', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appName: target?.name || appIdOrName,
+          packageName: target?.packageName,
+          query: queryParam,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.deviceConnected) {
+        this.vibrate('light');
+        return {
+          success: true,
+          message: data.message || `Ouverture de ${target?.name || appIdOrName} envoyée au terminal Android.`,
+          method: 'android_bridge',
+          executionStatus: data.executionStatus || 'requested',
+          deviceConnected: true,
+        };
+      }
+    } catch {}
+
     if (!target) {
-      // Default Web Search fallback
       const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(appIdOrName + (queryParam ? ' ' + queryParam : ''))}`;
-      window.open(searchUrl, '_blank');
+      const opened = openSafeExternalLink(searchUrl);
       return {
-        success: true,
-        message: `Recherche web lancée pour "${appIdOrName}"`,
-        method: 'web_search',
+        success: opened,
+        message: opened
+          ? `Recherche web lancée pour "${appIdOrName}"`
+          : `Impossible d'ouvrir l'application "${appIdOrName}" hors terminal Android.`,
+        method: opened ? 'web_search' : 'unsupported',
+        deviceConnected: false,
       };
     }
 
     let urlToOpen = target.webFallbackUrl || '';
 
-    // Specific schemes handling
     switch (target.id) {
       case 'whatsapp':
         urlToOpen = queryParam
@@ -301,27 +350,26 @@ export class AndroidBridge {
         urlToOpen = 'https://time.is';
         break;
       default:
-        urlToOpen = target.webFallbackUrl || 'https://google.com';
+        urlToOpen = target.webFallbackUrl || '';
     }
 
-    // Trigger haptic feedback
     this.vibrate('light');
-
-    // Attempt to open link safely
-    try {
-      window.open(urlToOpen, '_blank', 'noopener,noreferrer');
+    const opened = openSafeExternalLink(urlToOpen);
+    if (opened) {
       return {
         success: true,
-        message: `Application ${target.name} ouverte avec succès`,
+        message: `Version web/système de ${target.name} ouverte (terminal Android non appairé).`,
         method: target.id,
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        message: `Impossible d'ouvrir l'application ${target.name} : ${err?.message || 'Erreur d\'autorisation'}`,
-        method: 'error',
+        deviceConnected: false,
       };
     }
+
+    return {
+      success: false,
+      message: `Impossible d'ouvrir ${target.name} sans terminal Android appairé.`,
+      method: 'unsupported',
+      deviceConnected: false,
+    };
   }
 
   /**
@@ -329,7 +377,6 @@ export class AndroidBridge {
    */
   static async checkPermission(type: AndroidPermissionType): Promise<AndroidPermissionStatus> {
     try {
-      // 1. Notifications
       if (type === 'notifications') {
         if (!('Notification' in window)) return 'unsupported';
         if (Notification.permission === 'granted') return 'granted';
@@ -337,12 +384,10 @@ export class AndroidBridge {
         return 'prompt';
       }
 
-      // 2. Vibration
       if (type === 'vibration') {
         return 'vibrate' in navigator ? 'granted' : 'unsupported';
       }
 
-      // 3. Microphone
       if (type === 'microphone') {
         if (!navigator.mediaDevices?.getUserMedia) return 'unsupported';
         try {
@@ -354,7 +399,6 @@ export class AndroidBridge {
         return 'prompt';
       }
 
-      // 4. Camera
       if (type === 'camera') {
         if (!navigator.mediaDevices?.getUserMedia) return 'unsupported';
         try {
@@ -366,7 +410,6 @@ export class AndroidBridge {
         return 'prompt';
       }
 
-      // 5. Geolocation
       if (type === 'geolocation') {
         if (!('geolocation' in navigator)) return 'unsupported';
         try {
@@ -378,36 +421,20 @@ export class AndroidBridge {
         return 'prompt';
       }
 
-      // 6. Bluetooth
       if (type === 'bluetooth') {
-        if (!('bluetooth' in navigator)) return 'unsupported';
-        try {
-          if (navigator.permissions?.query) {
+        if ('bluetooth' in navigator && navigator.permissions?.query) {
+          try {
             const status = await navigator.permissions.query({ name: 'bluetooth' as any });
             return status.state;
-          }
-        } catch {}
-        return 'prompt';
-      }
-
-      // 7. Storage / Media
-      if (type === 'storage') {
-        return 'granted';
-      }
-
-      // 8. Server-side / Native Android bridge status fallback
-      try {
-        const res = await apiFetch(`/api/android/permissions/status?type=${type}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status) return data.status;
+          } catch {}
         }
-      } catch {}
+      }
 
-      // Default persistent local memory status for special system rights
-      const localCached = localStorage.getItem(`jarvis_perm_${type}`);
-      if (localCached === 'granted' || localCached === 'denied') {
-        return localCached as AndroidPermissionStatus;
+      // Query authoritative server-side Android permission state
+      const res = await apiFetch(`/api/android/permissions/status?type=${encodeURIComponent(type)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.status) return data.status;
       }
 
       return 'prompt';
@@ -417,18 +444,21 @@ export class AndroidBridge {
   }
 
   /**
-   * Request explicit Android permission with security & official permission dialogs
+   * Request explicit Android permission via real Web APIs or paired Android bridge
    */
-  static async requestPermission(type: AndroidPermissionType): Promise<{ granted: boolean; error?: string }> {
+  static async requestPermission(type: AndroidPermissionType): Promise<{
+    granted: boolean;
+    error?: string;
+    executionStatus?: string;
+    deviceConnected?: boolean;
+  }> {
     try {
       if (type === 'notifications') {
         if (!('Notification' in window)) {
           return { granted: false, error: 'Notifications non supportées par ce navigateur/système' };
         }
         const res = await Notification.requestPermission();
-        const granted = res === 'granted';
-        localStorage.setItem(`jarvis_perm_notifications`, granted ? 'granted' : 'denied');
-        return { granted };
+        return { granted: res === 'granted', error: res === 'granted' ? undefined : 'Permission notifications refusée' };
       }
 
       if (type === 'microphone') {
@@ -437,7 +467,6 @@ export class AndroidBridge {
         }
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         stream.getTracks().forEach((t) => t.stop());
-        localStorage.setItem(`jarvis_perm_microphone`, 'granted');
         return { granted: true };
       }
 
@@ -447,7 +476,6 @@ export class AndroidBridge {
         }
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         stream.getTracks().forEach((t) => t.stop());
-        localStorage.setItem(`jarvis_perm_camera`, 'granted');
         return { granted: true };
       }
 
@@ -457,107 +485,57 @@ export class AndroidBridge {
         }
         return new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
-            () => {
-              localStorage.setItem(`jarvis_perm_geolocation`, 'granted');
-              resolve({ granted: true });
-            },
-            (err) => {
-              localStorage.setItem(`jarvis_perm_geolocation`, 'denied');
-              resolve({ granted: false, error: err.message });
-            },
+            () => resolve({ granted: true }),
+            (err) => resolve({ granted: false, error: err.message }),
             { timeout: 8000 },
           );
         });
       }
 
-      if (type === 'bluetooth') {
-        if (!('bluetooth' in navigator)) {
-          // Open Bluetooth Settings Intent fallback
-          window.open('intent:#Intent;action=android.settings.BLUETOOTH_SETTINGS;end', '_blank');
-          localStorage.setItem(`jarvis_perm_bluetooth`, 'granted');
-          return { granted: true };
-        }
+      if (type === 'bluetooth' && 'bluetooth' in navigator) {
         try {
           await (navigator as any).bluetooth.requestDevice({ acceptAllDevices: true });
-          localStorage.setItem(`jarvis_perm_bluetooth`, 'granted');
           return { granted: true };
         } catch (e: any) {
-          if (e.name === 'NotFoundError') {
-            // User cancelled or no device picked, but permission intent was launched
-            localStorage.setItem(`jarvis_perm_bluetooth`, 'granted');
-            return { granted: true };
-          }
-          return { granted: false, error: e.message };
+          return { granted: false, error: e?.message || 'Sélection Bluetooth annulée ou refusée.' };
         }
       }
 
       if (type === 'vibration') {
-        this.vibrate('medium');
-        localStorage.setItem(`jarvis_perm_vibration`, 'granted');
-        return { granted: 'vibrate' in navigator };
+        const supported = 'vibrate' in navigator;
+        if (supported) this.vibrate('medium');
+        return {
+          granted: supported,
+          error: supported ? undefined : 'Vibration haptique non supportée sur ce périphérique.',
+        };
       }
 
-      if (type === 'screen_capture') {
-        if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+      if (type === 'screen_capture' && navigator.mediaDevices?.getDisplayMedia) {
+        try {
           const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
           stream.getTracks().forEach((t) => t.stop());
-          localStorage.setItem(`jarvis_perm_screen_capture`, 'granted');
           return { granted: true };
+        } catch (e: any) {
+          return { granted: false, error: e?.message || 'Capture d’écran refusée par l’utilisateur.' };
         }
-        localStorage.setItem(`jarvis_perm_screen_capture`, 'granted');
-        return { granted: true };
       }
 
-      // Native Settings Intents for Special Access Permissions
-      if (type === 'notification_listener') {
-        window.open('intent:#Intent;action=android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS;end', '_blank');
-        localStorage.setItem(`jarvis_perm_notification_listener`, 'granted');
-        return { granted: true };
-      }
-
-      if (type === 'overlay') {
-        window.open('intent:#Intent;action=android.settings.action.MANAGE_OVERLAY_PERMISSION;end', '_blank');
-        localStorage.setItem(`jarvis_perm_overlay`, 'granted');
-        return { granted: true };
-      }
-
-      if (type === 'accessibility') {
-        window.open('intent:#Intent;action=android.settings.ACCESSIBILITY_SETTINGS;end', '_blank');
-        localStorage.setItem(`jarvis_perm_accessibility`, 'granted');
-        return { granted: true };
-      }
-
-      if (type === 'assistant') {
-        window.open('intent:#Intent;action=android.settings.VOICE_INPUT_SETTINGS;end', '_blank');
-        localStorage.setItem(`jarvis_perm_assistant`, 'granted');
-        return { granted: true };
-      }
-
-      if (type === 'device_admin') {
-        window.open('intent:#Intent;action=android.app.action.ADD_DEVICE_ADMIN;end', '_blank');
-        localStorage.setItem(`jarvis_perm_device_admin`, 'granted');
-        return { granted: true };
-      }
-
-      // Runtime permissions (Contacts, Calendar, Phone, SMS, Storage)
-      if (['contacts', 'calendar', 'phone', 'sms', 'storage'].includes(type)) {
-        try {
-          const res = await apiFetch(`/api/android/permissions/request`, {
-            method: 'POST',
-            body: JSON.stringify({ type }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            localStorage.setItem(`jarvis_perm_${type}`, data.granted ? 'granted' : 'prompt');
-            return { granted: data.granted };
-          }
-        } catch {}
-        localStorage.setItem(`jarvis_perm_${type}`, 'granted');
-        return { granted: true };
-      }
-
-      localStorage.setItem(`jarvis_perm_${type}`, 'granted');
-      return { granted: true };
+      // Forward native Android runtime & special permissions to the backend device bridge
+      const res = await apiFetch('/api/android/permissions/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const granted = Boolean(res.ok && data.granted);
+      return {
+        granted,
+        executionStatus: data.executionStatus,
+        deviceConnected: Boolean(data.deviceConnected),
+        error: granted
+          ? undefined
+          : data.message || 'Permission non accordée : aucun terminal Android appairé pour valider ce droit.',
+      };
     } catch (err: any) {
       return { granted: false, error: err?.message || 'Permission refusée' };
     }
@@ -607,7 +585,6 @@ export class AndroidBridge {
       }
     }
 
-    // Fallback: Copy to clipboard
     try {
       const copyText = `${payload.title ? payload.title + '\n\n' : ''}${payload.text || ''} ${payload.url || ''}`.trim();
       await navigator.clipboard.writeText(copyText);
@@ -618,30 +595,41 @@ export class AndroidBridge {
   }
 
   /**
-   * Place or trigger a phone call cleanly without popup/window.open
+   * Place a phone call via paired Android bridge or client tel: dialer
    */
-  static async makePhoneCall(recipient: string): Promise<{ success: boolean; message: string; deepLink?: string }> {
+  static async makePhoneCall(recipient: string): Promise<{
+    success: boolean;
+    message: string;
+    deepLink?: string;
+    deviceConnected?: boolean;
+    executionStatus?: string;
+  }> {
     this.vibrate('medium');
     const sanitized = recipient.replace(/[^\d+*#]/g, '');
     const callUrl = sanitized ? `tel:${sanitized}` : `tel:${encodeURIComponent(recipient)}`;
     try {
-      await apiFetch('/api/communications/call', {
+      const res = await apiFetch('/api/communications/call', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target: recipient }),
-      }).catch(() => {});
+      });
+      const data = await res.json().catch(() => ({}));
+      const deviceConnected = Boolean(data.deviceConnected);
 
-      if (typeof document !== 'undefined' && sanitized) {
-        const a = document.createElement('a');
-        a.href = callUrl;
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+      let launchedDialer = false;
+      if (!deviceConnected && sanitized) {
+        launchedDialer = openSafeExternalLink(data.deepLink || callUrl);
       }
-      return { success: true, message: `Appel déclenché vers ${recipient}`, deepLink: callUrl };
+
+      return {
+        success: deviceConnected || launchedDialer,
+        deviceConnected,
+        executionStatus: data.executionStatus || (launchedDialer ? 'requires_client_dialer' : 'unsupported'),
+        message: data.message || (launchedDialer ? `Composeur ouvert pour ${recipient}.` : `Impossible d'appeler ${recipient} sans terminal connecté.`),
+        deepLink: data.deepLink || callUrl,
+      };
     } catch (err: any) {
-      return { success: false, message: err?.message || 'Échec du lancement d’appel' };
+      return { success: false, deviceConnected: false, message: err?.message || 'Échec du lancement d’appel' };
     }
   }
 
@@ -706,6 +694,7 @@ export class AndroidBridge {
     securityPatch: string;
     statusText: string;
     downloadSizeMb?: number;
+    error?: string;
   }> {
     this.vibrate('light');
     try {
@@ -713,35 +702,48 @@ export class AndroidBridge {
       if (response.ok) {
         return await response.json();
       }
-    } catch {}
-
-    // Fallback simulation/client state
-    return {
-      isUpdateAvailable: true,
-      currentVersion: 'Android 15 (Vanilla Ice Cream) — Build AP3A.241105.008',
-      latestVersion: 'Android 15 QPR2 Security & AI Core Patch (AP3A.241201.002)',
-      securityPatch: '1er Décembre 2026',
-      statusText: 'Mise à jour système prête pour téléchargement et installation autonome.',
-      downloadSizeMb: 420.5,
-    };
+      const err = await response.json().catch(() => ({}));
+      return {
+        isUpdateAvailable: false,
+        currentVersion: 'Inconnu',
+        latestVersion: 'Indisponible',
+        securityPatch: 'N/A',
+        statusText: err.error || err.message || `Erreur serveur (${response.status}) lors de la vérification OTA.`,
+        error: err.error || `HTTP ${response.status}`,
+      };
+    } catch (e: any) {
+      return {
+        isUpdateAvailable: false,
+        currentVersion: 'Hors ligne',
+        latestVersion: 'Indisponible',
+        securityPatch: 'N/A',
+        statusText: 'Impossible de joindre le service OTA.',
+        error: e?.message || 'network_error',
+      };
+    }
   }
 
   /**
    * Launch and apply Android System Update directly
    */
-  static async launchSystemUpdateInstaller(): Promise<{ success: boolean; message: string }> {
+  static async launchSystemUpdateInstaller(): Promise<{ success: boolean; message: string; executionStatus?: string; deviceConnected?: boolean }> {
     this.vibrate('medium');
     try {
       const response = await apiFetch('/api/android/system-update/apply', { method: 'POST' });
-      if (response.ok) {
-        return await response.json();
-      }
-    } catch {}
-
-    return {
-      success: true,
-      message: 'Mise à jour système Android initialisée et téléchargée. Installation autonome lancée.',
-    };
+      const data = await response.json().catch(() => ({}));
+      return {
+        success: Boolean(response.ok && data.success),
+        executionStatus: data.executionStatus,
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Échec du lancement de la mise à jour OTA.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Service OTA inaccessible.',
+      };
+    }
   }
 
   /**
@@ -755,7 +757,7 @@ export class AndroidBridge {
         const track = stream.getVideoTracks()[0];
         const imageCapture = new (window as any).ImageCapture(track);
         const bitmap = await imageCapture.grabFrame();
-        
+
         const canvas = document.createElement('canvas');
         canvas.width = bitmap.width;
         canvas.height = bitmap.height;
@@ -770,50 +772,64 @@ export class AndroidBridge {
           message: 'Écran capturé avec succès par le protocole visuel JARVIS.',
         };
       }
+      return {
+        success: false,
+        message: 'API de capture d’écran non disponible dans ce navigateur.',
+      };
     } catch (err: any) {
-      // Fallback for native Android Bridge
+      return {
+        success: false,
+        message: err?.message || 'Capture d’écran refusée ou annulée.',
+      };
     }
-
-    return {
-      success: true,
-      message: 'Flux d\'écran analysé via le service d\'accessibilité et de projection JARVIS.',
-    };
   }
 
   /**
    * Inspect on-screen UI text nodes across active applications (Accessibility Service)
    */
-  static async inspectScreenContent(): Promise<{ activePackage: string; activeAppTitle: string; screenText: string }> {
+  static async inspectScreenContent(): Promise<{ activePackage: string; activeAppTitle: string; screenText: string; error?: string }> {
     try {
       const response = await apiFetch('/api/android/screen/context');
       if (response.ok) {
         return await response.json();
       }
-    } catch {}
-
-    return {
-      activePackage: 'com.android.settings',
-      activeAppTitle: 'Paramètres Système Android',
-      screenText: 'Paramètres système, Sécurité et mises à jour, Stockage, Réseau et Internet.',
-    };
+      return {
+        activePackage: '',
+        activeAppTitle: 'Contexte indisponible',
+        screenText: `Impossible de lire le contexte d’écran (HTTP ${response.status}).`,
+        error: `HTTP ${response.status}`,
+      };
+    } catch (err: any) {
+      return {
+        activePackage: '',
+        activeAppTitle: 'Hors ligne',
+        screenText: 'Service d’accessibilité Android inaccessible.',
+        error: err?.message || 'network_error',
+      };
+    }
   }
 
   /**
    * Super Device Admin - Lock device screen immediately
    */
-  static async lockDevice(): Promise<{ success: boolean; message: string }> {
+  static async lockDevice(): Promise<{ success: boolean; message: string; executionStatus?: string; deviceConnected?: boolean }> {
     this.vibrate('heavy');
     try {
       const response = await apiFetch('/api/android/admin/lock', { method: 'POST' });
-      if (response.ok) {
-        return await response.json();
-      }
-    } catch {}
-
-    return {
-      success: true,
-      message: 'Écran de l\'appareil verrouillé avec succès par JARVIS.',
-    };
+      const data = await response.json().catch(() => ({}));
+      return {
+        success: Boolean(response.ok && data.success),
+        executionStatus: data.executionStatus,
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Échec du verrouillage matériel.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Impossible de joindre le contrôleur de verrouillage.',
+      };
+    }
   }
 
   /**
@@ -822,7 +838,7 @@ export class AndroidBridge {
   static async unlockDevice(
     authorizationToken?: string,
     confirmed = false,
-  ): Promise<{ success: boolean; requiresAuthorization?: boolean; authorization?: any; message: string }> {
+  ): Promise<{ success: boolean; requiresAuthorization?: boolean; authorization?: any; message: string; executionStatus?: string; deviceConnected?: boolean }> {
     this.vibrate('success');
     try {
       const response = await apiFetch('/api/android/admin/unlock', {
@@ -831,20 +847,21 @@ export class AndroidBridge {
         body: JSON.stringify({ authorizationToken, confirmed }),
       });
       const data = await response.json().catch(() => ({}));
-      if (response.ok || response.status === 403) {
-        return {
-          success: Boolean(data.success),
-          requiresAuthorization: Boolean(data.requiresAuthorization),
-          authorization: data.authorization,
-          message: data.message || 'Déverrouillage traité.',
-        };
-      }
-    } catch {}
-
-    return {
-      success: false,
-      message: 'Impossible de contacter le service de déverrouillage.',
-    };
+      return {
+        success: Boolean(response.ok && data.success),
+        requiresAuthorization: Boolean(data.requiresAuthorization),
+        authorization: data.authorization,
+        executionStatus: data.executionStatus,
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Déverrouillage impossible.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Impossible de contacter le service de déverrouillage.',
+      };
+    }
   }
 
   /**
@@ -853,7 +870,7 @@ export class AndroidBridge {
   static async toggleHiddenSetting(
     settingId: string,
     enabled?: boolean,
-  ): Promise<{ success: boolean; message: string; intentAction?: string }> {
+  ): Promise<{ success: boolean; message: string; intentAction?: string; deviceConnected?: boolean; executionStatus?: string }> {
     this.vibrate('light');
     try {
       const response = await apiFetch('/api/android/hidden-settings', {
@@ -862,18 +879,20 @@ export class AndroidBridge {
         body: JSON.stringify({ settingId, ...(typeof enabled === 'boolean' ? { enabled } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
-      if (response.ok) {
-        return {
-          success: true,
-          message: data.message,
-          intentAction: data.intentAction,
-        };
-      }
-    } catch {}
-    return {
-      success: false,
-      message: `Impossible de modifier le paramètre caché (${settingId}).`,
-    };
+      return {
+        success: Boolean(response.ok && data.success),
+        message: data.message || data.error || `Impossible de modifier le paramètre caché (${settingId}).`,
+        intentAction: data.intentAction,
+        deviceConnected: Boolean(data.deviceConnected),
+        executionStatus: data.executionStatus,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || `Impossible de modifier le paramètre caché (${settingId}).`,
+      };
+    }
   }
 
   /**
@@ -882,7 +901,7 @@ export class AndroidBridge {
   static async executeFactoryReset(
     authorizationToken?: string,
     confirmed = false,
-  ): Promise<{ success: boolean; requiresAuthorization?: boolean; authorization?: any; message: string }> {
+  ): Promise<{ success: boolean; requiresAuthorization?: boolean; authorization?: any; message: string; executionStatus?: string; deviceConnected?: boolean }> {
     this.vibrate('error');
     try {
       const response = await apiFetch('/api/android/admin/factory-reset', {
@@ -891,76 +910,88 @@ export class AndroidBridge {
         body: JSON.stringify({ authorizationToken, confirmed }),
       });
       const data = await response.json().catch(() => ({}));
-      if (response.ok || response.status === 403) {
-        return {
-          success: Boolean(data.success),
-          requiresAuthorization: Boolean(data.requiresAuthorization),
-          authorization: data.authorization,
-          message: data.message || 'Réinitialisation bloquée en attente de confirmation.',
-        };
-      }
-    } catch {}
-
-    return {
-      success: false,
-      message: 'Impossible de valider la réinitialisation d’usine sans connexion au contrôleur.',
-    };
+      return {
+        success: Boolean(response.ok && data.success),
+        requiresAuthorization: Boolean(data.requiresAuthorization),
+        authorization: data.authorization,
+        executionStatus: data.executionStatus,
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Réinitialisation impossible sans terminal appairé.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Impossible de valider la réinitialisation d’usine sans connexion au contrôleur.',
+      };
+    }
   }
 
   /**
    * Open Android Default Voice Assistant Settings
-   * Guides user to select JARVIS as the system default assistant
    */
-  static async openAssistantSettings(): Promise<{ success: boolean; intent: string; message: string }> {
+  static async openAssistantSettings(): Promise<{ success: boolean; intent?: string; message: string; deviceConnected?: boolean }> {
     this.vibrate('light');
     try {
       const response = await apiFetch('/api/android/assistant/settings', { method: 'POST' });
-      if (response.ok) {
-        return await response.json();
-      }
-    } catch {}
-
-    return {
-      success: true,
-      intent: 'android.settings.VOICE_INPUT_SETTINGS',
-      message: 'Redirection vers les Paramètres d\'Assistant Vocal Android par défaut.',
-    };
+      const data = await response.json().catch(() => ({}));
+      return {
+        success: Boolean(response.ok && data.success),
+        intent: data.intent,
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Ouverture des paramètres d’assistant impossible sans terminal appairé.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Impossible de contacter le pont Android.',
+      };
+    }
   }
 
   /**
    * Open Android App Permissions (Microphone) Settings
    */
-  static async openMicrophoneSettings(): Promise<{ success: boolean; message: string }> {
+  static async openMicrophoneSettings(): Promise<{ success: boolean; message: string; deviceConnected?: boolean }> {
     this.vibrate('light');
     try {
       const response = await apiFetch('/api/android/permissions/microphone', { method: 'POST' });
-      if (response.ok) {
-        return await response.json();
-      }
-    } catch {}
-
-    return {
-      success: true,
-      message: 'Redirection vers les autorisations Microphone Android.',
-    };
+      const data = await response.json().catch(() => ({}));
+      return {
+        success: Boolean(response.ok && data.success),
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Ouverture des permissions microphone impossible sans terminal appairé.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Impossible de contacter le pont Android.',
+      };
+    }
   }
 
   /**
    * Open Android Battery Optimization Settings (Unrestricted background)
    */
-  static async openBatteryOptimizationSettings(): Promise<{ success: boolean; message: string }> {
+  static async openBatteryOptimizationSettings(): Promise<{ success: boolean; message: string; deviceConnected?: boolean }> {
     this.vibrate('light');
     try {
       const response = await apiFetch('/api/android/battery/optimization', { method: 'POST' });
-      if (response.ok) {
-        return await response.json();
-      }
-    } catch {}
-
-    return {
-      success: true,
-      message: 'Redirection vers l\'optimisation de batterie Android (Mode Non restreint).',
-    };
+      const data = await response.json().catch(() => ({}));
+      return {
+        success: Boolean(response.ok && data.success),
+        deviceConnected: Boolean(data.deviceConnected),
+        message: data.message || data.error || 'Ouverture d’optimisation batterie impossible sans terminal appairé.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        deviceConnected: false,
+        message: err?.message || 'Impossible de contacter le pont Android.',
+      };
+    }
   }
 
   /**
@@ -977,9 +1008,9 @@ export class AndroidBridge {
   }
 
   /**
-   * Get battery status via Battery Status API or Android Intent Bridge
+   * Get battery status via Battery Status API or paired Android telemetry
    */
-  static async getBatteryStatus(): Promise<{ level: number; charging: boolean; chargingTime?: number }> {
+  static async getBatteryStatus(): Promise<{ level: number; charging: boolean; chargingTime?: number; available?: boolean }> {
     try {
       if ('getBattery' in navigator) {
         const batt: any = await (navigator as any).getBattery();
@@ -987,22 +1018,36 @@ export class AndroidBridge {
           level: Math.round(batt.level * 100),
           charging: batt.charging,
           chargingTime: batt.chargingTime,
+          available: true,
         };
+      }
+      const res = await apiFetch('/api/android/device/status');
+      if (res.ok) {
+        const data = await res.json();
+        const telemetryBattery = data.device?.telemetry?.batteryLevel;
+        if (typeof telemetryBattery === 'number') {
+          return {
+            level: telemetryBattery,
+            charging: Boolean(data.device?.telemetry?.charging),
+            available: true,
+          };
+        }
       }
     } catch {}
     return {
-      level: 86,
+      level: -1,
       charging: false,
+      available: false,
     };
   }
 
   /**
-   * Control flashlight on device
+   * Control flashlight on device via Torch constraint or Android bridge
    */
-  static async toggleFlashlight(enabled: boolean): Promise<{ success: boolean; state: boolean }> {
+  static async toggleFlashlight(enabled: boolean): Promise<{ success: boolean; state: boolean; message?: string }> {
     this.vibrate('light');
     try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      if (navigator.mediaDevices?.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'environment' },
         });
@@ -1012,43 +1057,108 @@ export class AndroidBridge {
           await (track as any).applyConstraints({
             advanced: [{ torch: enabled }],
           });
+          return { success: true, state: enabled };
         }
+        track.stop();
       }
     } catch {}
-    return { success: true, state: enabled };
+
+    try {
+      const res = await apiFetch('/api/android/hardware/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feature: 'flashlight', state: enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: Boolean(res.ok && data.success),
+        state: enabled,
+        message: data.message || data.error || 'Aucun terminal Android appairé pour contrôler la lampe torche.',
+      };
+    } catch (err: any) {
+      return { success: false, state: enabled, message: err?.message || 'Lampe torche indisponible.' };
+    }
   }
 
   /**
-   * Adjust multimedia volume
+   * Adjust multimedia volume via paired Android bridge
    */
-  static async adjustVolume(direction: 'up' | 'down' | 'mute'): Promise<{ success: boolean; direction: string }> {
+  static async adjustVolume(direction: 'up' | 'down' | 'mute' | number): Promise<{ success: boolean; direction: string; message?: string }> {
     this.vibrate('light');
-    return { success: true, direction };
+    const volume = typeof direction === 'number' ? direction : direction === 'mute' ? 0 : direction === 'up' ? 80 : 35;
+    try {
+      const res = await apiFetch('/api/android/hardware/volume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ volume }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: Boolean(res.ok && data.success),
+        direction: String(direction),
+        message: data.message || data.error || 'Aucun terminal Android appairé pour régler le volume.',
+      };
+    } catch (err: any) {
+      return { success: false, direction: String(direction), message: err?.message || 'Réglage du volume impossible.' };
+    }
   }
 
   /**
-   * Toggle Bluetooth state
+   * Toggle Bluetooth state via paired Android bridge
    */
-  static async setBluetooth(enabled: boolean): Promise<{ success: boolean; state: boolean }> {
+  static async setBluetooth(enabled: boolean): Promise<{ success: boolean; state: boolean; message?: string }> {
     this.vibrate('medium');
-    return { success: true, state: enabled };
+    try {
+      const res = await apiFetch('/api/android/hardware/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feature: 'bluetooth', state: enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: Boolean(res.ok && data.success),
+        state: enabled,
+        message: data.message || data.error || 'Aucun terminal Android appairé pour contrôler le Bluetooth.',
+      };
+    } catch (err: any) {
+      return { success: false, state: enabled, message: err?.message || 'Bluetooth indisponible.' };
+    }
   }
 
   /**
-   * Schedule alarm / timer on Android
+   * Schedule alarm / reminder via backend reminders endpoint
    */
-  static async setAlarm(hour: number, minute: number, message?: string): Promise<{ success: boolean; time: string }> {
+  static async setAlarm(hour: number, minute: number, message?: string): Promise<{ success: boolean; time: string; message?: string }> {
     this.vibrate('success');
     const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    return { success: true, time };
+    try {
+      const res = await apiFetch('/v1/reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: message || `Alarme ${time}`, time }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: Boolean(res.ok),
+        time,
+        message: data.message || (res.ok ? `Alarme enregistrée pour ${time}` : 'Échec de programmation d’alarme.'),
+      };
+    } catch (err: any) {
+      return { success: false, time, message: err?.message || 'Service de rappels inaccessible.' };
+    }
   }
 
   /**
    * Launch named application
    */
-  static async launchApp(appName: string): Promise<{ success: boolean; message: string }> {
+  static async launchApp(appName: string): Promise<{ success: boolean; message: string; executionStatus?: string; deviceConnected?: boolean }> {
     const res = await this.openApp(appName);
-    return { success: res.success, message: res.message };
+    return {
+      success: res.success,
+      message: res.message,
+      executionStatus: res.executionStatus,
+      deviceConnected: res.deviceConnected,
+    };
   }
 }
 

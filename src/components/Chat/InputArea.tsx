@@ -3,7 +3,7 @@ import { Send, Square, Paperclip, Search, Camera, Radio, X, Smartphone } from 'l
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
-import { fetchSavings, getBase, analyzeVisionImage } from '../../lib/api';
+import { apiFetch, fetchSavings, getBase, analyzeVisionImage } from '../../lib/api';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
 import { serializeToolCallArguments } from '../../lib/tool-call';
 import {
@@ -582,7 +582,7 @@ export function InputArea() {
       // Check if the response has digest audio available
       let audioMeta: { url: string } | undefined;
       try {
-        const digestRes = await fetch(`${getBase()}/api/digest`);
+        const digestRes = await apiFetch('/api/digest');
         if (digestRes.ok) {
           const digest = await digestRes.json();
           if (digest.audio_available) {

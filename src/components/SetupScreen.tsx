@@ -22,6 +22,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { AndroidBridge } from '../lib/android-bridge';
+import { apiFetch } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { sanitizeSpeechText } from '../lib/tts-sanitizer';
 import appIcon from '../assets/images/openjarvis_app_icon_1787449013809.jpg';
@@ -206,7 +207,7 @@ export function SetupScreen({ onReady }: Props) {
     AndroidBridge.vibrate('light');
 
     localStorage.setItem('jarvis_user_name', finalName);
-    fetch('/api/user/name', {
+    apiFetch('/api/user/name', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: finalName }),
@@ -269,7 +270,7 @@ export function SetupScreen({ onReady }: Props) {
 
     localStorage.setItem('jarvis_security_code', finalCode);
     localStorage.setItem('jarvis_auth_enabled', 'true');
-    fetch('/api/user/security-code', {
+    apiFetch('/api/user/security-code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: finalCode, enabled: true }),

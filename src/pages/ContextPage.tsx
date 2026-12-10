@@ -19,6 +19,7 @@ import {
   Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { apiFetch } from '../lib/api';
 
 interface ContextFreshness {
   cached: boolean;
@@ -158,8 +159,8 @@ export function ContextPage() {
     try {
       setLoading(true);
       const [snapRes, provRes] = await Promise.all([
-        fetch(`/api/context/snapshot${force ? '?force=true' : ''}`),
-        fetch('/api/context/providers'),
+        apiFetch(`/api/context/snapshot${force ? '?force=true' : ''}`),
+        apiFetch('/api/context/providers'),
       ]);
 
       if (snapRes.ok) {
@@ -195,7 +196,7 @@ export function ContextPage() {
 
   const handleToggleProvider = async (source: string, currentStatus: boolean) => {
     try {
-      const res = await fetch(`/api/context/providers/${source}/toggle`, {
+      const res = await apiFetch(`/api/context/providers/${source}/toggle`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: !currentStatus }),
@@ -211,7 +212,7 @@ export function ContextPage() {
 
   const handleApplyDeviceSim = async () => {
     try {
-      const res = await fetch('/api/context/device/simulate', {
+      const res = await apiFetch('/api/context/device/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -237,7 +238,7 @@ export function ContextPage() {
 
   const handleApplyLocationSim = async () => {
     try {
-      const res = await fetch('/api/context/location/simulate', {
+      const res = await apiFetch('/api/context/location/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -258,7 +259,7 @@ export function ContextPage() {
 
   const handleApplyAppSim = async () => {
     try {
-      const res = await fetch('/api/context/app/simulate', {
+      const res = await apiFetch('/api/context/app/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -278,7 +279,7 @@ export function ContextPage() {
 
   const handleInjectNotification = async () => {
     try {
-      const res = await fetch('/api/context/notifications/simulate', {
+      const res = await apiFetch('/api/context/notifications/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -302,7 +303,7 @@ export function ContextPage() {
     const q = queryToRun || testQuery;
     try {
       setSynthesizing(true);
-      const res = await fetch('/api/context/synthesize', {
+      const res = await apiFetch('/api/context/synthesize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q }),
@@ -831,7 +832,7 @@ export function ContextPage() {
                 <div className="flex gap-2">
                   <button
                     onClick={async () => {
-                      await fetch('/api/context/notifications/simulate', {
+                      await apiFetch('/api/context/notifications/simulate', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ clear: true }),
