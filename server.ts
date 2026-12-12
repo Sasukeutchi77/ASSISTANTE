@@ -61,6 +61,11 @@ import {
   type SessionScopedState,
 } from './src/lib/server/security-middleware.js';
 import { AndroidCommandBridge } from './src/lib/server/android-command-bridge.js';
+import { screenVisionService } from './src/lib/server/screen-vision-service.js';
+import {
+  screenPrivacyManager,
+  PROTECTED_BANKING_PACKAGES,
+} from './src/lib/android/screen/screen-privacy-manager.js';
 
 const researchAgent = new ResearchAgent();
 
@@ -6301,121 +6306,268 @@ app.post('/api/android/system-update/apply', (req, res) => {
 });
 
 // =========================================================================
-// 📱 JARVIS ANDROID SCREEN CONTEXT AGENT (PHASE 6)
-// Pipeline: ScreenContextProvider -> ScreenPrivacyManager -> ScreenAgent
+// REAL-TIME SCREEN VISION (ANDROID BRIDGE + AUTHORIZED BROWSER DISPLAY)
+// Pipeline: Authorized Capture -> ScreenPrivacyManager -> Change Detector -> Local / AI Router
+// Strictly session-scoped via req.jarvisSession.id; zero disk persistence of frames.
 // =========================================================================
 
-app.get('/v1/screen/health', (req, res) => {
+app.get('/v1/screen/health', (_req, res) => {
   res.json({
     status: 'active',
-    agent: 'JARVIS Screen Context Agent',
-    pipeline: 'ScreenContextProvider -> ScreenPrivacyManager -> ScreenAgent -> AI Router',
-    legalCompliance: 'Strict Android MediaProjection, Accessibility & FLAG_SECURE enforcer',
-    oneShotOnly: true,
-    continuousCaptureForbidden: true,
-    supportedTasks: ['screen_explanation', 'screen_guidance', 'screen_error_diagnosis'],
-    protectedBankingPackagesCount: 26,
+    service: 'ASSISTANTE Real-Time Screen Vision',
+    pipeline: 'AuthorizedCapture -> ScreenPrivacyManager -> ChangeDetector -> LocalFirst/JarvisAiRouter',
+    legalCompliance: 'Explicit user consent required (MediaProjection / getDisplayMedia), FLAG_SECURE & banking apps blocked',
+    supportedModes: ['manual', 'continuous', 'smart'],
+    supportedTasks: ['screen_explanation', 'screen_guidance', 'screen_error_diagnosis', 'screen_general'],
+    localFirstDefault: true,
+    permanentScreenshotStorage: false,
+    protectedPackagesCount: Object.keys(PROTECTED_BANKING_PACKAGES).length,
   });
 });
 
+app.get('/api/screen-vision/state', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  res.json({
+    success: true,
+    state: screenVisionService.getPublicState(sessionId),
+  });
+});
+
+app.post('/api/screen-vision/session/start', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  const { userConsent, mode, source, config } = req.body || {};
+  const result = screenVisionService.startSession(sessionId, {
+    userConsent,
+    mode,
+    source,
+    config,
+  });
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ success: false, error: result.error });
+  }
+  res.json({ success: true, state: result.state });
+});
+
+app.post('/api/screen-vision/session/pause', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  res.json({ success: true, state: screenVisionService.pauseSession(sessionId) });
+});
+
+app.post('/api/screen-vision/session/resume', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  res.json({ success: true, state: screenVisionService.resumeSession(sessionId) });
+});
+
+app.post('/api/screen-vision/session/stop', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  res.json({ success: true, state: screenVisionService.stopSession(sessionId) });
+});
+
+app.patch('/api/screen-vision/config', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  const state = screenVisionService.updateConfig(sessionId, req.body || {});
+  res.json({ success: true, state });
+});
+
+app.post('/api/screen-vision/frame', async (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  try {
+    const result = await screenVisionService.ingestFrame(sessionId, req.body || {});
+    if (!result.ok) {
+      return res.status(result.statusCode).json({ success: false, error: result.error });
+    }
+    res.json({
+      success: true,
+      skipped: Boolean(result.skipped),
+      skipReason: result.skipReason,
+      blocked: Boolean(result.blocked),
+      diffRatio: result.diffRatio,
+      newEvents: result.newEvents || [],
+      analysis: result.analysis || null,
+      state: result.state,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
+});
+
+app.post('/api/screen-vision/analyze', async (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  try {
+    const { query, allowRemoteAi, mode, previousContext, frame } = req.body || {};
+    const result = await screenVisionService.analyzeQuestion(sessionId, {
+      query,
+      allowRemoteAi,
+      mode,
+      previousContext,
+      frame,
+    });
+    if (!result.ok) {
+      return res.status(result.statusCode).json({ success: false, error: result.error });
+    }
+    res.json({
+      success: true,
+      blocked: Boolean(result.blocked),
+      analysis: result.analysis,
+      state: result.state,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
+});
+
+app.post('/api/screen-vision/actions', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  const result = screenVisionService.requestScreenAction(sessionId, req.body || {});
+  if (!result.ok) {
+    return res.status(result.statusCode).json({
+      success: false,
+      error: result.error,
+      requiresConfirmation: Boolean(result.requiresConfirmation),
+      challenge: result.challenge,
+    });
+  }
+  res.status(result.statusCode).json({
+    success: result.command.status !== 'unsupported',
+    status: result.command.status,
+    command: result.command,
+    ...(result.command.errorMessage ? { error: result.command.errorMessage } : {}),
+  });
+});
+
+app.post('/api/screen-vision/actions/confirm', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  const token = typeof req.body?.confirmationToken === 'string' ? req.body.confirmationToken : '';
+  if (!token) {
+    return res.status(400).json({ success: false, error: 'confirmationToken requis.' });
+  }
+  const result = screenVisionService.confirmPendingAction(sessionId, token);
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ success: false, error: result.error });
+  }
+  res.status(result.statusCode).json({
+    success: result.command.status !== 'unsupported',
+    status: result.command.status,
+    command: result.command,
+    ...(result.command.errorMessage ? { error: result.command.errorMessage } : {}),
+  });
+});
+
+app.delete('/api/screen-vision/history', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  res.json({ success: true, state: screenVisionService.clearHistory(sessionId) });
+});
+
+// Backward-compatible Android screen endpoints backed by real session state (no hardcoded battery/stubs)
 app.get('/api/android/screen/context', (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  const state = screenVisionService.getPublicState(sessionId);
   res.json({
-    activePackage: 'com.android.settings',
-    activeAppTitle: 'Paramètres Système Android',
-    screenText: 'Paramètres système Android, Sécurité & Mises à jour, Écran, Batterie (86%), Réseau & Wi-Fi actif.',
-    detectedUIElements: ['Button: Rechercher les mises à jour', 'TextView: Android 15 à jour', 'Switch: Mises à jour automatiques activées'],
-    timestamp: Date.now(),
+    hasActiveCapture: Boolean(state.lastFrameAt),
+    status: state.status,
+    activePackage: state.activePackage,
+    activeAppTitle: state.activeAppTitle,
+    screenText: state.ocrText,
+    detectedUIElements: state.uiHierarchy.map((n) => `${n.className || 'View'}: ${n.text || n.contentDescription || n.id}`),
+    timestamp: state.lastFrameAt || Date.now(),
   });
 });
 
-app.post('/api/android/screen/privacy-check', (req, res) => {
-  const { activePackage = '', screenText = '', isFlagSecure = false } = req.body || {};
-  const pkgLower = String(activePackage).toLowerCase();
-  const textLower = String(screenText).toLowerCase();
-
-  const isBanking = pkgLower.includes('revolut') ||
-    pkgLower.includes('paypal') ||
-    pkgLower.includes('boursorama') ||
-    pkgLower.includes('bnpparibas') ||
-    pkgLower.includes('banque') ||
-    pkgLower.includes('n26') ||
-    pkgLower.includes('crypto') ||
-    pkgLower.includes('binance');
-
-  const hasPassword = textLower.includes('mot de passe') || textLower.includes('password') || textLower.includes('code secret') || textLower.includes('pin');
-
-  const blocked = isFlagSecure || isBanking;
-
+app.post('/api/android/screen/privacy-check', async (req, res) => {
+  const { activePackage = '', activeAppTitle = '', screenText = '', uiHierarchy = [], isFlagSecure = false, isIncognito = false } = req.body || {};
+  const audit = await screenPrivacyManager.auditScreenCapture({
+    activePackage: String(activePackage),
+    activeAppTitle: String(activeAppTitle),
+    screenText: String(screenText),
+    uiHierarchy: Array.isArray(uiHierarchy) ? uiHierarchy : [],
+    isFlagSecureWindow: Boolean(isFlagSecure),
+    isIncognitoTab: Boolean(isIncognito),
+  });
   res.json({
-    actionAllowed: !blocked,
-    flagSecureViolation: Boolean(isFlagSecure),
-    bankingAppDetected: isBanking,
-    passwordDetected: hasPassword,
-    rejectionReason: blocked
-      ? isFlagSecure
-        ? 'Fenêtre sous attribut WindowManager.LayoutParams.FLAG_SECURE'
-        : 'Application bancaire/financière protégée détectée'
-      : undefined,
-    timestamp: Date.now(),
+    actionAllowed: audit.actionAllowed,
+    flagSecureViolation: audit.flagSecureViolation,
+    bankingAppDetected: audit.bankingAppDetected,
+    passwordDetected: audit.passwordDetected,
+    otpDetected: Boolean(audit.otpDetected),
+    maskedRegionsCount: audit.maskedRegionsCount,
+    violations: audit.violations,
+    rejectionReason: audit.rejectionReason,
+    sanitizedPreviewText: audit.actionAllowed ? screenPrivacyManager.sanitizeScreenText(String(screenText)) : '',
+    timestamp: audit.auditTimestamp,
   });
 });
 
 app.post('/api/android/screen/analyze', async (req, res) => {
-  const { query, task = 'screen_explanation', activePackage = 'com.android.settings', screenText = '' } = req.body || {};
-  
-  // Basic privacy check
-  if (activePackage.includes('revolut') || activePackage.includes('paypal') || activePackage.includes('banque')) {
-    return res.json({
-      success: true,
-      blocked: true,
-      reply: 'Capture d’écran bloquée par la politique de sécurité Android (Application bancaire protégée).',
-      spokenSummary: 'Monsieur, la capture d’écran a été bloquée car cette application bancaire est protégée.',
-      nextSuggestions: ['Ouvrir les paramètres système', 'Voir les autorisations'],
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+  try {
+    const {
+      query = 'Explique ce qui est affiché à l’écran.',
+      task = 'screen_explanation',
+      activePackage,
+      activeAppTitle,
+      screenText,
+      uiHierarchy,
+      imageBase64,
+      isFlagSecure = false,
+      allowRemoteAi = false,
+    } = req.body || {};
+
+    const hasInlineFrame = Boolean(activePackage || screenText || imageBase64 || isFlagSecure);
+    const result = await screenVisionService.analyzeQuestion(sessionId, {
+      query: String(query),
+      allowRemoteAi: Boolean(allowRemoteAi),
+      frame: hasInlineFrame
+        ? {
+            packageName: activePackage ? String(activePackage) : undefined,
+            appTitle: activeAppTitle ? String(activeAppTitle) : undefined,
+            ocrText: screenText ? String(screenText) : undefined,
+            uiHierarchy: Array.isArray(uiHierarchy) ? uiHierarchy : undefined,
+            imageBase64: imageBase64 ? String(imageBase64) : undefined,
+            isFlagSecure: Boolean(isFlagSecure),
+          }
+        : undefined,
     });
+
+    if (!result.ok || !result.analysis) {
+      return res.status(result.statusCode).json({ success: false, error: result.error });
+    }
+
+    res.json({
+      success: true,
+      blocked: Boolean(result.blocked),
+      task,
+      analysisSource: result.analysis.analysisSource,
+      observedFacts: result.analysis.observedFacts,
+      hypotheses: result.analysis.hypotheses,
+      reply: result.analysis.explanation,
+      spokenSummary: result.analysis.spokenSummary,
+      nextSuggestions: result.analysis.suggestedActions.map((a) => a.label),
+      remoteAiError: result.analysis.remoteAiError,
+      timestamp: result.analysis.timestamp,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
-
-  let reply = '';
-  let spokenSummary = '';
-
-  if (task === 'screen_error_diagnosis' || (query && query.toLowerCase().includes('erreur'))) {
-    reply = `### ⚠️ Diagnostic d'Erreur à l'Écran\n\n` +
-      `**Application :** ${activePackage}\n` +
-      `**Détail :** ${screenText || 'Code erreur détecté lors de l\'exécution'}\n\n` +
-      `#### Analyse de la cause :\n` +
-      `- Conflit d'accès aux ressources ou cache temporaire corrompu.\n\n` +
-      `#### Résolution recommandée :\n` +
-      `1. Appuyez sur **« Réessayer »** sur l'écran.\n` +
-      `2. Si le problème persiste, videz le cache dans *Paramètres > Applications*.\n` +
-      `3. Assurez-vous que l'application est à jour sur le Play Store.`;
-    spokenSummary = 'Monsieur, j\'ai diagnostiqué l\'erreur affichée. Il s\'agit d\'un problème de cache ou de synchronisation. Je vous conseille d\'appuyer sur Réessayer ou de vider le cache.';
-  } else if (task === 'screen_guidance' || (query && query.toLowerCase().includes('que faire'))) {
-    reply = `### 💡 Guidage d'Interface\n\n` +
-      `**Écran actuel :** ${activePackage}\n\n` +
-      `#### Action recommandée :\n` +
-      `- Appuyez sur le bouton d'action principal visible pour poursuivre la procédure.\n` +
-      `- Vous pouvez également accéder aux paramètres complémentaires en haut à droite.`;
-    spokenSummary = 'Sur cet écran, je vous recommande d\'appuyer sur le bouton d\'action principal pour continuer votre démarche.';
-  } else {
-    reply = `### 📱 Explication de l'Écran\n\n` +
-      `**Application active :** ${activePackage}\n` +
-      `**Éléments visibles :** ${screenText || 'Options de configuration et statut du système'}\n\n` +
-      `Cet écran présente les contrôles principaux de votre appareil avec les indicateurs de connectivité et de sécurité.`;
-    spokenSummary = `Vous êtes sur l'écran de ${activePackage}. Tout est opérationnel et sécurisé.`;
-  }
-
-  res.json({
-    success: true,
-    task,
-    reply,
-    spokenSummary,
-    nextSuggestions: ['Que dois-je faire ici ?', 'Pourquoi cette erreur apparaît ?', 'Ouvrir les paramètres'],
-    timestamp: Date.now(),
-  });
 });
 
 app.post('/api/android/screen/execute', async (req, res) => {
+  const sessionId = req.jarvisSession?.id;
+  if (!sessionId) return res.status(401).json({ success: false, error: 'Authentification requise.' });
   try {
-    const { query, scenario } = req.body || {};
+    const { query, allowRemoteAi, frame } = req.body || {};
     if (!query || typeof query !== 'string') {
       return res.status(400).json({ success: false, error: 'query is required' });
     }
@@ -6426,15 +6578,13 @@ app.post('/api/android/screen/execute', async (req, res) => {
     const output = await screenAgent.execute({
       id: `inp-${Date.now()}`,
       query,
-      ...(scenario && scenario !== 'real_display'
-        ? {
-            context: {
-              parameters: {
-                mockScreenScenario: scenario,
-              },
-            },
-          }
-        : {}),
+      context: {
+        parameters: {
+          sessionId,
+          allowRemoteAi: Boolean(allowRemoteAi),
+          ...(frame ? { frame } : {}),
+        },
+      },
     });
     res.json({ success: true, output });
   } catch (err) {

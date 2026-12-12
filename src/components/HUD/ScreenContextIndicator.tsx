@@ -1,90 +1,86 @@
-import { useEffect, useState } from 'react';
-import { ShieldAlert, Eye, Lock, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { Eye, Pause, ShieldAlert, Square } from 'lucide-react';
 import { screenContextProvider } from '../../lib/android/screen/screen-context-provider';
 import { ScreenIndicatorState } from '../../lib/android/screen/types';
 
-export function ScreenContextIndicator() {
-  const [state, setState] = useState<ScreenIndicatorState>(screenContextProvider.getCurrentState());
-  const [isDismissed, setIsDismissed] = useState(false);
+/**
+ * Visible persistent privacy indicator shown whenever an authorized Screen Vision
+ * session is actively capturing, paused, analyzing, or blocked by FLAG_SECURE.
+ * Allows immediate termination from any page in the application.
+ */
+export const ScreenContextIndicator: React.FC = () => {
+  const navigate = useNavigate();
+  const [indicator, setIndicator] = useState<ScreenIndicatorState>(() =>
+    screenContextProvider.getIndicatorState(),
+  );
 
   useEffect(() => {
-    const unsubscribe = screenContextProvider.subscribeIndicator((newState) => {
-      setState(newState);
-      if (newState.isActive || newState.status === 'blocked_privacy') {
-        setIsDismissed(false);
-      }
-    });
-    return unsubscribe;
+    return screenContextProvider.subscribeIndicator(setIndicator);
   }, []);
 
-  // Only render if actively doing something or blocked, and not dismissed
-  if ((!state.isActive && state.status !== 'blocked_privacy') || isDismissed) {
+  if (!indicator.isActive || indicator.status === 'idle') {
     return null;
   }
 
-  const isBlocked = state.status === 'blocked_privacy';
-  const isAuditing = state.status === 'auditing_privacy';
+  const isBlocked = indicator.status === 'blocked_privacy';
+  const isPaused = indicator.status === 'paused';
+  const isStreaming =
+    indicator.status === 'active' ||
+    indicator.status === 'capturing' ||
+    indicator.status === 'analyzing';
 
   return (
     <div
-      id="jarvis-screen-privacy-indicator"
-      className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-4 py-2.5 rounded-full shadow-2xl backdrop-blur-md transition-all duration-300 border ${
-        isBlocked
-          ? 'bg-rose-950/90 text-rose-200 border-rose-500/50 shadow-rose-900/30'
-          : isAuditing
-          ? 'bg-amber-950/90 text-amber-200 border-amber-500/50 shadow-amber-900/30'
-          : 'bg-emerald-950/90 text-emerald-200 border-emerald-500/50 shadow-emerald-900/30'
-      }`}
       role="status"
       aria-live="polite"
+      className="fixed top-3 right-4 z-50 flex items-center gap-2.5 rounded-lg border px-3 py-1.5 text-xs backdrop-blur-md shadow-lg"
+      style={{
+        background: isBlocked
+          ? 'rgba(69, 10, 10, 0.92)'
+          : isPaused
+            ? 'rgba(30, 41, 59, 0.94)'
+            : 'rgba(8, 47, 73, 0.92)',
+        borderColor: isBlocked
+          ? 'rgba(248, 113, 113, 0.45)'
+          : isPaused
+            ? 'rgba(148, 163, 184, 0.35)'
+            : 'rgba(34, 211, 238, 0.45)',
+        color: '#f1f5f9',
+      }}
     >
-      {/* Animated Status Pulse */}
-      <div className="relative flex items-center justify-center">
-        <span
-          className={`animate-ping absolute inline-flex h-3 w-3 rounded-full opacity-75 ${
-            isBlocked ? 'bg-rose-400' : isAuditing ? 'bg-amber-400' : 'bg-emerald-400'
-          }`}
-        />
-        <span
-          className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
-            isBlocked ? 'bg-rose-500' : isAuditing ? 'bg-amber-500' : 'bg-emerald-500'
-          }`}
-        />
-      </div>
-
-      {/* Status Icon */}
-      <div className="flex items-center gap-1.5">
-        {isBlocked ? (
-          <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
-        ) : isAuditing ? (
-          <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-        ) : (
-          <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
-        )}
-        <span className="text-xs font-semibold uppercase tracking-wider">
-          {isBlocked
-            ? 'FLAG_SECURE / Privé'
-            : isAuditing
-            ? 'Audit Confidentialité'
-            : 'Capture Écran Ponctuelle'}
-        </span>
-      </div>
-
-      {/* Message */}
-      <p className="text-xs text-slate-200 max-w-[240px] truncate hidden sm:inline-block">
-        {state.message}
-      </p>
-
-      {/* Dismiss / Stop Button */}
       <button
-        id="dismiss-screen-indicator-btn"
-        onClick={() => setIsDismissed(true)}
-        className="ml-1 p-1 rounded-full hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-        title="Fermer l'indicateur"
-        aria-label="Fermer l'indicateur de capture d'écran"
+        type="button"
+        onClick={() => navigate('/screen-vision')}
+        className="flex items-center gap-2 cursor-pointer text-left hover:opacity-90 transition-opacity"
       >
-        <X className="w-3.5 h-3.5" />
+        {isBlocked ? (
+          <ShieldAlert size={14} className="text-red-400 shrink-0" />
+        ) : isPaused ? (
+          <Pause size={14} className="text-amber-300 shrink-0" />
+        ) : (
+          <span className="relative flex h-2 w-2 shrink-0">
+            {isStreaming && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
+            )}
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400" />
+          </span>
+        )}
+        <Eye size={13} className="text-cyan-300 shrink-0 hidden sm:inline" />
+        <span className="font-medium whitespace-nowrap">{indicator.message}</span>
+      </button>
+
+      <span className="h-3.5 w-px bg-slate-600/70" aria-hidden="true" />
+
+      <button
+        type="button"
+        onClick={() => void screenContextProvider.requestQuickStop()}
+        className="flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-red-200 hover:bg-red-500/25 transition-colors cursor-pointer whitespace-nowrap"
+        title="Arrêter immédiatement la capture d’écran"
+      >
+        <Square size={10} className="fill-current" />
+        Arrêter
       </button>
     </div>
   );
-}
+};

@@ -14,6 +14,7 @@ import com.openjarvis.android.logging.JarvisLogger
 import com.openjarvis.android.storage.SecureVault
 import com.openjarvis.android.storage.database.JarvisDatabase
 import com.openjarvis.android.storage.memory.PersonalMemoryManager
+import com.openjarvis.android.vision.ScreenVisionManager
 import com.openjarvis.android.voice.VoiceEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,9 @@ class JarvisApplication : Application() {
         private set
 
     lateinit var automationCommandRouter: AutomationCommandRouter
+        private set
+
+    lateinit var screenVisionManager: ScreenVisionManager
         private set
 
     val deviceController get() = coreBridge.deviceController
@@ -109,6 +113,9 @@ class JarvisApplication : Application() {
         automationManager = AutomationManager(this, secureVault)
         automationManager.initialize()
         automationCommandRouter = AutomationCommandRouter(automationManager)
+
+        // Initialize Real-Time Screen Vision Manager (idle until explicit user consent)
+        screenVisionManager = ScreenVisionManager(this, configManager, secureVault)
 
         // Seed initial memories asynchronously
         CoroutineScope(Dispatchers.IO).launch {

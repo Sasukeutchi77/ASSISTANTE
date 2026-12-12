@@ -89,4 +89,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
+
+    // On-device OCR (Real-Time Screen Vision)
+    implementation(libs.mlkit.text.recognition)
+
+    // Unit testing
+    testImplementation("junit:junit:4.13.2")
 }

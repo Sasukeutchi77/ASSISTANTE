@@ -10,6 +10,7 @@ import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
 import { MemoryPage } from './pages/MemoryPage';
 import { VisionPage } from './pages/VisionPage';
+import { ScreenVisionPage } from './pages/ScreenVisionPage';
 import { AndroidHubPage } from './pages/AndroidHubPage';
 import { SmartHomePage } from './pages/SmartHomePage';
 import { RoutinesPage } from './pages/RoutinesPage';
@@ -208,6 +209,7 @@ export default function App() {
           <Route path="data-sources" element={<DataSourcesPage />} />
           <Route path="memory" element={<MemoryPage />} />
           <Route path="vision" element={<VisionPage />} />
+          <Route path="screen-vision" element={<ScreenVisionPage />} />
           <Route path="android" element={<AndroidHubPage />} />
           <Route path="communications" element={<CommunicationsPage />} />
           <Route path="messages" element={<CommunicationsPage />} />

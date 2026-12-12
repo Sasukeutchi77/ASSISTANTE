@@ -70,6 +70,7 @@ export function Sidebar() {
 
   const primaryNavItems = [
     { path: '/', icon: MessageSquare, label: 'Assistant' },
+    { path: '/screen-vision', icon: Monitor, label: 'Screen Vision' },
     { path: '/vision', icon: Eye, label: 'Vision & Caméra' },
     { path: '/memory', icon: Brain, label: 'Mémoire' },
     { path: '/automations', icon: Zap, label: 'Automatisations' },
