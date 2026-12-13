@@ -63,7 +63,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
   }, [settings]);
 
   // Handle successful validation
-  const handleSuccess = useCallback(() => {
+  const handleSuccess = useCallback((serverVerified = false) => {
     setStatus('success');
     setErrorMessage(null);
     AndroidBridge.vibrate('success');
@@ -72,7 +72,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
     speakPrompt(successMessage);
 
     setTimeout(() => {
-      unlockJarvis(jarvisSecurityCode);
+      unlockJarvis(jarvisSecurityCode, serverVerified);
       if (onSuccess) onSuccess();
       // Reset local states
       setStatus('idle');
@@ -111,7 +111,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
       if (res.ok) {
         const data = await res.json().catch(() => ({ authenticated: false }));
         if (data.authenticated) {
-          handleSuccess();
+          handleSuccess(true);
           return;
         }
       }
@@ -126,9 +126,9 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
         return;
       }
     } catch {
-      // Server offline fallback
-      if (matchSecurityCode(clean, jarvisSecurityCode)) {
-        handleSuccess();
+      // Server offline fallback only if code was set in current memory session
+      if (jarvisSecurityCode && matchSecurityCode(clean, jarvisSecurityCode)) {
+        handleSuccess(false);
         return;
       }
     }
@@ -242,7 +242,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
     if (inputCode.length < 12) {
       const next = inputCode + val;
       setInputCode(next);
-      if (next.length >= jarvisSecurityCode.length) {
+      if (jarvisSecurityCode.length >= 4 && next.length >= jarvisSecurityCode.length) {
         void evaluateCode(next);
       }
     }

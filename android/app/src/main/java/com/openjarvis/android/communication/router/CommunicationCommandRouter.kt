@@ -52,7 +52,7 @@ class CommunicationCommandRouter {
             norm.startsWith("ecris plutot") || norm.startsWith("remplace par")
         ) {
             val newContent = raw
-                .replaceFirst(Regex("^(change le message en|change le message|modifie le message en|modifie le message|change le texte en|change le texte|modifie le texte|écris plutôt|ecris plutot|remplace par)\\s*", RegexOption.IGNORE_CASE), "")
+                .replaceFirst(Regex("^(change le message en|change le message|modifie le message en|modifie le message|change le texte en|change le texte|modifie le texte|écris plutôt|ecris plutot|remplace par)\\s*:?\\s*", RegexOption.IGNORE_CASE), "")
                 .trim()
 
             return ParsedCommunicationIntent(
@@ -136,19 +136,7 @@ class CommunicationCommandRouter {
             )
         }
 
-        // 10. Read SMS: "lis mes SMS", "lis mon dernier SMS", "ai-je reçu un SMS ?", "ai-je des messages ?"
-        if (norm.contains("sms") || (norm.contains("message") && (norm.contains("lis") || norm.contains("recu") || norm.contains("dernier")))) {
-            val isLast = norm.contains("dernier") || norm.contains("derniere")
-            val contactFilter = extractContactFilterFromSmsQuery(raw)
-
-            return ParsedCommunicationIntent(
-                actionType = if (isLast) CommunicationActionType.READ_LAST_SMS else CommunicationActionType.READ_SMS,
-                primaryTarget = contactFilter,
-                rawUtterance = raw
-            )
-        }
-
-        // 11. Compose & Send SMS: "écris à Paul : je serai en retard", "envoie un SMS à Marie disant que je suis en route"
+        // 10. Compose & Send SMS: "écris à Paul : je serai en retard", "envoie un SMS à Marie disant que je suis en route"
         if (norm.startsWith("ecris a") || norm.startsWith("envoie un sms a") || 
             norm.startsWith("envoie un message a") || norm.startsWith("sms a") ||
             norm.startsWith("envoie a")
@@ -158,6 +146,18 @@ class CommunicationCommandRouter {
                 actionType = CommunicationActionType.COMPOSE_SMS,
                 primaryTarget = parts.first,
                 secondaryContent = parts.second,
+                rawUtterance = raw
+            )
+        }
+
+        // 11. Read SMS: "lis mes SMS", "lis mon dernier SMS", "ai-je reçu un SMS ?", "ai-je des messages ?"
+        if (norm.contains("sms") || (norm.contains("message") && (norm.contains("lis") || norm.contains("recu") || norm.contains("dernier")))) {
+            val isLast = Regex("\\b(dernier|derniere)\\b").containsMatchIn(norm)
+            val contactFilter = extractContactFilterFromSmsQuery(raw)
+
+            return ParsedCommunicationIntent(
+                actionType = if (isLast) CommunicationActionType.READ_LAST_SMS else CommunicationActionType.READ_SMS,
+                primaryTarget = contactFilter,
                 rawUtterance = raw
             )
         }

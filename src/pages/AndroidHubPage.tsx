@@ -17,8 +17,6 @@ import {
   Trash2,
   Volume2,
   Eye,
-  Cpu,
-  Zap,
   Lock,
   DownloadCloud,
   RotateCcw,
@@ -33,7 +31,6 @@ import {
   Monitor,
   Bot,
   ShieldAlert,
-  ExternalLink,
   Filter,
   Check,
   AlertTriangle,
@@ -79,7 +76,6 @@ export function AndroidHubPage() {
     device_admin: 'prompt',
   });
 
-  const [aiProviders, setAiProviders] = useState<any[]>([]);
   const [systemUpdate, setSystemUpdate] = useState<any>(null);
   const [screenContext, setScreenContext] = useState<any>(null);
   const [isScanningScreen, setIsScanningScreen] = useState(false);
@@ -150,16 +146,6 @@ export function AndroidHubPage() {
       results[t] = await AndroidBridge.checkPermission(t);
     }
     setPermissionsStatus(results);
-  };
-
-  const loadAIStatus = async () => {
-    try {
-      const res = await apiFetch('/api/ai-providers/status');
-      if (res.ok) {
-        const data = await res.json();
-        setAiProviders(data.providers || []);
-      }
-    } catch {}
   };
 
   const loadSystemUpdate = async () => {
@@ -247,7 +233,6 @@ export function AndroidHubPage() {
 
   useEffect(() => {
     refreshPermissions();
-    loadAIStatus();
     loadSystemUpdate();
     loadScreenContext();
     refreshReminders();
@@ -456,45 +441,39 @@ export function AndroidHubPage() {
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-950 text-slate-100 p-4 md:p-8 space-y-6">
-      {/* Header with Arc Reactor & Super Admin Status */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
         <div className="flex items-center gap-3.5">
-          <div className="relative p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 shadow-[0_0_20px_rgba(6,182,212,0.2)]">
-            <Zap className="w-6 h-6 animate-pulse text-cyan-300" />
-            <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 border-2 border-slate-950 animate-ping" />
+          <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+            <Smartphone className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-100 tracking-wide">J.A.R.V.I.S. Core & Super Admin Android</h1>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                100% Synchro
-              </span>
-            </div>
+            <h1 className="text-xl font-bold text-slate-100">Téléphone Android</h1>
             <p className="text-xs text-slate-400">
-              Supervision matérielle totale, vision multi-applications et synchronisation multi-IA (Groq LPU & Gemini).
+              Commandes rapides, réglages cachés, écran, mises à jour et autorisations.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/communications"
             className="px-3.5 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
           >
             <MessageSquare className="w-4 h-4 text-cyan-400" />
-            Messages & Notifications
+            Messages
           </Link>
           <button
             onClick={handleGrantFullAccess}
-            className="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/10"
+            className="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
           >
             <ShieldCheck className="w-4 h-4 text-cyan-400" />
-            Accorder Accès Total
+            Accès complet
           </button>
           <button
             onClick={handleLockPhone}
             className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-rose-300 border border-slate-800 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
-            title="Verrouiller l'écran du terminal immédiatement"
+            title="Verrouiller l'écran immédiatement"
           >
             <Lock className="w-4 h-4 text-rose-400" />
             Verrouiller
@@ -504,9 +483,9 @@ export function AndroidHubPage() {
               setPendingConfirmation({
                 id: `unlock_${Date.now()}`,
                 actionType: 'unlock_device',
-                title: 'Déverrouiller le Téléphone',
+                title: 'Déverrouiller le téléphone',
                 prompt: 'Autoriser JARVIS à déverrouiller le téléphone ?',
-                targetDescription: 'Keyguard / Service d\'accessibilité Android',
+                targetDescription: 'Déverrouillage sécurisé Android',
                 severity: 'high',
                 timestamp: Date.now(),
               })
@@ -522,9 +501,9 @@ export function AndroidHubPage() {
               setPendingConfirmation({
                 id: `wipe_${Date.now()}`,
                 actionType: 'factory_reset',
-                title: 'Réinitialisation d\'Usine Complète',
+                title: 'Réinitialisation complète',
                 prompt: 'Confirmez-vous la réinitialisation complète de l\'appareil ?',
-                targetDescription: 'DevicePolicyManager Wipe Data (Factory Reset)',
+                targetDescription: 'Réinitialisation d\'usine Android',
                 severity: 'critical',
                 timestamp: Date.now(),
               })
@@ -548,7 +527,7 @@ export function AndroidHubPage() {
           }`}
         >
           <Smartphone className="w-4 h-4 text-cyan-400" />
-          JARVIS Device Access
+          Contrôle
         </button>
         <button
           onClick={() => setActiveTab('status')}
@@ -556,8 +535,8 @@ export function AndroidHubPage() {
             activeTab === 'status' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Cpu className="w-4 h-4" />
-          Cœur Arc Reactor & Réseau Multi-IA
+          <Sliders className="w-4 h-4" />
+          Réglages cachés
         </button>
         <button
           onClick={() => setActiveTab('vision_screen')}
@@ -565,8 +544,8 @@ export function AndroidHubPage() {
             activeTab === 'vision_screen' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <ShieldCheck className="w-4 h-4 text-indigo-400" />
-          Screen Context Agent (Phase 6)
+          <Eye className="w-4 h-4 text-indigo-400" />
+          Écran
         </button>
         <button
           onClick={() => setActiveTab('system_update')}
@@ -575,7 +554,7 @@ export function AndroidHubPage() {
           }`}
         >
           <DownloadCloud className="w-4 h-4" />
-          Mises à Jour Android (OTA)
+          Mises à jour
         </button>
         <button
           onClick={() => setActiveTab('permissions')}
@@ -584,7 +563,7 @@ export function AndroidHubPage() {
           }`}
         >
           <ShieldCheck className="w-4 h-4" />
-          Autorisations Complètes (100%)
+          Autorisations
         </button>
         <button
           onClick={() => setActiveTab('reminders')}
@@ -599,97 +578,25 @@ export function AndroidHubPage() {
 
       {/* Main Content */}
       <div className="space-y-6">
-        {/* JARVIS DEVICE ACCESS TAB (ÉTAPE 7/10) */}
         {activeTab === 'device_access' && (
           <JarvisDeviceAccess />
         )}
 
-        {/* STATUS & MULTI-AI TAB */}
+        {/* HIDDEN SETTINGS TAB */}
         {activeTab === 'status' && (
           <div className="space-y-5">
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-cyan-950/20 to-slate-900 border border-cyan-500/20 flex flex-col md:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center text-cyan-300 shadow-[0_0_25px_rgba(6,182,212,0.3)]">
-                  <Zap className="w-7 h-7" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-slate-100">Matrice Neuronale J.A.R.V.I.S. Synchronisée</h3>
-                  <p className="text-xs text-slate-400">
-                    Tous les moteurs d'intelligence artificielle (Groq AI, Gemini, Moteur Local) travaillent en synergie sous une seule et unique conscience.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Conscience Unifiée Active
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {aiProviders.map((prov) => (
-                <div
-                  key={prov.id}
-                  className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800/90 hover:border-cyan-500/30 transition-all flex flex-col justify-between space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-200">{prov.name}</span>
-                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-                      {prov.speed}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-400 space-y-1">
-                    <p className="font-mono text-slate-300">Modèles intégrés :</p>
-                    <ul className="list-disc list-inside text-slate-400 text-[10px] space-y-0.5">
-                      {prov.models?.map((m: string) => (
-                        <li key={m} className="truncate">{m}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-500">Clé propre & proxy serveur</span>
-                    <span className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Connecté
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
-              <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-cyan-400" />
-                Télémétrie Matérielle du Terminal Android
-              </h4>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">Niveau Batterie</span>
-                  <span className="font-bold text-emerald-400 text-sm">86% (Recharge Optimale)</span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">Bande Passante Réseau</span>
-                  <span className="font-bold text-cyan-400 text-sm">57.3 Ko/s (4G+ Stable)</span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">Latence d'Inférence</span>
-                  <span className="font-bold text-amber-400 text-sm">18 ms (Groq LPU Acceleration)</span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">Autorité Système</span>
-                  <span className="font-bold text-cyan-300 text-sm">Super Administrateur</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Hidden & Developer Android Settings */}
             <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-amber-400" />
-                  Paramètres Cachés & Options Développeur Android
-                </h4>
-                <span className="text-[11px] font-mono text-slate-400">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                    <Sliders className="w-4 h-4 text-amber-400" />
+                    Paramètres cachés & options développeur
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Activez ou désactivez rapidement les réglages système avancés du téléphone.
+                  </p>
+                </div>
+                <span className="text-xs font-medium text-slate-400 shrink-0">
                   {hiddenSettings.filter((s) => s.enabled).length} / {hiddenSettings.length} actifs
                 </span>
               </div>
@@ -721,60 +628,46 @@ export function AndroidHubPage() {
           </div>
         )}
 
-        {/* SCREEN CONTEXT AGENT TAB (PHASE 6) */}
+        {/* SCREEN CONTEXT TAB */}
         {activeTab === 'vision_screen' && (
           <div className="space-y-5">
-            {/* Header / Privacy Banner */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/30 to-slate-900 border border-indigo-500/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-300 shadow-[0_0_20px_rgba(99,102,241,0.25)] shrink-0">
-                  <ShieldCheck className="w-6 h-6 text-indigo-400" />
+            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 shrink-0">
+                  <Eye className="w-5 h-5 text-indigo-400" />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-100">Screen Context Agent & Protection de la Vie Privée</h3>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
-                      Ponctuel & Conforme Android
-                    </span>
-                  </div>
+                  <h3 className="text-sm font-bold text-slate-100">Analyse ponctuelle de l'écran</h3>
                   <p className="text-xs text-slate-400 max-w-2xl">
-                    Analyse à la demande du contexte d'écran (MediaProjection / Assist API). <strong>Zéro capture continue en arrière-plan</strong>. Protection stricte contre la capture de mots de passe, d'applications bancaires et de contenus protégés (FLAG_SECURE).
+                    Demandez à Jarvis d'expliquer ce qui s'affiche sur votre téléphone, avec protection automatique des mots de passe et applications bancaires.
                   </p>
                 </div>
               </div>
 
-              {/* Explicit Authorization Status */}
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex items-center gap-2">
-                  <Lock className="w-3.5 h-3.5 text-indigo-400" />
-                  FLAG_SECURE Actif
-                </span>
-                <button
-                  id="grant-screen-consent-btn"
-                  onClick={async () => {
-                    AndroidBridge.vibrate('light');
-                    const res = await AndroidBridge.requestPermission('screen_capture');
-                    if (res.granted) {
-                      toast.success('Autorisation de capture ponctuelle confirmée.');
-                      AndroidBridge.vibrate('success');
-                    } else {
-                      toast.error(res.error || 'Autorisation de capture non accordée.');
-                      AndroidBridge.vibrate('warning');
-                    }
-                    await refreshPermissions();
-                  }}
-                  className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/20 cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Autorisation Explicite
-                </button>
-              </div>
+              <button
+                id="grant-screen-consent-btn"
+                onClick={async () => {
+                  AndroidBridge.vibrate('light');
+                  const res = await AndroidBridge.requestPermission('screen_capture');
+                  if (res.granted) {
+                    toast.success('Autorisation de capture ponctuelle confirmée.');
+                    AndroidBridge.vibrate('success');
+                  } else {
+                    toast.error(res.error || 'Autorisation de capture non accordée.');
+                    AndroidBridge.vibrate('warning');
+                  }
+                  await refreshPermissions();
+                }}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Autoriser la lecture d'écran
+              </button>
             </div>
 
-            {/* Target Commands Quick Bar */}
             <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
-              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
-                Commandes Vocales Prises en Charge (Phase 6)
+              <span className="text-xs font-semibold text-slate-300 block">
+                Actions rapides
               </span>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <button
@@ -821,65 +714,26 @@ export function AndroidHubPage() {
               </div>
             </div>
 
-            {/* Test Scenarios & Privacy Shield Simulator */}
+            {/* Live Capture & Latest Analysis */}
             <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                  <h4 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
                     <Shield className="w-4 h-4 text-emerald-400" />
-                    Simulateur de Sécurité & Scénarios Android
+                    Capture d'écran à la demande
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Testez la réaction du Screen Agent face à des écrans standards, des erreurs, ou des applications protégées.
+                    Lancez une analyse immédiate de ce qui est affiché sur l'appareil.
                   </p>
                 </div>
                 <button
                   id="btn-live-screen-capture"
                   onClick={() => handleExecuteScreenAgent('Analyse mon écran actuel.', 'real_display')}
                   disabled={isScanningScreen}
-                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-600/20 disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className={`w-4 h-4 ${isScanningScreen ? 'animate-spin' : ''}`} />
-                  Capture Ponctuelle Directe
-                </button>
-              </div>
-
-              {/* Scenarios Badges */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <button
-                  onClick={() => handleExecuteScreenAgent('JARVIS, explique-moi cet écran.', 'settings')}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-left transition-all cursor-pointer"
-                >
-                  <span className="text-[10px] text-emerald-400 font-mono block mb-1">🟢 Standard</span>
-                  <span className="font-semibold text-slate-200 block">Paramètres Android</span>
-                  <span className="text-[10px] text-slate-500">Autorisé (OCR + Nodes)</span>
-                </button>
-
-                <button
-                  onClick={() => handleExecuteScreenAgent('Pourquoi cette erreur apparaît ?', 'error_dialog')}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-left transition-all cursor-pointer"
-                >
-                  <span className="text-[10px] text-amber-400 font-mono block mb-1">🟡 Alerte UI</span>
-                  <span className="font-semibold text-slate-200 block">Erreur 910 Play Store</span>
-                  <span className="text-[10px] text-slate-500">Diagnostic & Solution</span>
-                </button>
-
-                <button
-                  onClick={() => handleExecuteScreenAgent('Explique-moi cet écran.', 'banking_revolut')}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-rose-950/30 border border-rose-900/50 text-left transition-all cursor-pointer"
-                >
-                  <span className="text-[10px] text-rose-400 font-mono block mb-1">🔴 FLAG_SECURE</span>
-                  <span className="font-semibold text-rose-200 block">App Bancaire (Revolut)</span>
-                  <span className="text-[10px] text-rose-400/80">Bloqué automatiquement</span>
-                </button>
-
-                <button
-                  onClick={() => handleExecuteScreenAgent('Que dois-je faire ici ?', 'password_form')}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-indigo-950/30 border border-indigo-900/50 text-left transition-all cursor-pointer"
-                >
-                  <span className="text-[10px] text-indigo-400 font-mono block mb-1">🟣 Masquage PII</span>
-                  <span className="font-semibold text-indigo-200 block">Formulaire de Connexion</span>
-                  <span className="text-[10px] text-indigo-400/80">Mots de passe masqués</span>
+                  Analyser mon écran
                 </button>
               </div>
 
@@ -1007,25 +861,18 @@ export function AndroidHubPage() {
           </div>
         )}
 
-        {/* PERMISSIONS TAB — JARVIS PERMISSION CENTER (PHASE 4) */}
+        {/* PERMISSIONS TAB */}
         {activeTab === 'permissions' && (
           <div className="space-y-6">
-            {/* Header / Security & Governance Banner */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-cyan-950/30 to-slate-900 border border-cyan-500/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.2)] shrink-0">
-                  <ShieldCheck className="w-6 h-6 text-cyan-400" />
+            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 shrink-0">
+                  <ShieldCheck className="w-5 h-5 text-cyan-400" />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-100">Centre d'Audit & Contrôle des Permissions Android</h3>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
-                      17 Capacités & Accès Spéciaux
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 max-w-3xl leading-relaxed">
-                    Audit en temps réel de toutes les permissions matérielles, privées et système Android.
-                    <strong> Aucune simulation, aucun contournement :</strong> chaque droit est vérifié contre le système réel avec justification d'usage et redirection vers l'intention officielle Android.
+                  <h3 className="text-sm font-bold text-slate-100">Autorisations du téléphone</h3>
+                  <p className="text-xs text-slate-400 max-w-2xl">
+                    Vérifiez et activez les autorisations nécessaires pour que Jarvis puisse passer des appels, lire vos messages ou contrôler le téléphone.
                   </p>
                 </div>
               </div>
@@ -1035,33 +882,24 @@ export function AndroidHubPage() {
                   onClick={refreshPermissions}
                   disabled={isLoadingAudit}
                   className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-300 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-                  title="Rafraîchir l'audit système"
+                  title="Actualiser"
                 >
                   <RotateCcw className={`w-3.5 h-3.5 ${isLoadingAudit ? 'animate-spin' : ''}`} />
                   Actualiser
                 </button>
                 <button
                   onClick={handleGrantFullAccess}
-                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-cyan-600/20 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  Activer Tout
+                  Tout autoriser
                 </button>
               </div>
             </div>
 
-            {/* Metrics Overview Bar */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Total Audité</span>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-slate-100">17</span>
-                  <span className="text-xs text-slate-500">capacités</span>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                <span className="text-[10px] text-emerald-400 uppercase tracking-wider font-semibold">Accordées</span>
+                <span className="text-[11px] text-emerald-400 font-semibold">Accordées</span>
                 <div className="flex items-baseline gap-2">
                   <span className="text-xl font-bold text-emerald-400">
                     {permissionsAudit.length > 0
@@ -1073,22 +911,14 @@ export function AndroidHubPage() {
               </div>
 
               <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                <span className="text-[10px] text-amber-400 uppercase tracking-wider font-semibold">En Attente / Requis</span>
+                <span className="text-[11px] text-amber-400 font-semibold">À configurer</span>
                 <div className="flex items-baseline gap-2">
                   <span className="text-xl font-bold text-amber-400">
                     {permissionsAudit.length > 0
                       ? permissionsAudit.filter((p) => !p.isGranted).length
                       : Object.values(permissionsStatus).filter((s) => s !== 'granted').length}
                   </span>
-                  <span className="text-xs text-slate-500">à configurer</span>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                <span className="text-[10px] text-cyan-400 uppercase tracking-wider font-semibold">Déclarations Manifest</span>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-cyan-400">100%</span>
-                  <span className="text-xs text-emerald-400 font-medium">Validé</span>
+                  <span className="text-xs text-slate-500">en attente</span>
                 </div>
               </div>
             </div>
@@ -1204,11 +1034,10 @@ export function AndroidHubPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <h4 className="text-xs font-bold text-slate-100">{record.name}</h4>
                               
-                              {/* Status Badge */}
                               {isGranted ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                                   <CheckCircle2 className="w-3 h-3" />
-                                  Accordée (100%)
+                                  Accordée
                                 </span>
                               ) : isDenied ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
@@ -1222,35 +1051,19 @@ export function AndroidHubPage() {
                                 </span>
                               )}
 
-                              {/* Classification Badge */}
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 text-slate-400 border border-slate-800">
-                                {record.kindLabel || 'Permission Android'}
-                              </span>
-
                               {record.isCritical && !isGranted && (
                                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                                  Critique
+                                  Recommandée
                                 </span>
                               )}
                             </div>
 
-                            {/* Why Needed (Rationale) */}
-                            <p className="text-xs text-slate-300 leading-relaxed font-normal">
-                              <strong className="text-slate-200">Justification J.A.R.V.I.S. : </strong>
+                            <p className="text-xs text-slate-400 leading-relaxed font-normal">
                               {record.whyNeeded}
                             </p>
-
-                            {/* Settings / Intent Path */}
-                            {record.settingsResolutionPath && (
-                              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                                <ExternalLink className="w-3 h-3 text-cyan-400/70" />
-                                <span>Chemin officiel : {record.settingsResolutionPath}</span>
-                              </div>
-                            )}
                           </div>
                         </div>
 
-                        {/* Right: Official Action Button */}
                         <div className="lg:shrink-0 flex items-center gap-2 self-stretch lg:self-auto justify-end">
                           <button
                             id={`perm-btn-${record.id}`}
@@ -1258,18 +1071,18 @@ export function AndroidHubPage() {
                             className={`w-full lg:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                               isGranted
                                 ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700'
-                                : 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-600/25 border border-cyan-500/40'
+                                : 'bg-cyan-600 hover:bg-cyan-500 text-white border border-cyan-500/40'
                             }`}
                           >
                             {isGranted ? (
                               <>
                                 <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                Tester / Vérifier
+                                Vérifier
                               </>
                             ) : (
                               <>
                                 <ShieldCheck className="w-3.5 h-3.5" />
-                                Accorder (Intention Officielle)
+                                Autoriser
                               </>
                             )}
                           </button>

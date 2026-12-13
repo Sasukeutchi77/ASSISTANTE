@@ -618,169 +618,119 @@ export function AgentsPage() {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20 uppercase">
-                JARVIS Core Phase 1
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 uppercase flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                12 Agents Opérationnels
-              </span>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-100 flex items-center gap-2.5">
-              <GitFork className="w-6 h-6 text-purple-400" />
-              Architecture Core & Superviseur Multi-Agents
+            <h1 className="text-xl font-semibold tracking-tight text-slate-100">
+              Assistant & Services
             </h1>
-            <p className="text-xs text-slate-400 mt-1 max-w-3xl">
-              Architecture centrale modulaire d'OpenJarvis : <strong className="text-slate-200">JARVIS → Supervisor Agent → AI Router → 12 Agents Spécialisés → Tools / Android APIs</strong> avec routage sémantique et cascade de repli (fallback multi-fournisseurs).
+            <p className="text-xs text-slate-400 mt-1">
+              Exécutez une demande, gérez vos tâches, appels et outils connectés.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={loadData}
-              disabled={loading}
-              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 transition-all flex items-center gap-2 text-xs cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 text-purple-400 ${loading ? 'animate-spin' : ''}`} />
-              Actualiser
-            </button>
-          </div>
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 transition-all flex items-center gap-2 text-xs cursor-pointer self-start md:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${loading ? 'animate-spin' : ''}`} />
+            Actualiser
+          </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-slate-800/80 gap-2">
+        <div className="flex border-b border-slate-800/80 gap-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab('supervisor')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
               activeTab === 'supervisor'
-                ? 'border-purple-500 text-purple-400'
+                ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Compass className="w-4 h-4" />
-            Routeur & Superviseur Intelligent
-          </button>
-          <button
-            onClick={() => setActiveTab('agents')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
-              activeTab === 'agents'
-                ? 'border-purple-500 text-purple-400'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            Agents ({agents.length})
+            Demandes
           </button>
           <button
             onClick={() => setActiveTab('assistant')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
               activeTab === 'assistant'
-                ? 'border-indigo-500 text-indigo-400'
+                ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <CalendarCheck className="w-4 h-4" />
-            Personal Assistant (Phase 11)
+            Agenda & Tâches
           </button>
           <button
             onClick={() => setActiveTab('phone')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
               activeTab === 'phone'
-                ? 'border-emerald-500 text-emerald-400'
+                ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Phone className="w-4 h-4" />
-            Phone Agent (Phase 10)
+            Téléphone
+          </button>
+          <button
+            onClick={() => setActiveTab('agents')}
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+              activeTab === 'agents'
+                ? 'border-cyan-500 text-cyan-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            Capacités ({agents.length})
           </button>
           <button
             onClick={() => setActiveTab('coding')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
               activeTab === 'coding'
-                ? 'border-yellow-500 text-yellow-400'
+                ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Terminal className="w-4 h-4" />
-            Coding & GitHub Agent (Phase 9)
+            Code & GitHub
           </button>
           <button
             onClick={() => setActiveTab('fallback')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
               activeTab === 'fallback'
-                ? 'border-purple-500 text-purple-400'
+                ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Server className="w-4 h-4" />
-            Cascade de Repli (Multi-Fournisseurs)
+            Fournisseurs
           </button>
           <button
             onClick={() => setActiveTab('logs')}
-            className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition-all border-b-2 cursor-pointer ${
+            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
               activeTab === 'logs'
-                ? 'border-purple-500 text-purple-400'
+                ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Shield className="w-4 h-4" />
-            Audit Sécurisé (Zéro Fuite)
+            Historique
           </button>
         </div>
 
-        {/* TAB 1: SUPERVISOR & ROUTER TESTER */}
+        {/* TAB 1: QUICK REQUEST RUNNER */}
         {activeTab === 'supervisor' && (
           <div className="space-y-6">
-            {/* Architectural Pipeline Infographic */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-purple-950/20 via-slate-900/80 to-slate-900/80 border border-purple-500/20">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-3 flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-purple-400" />
-                Schéma du Flux d'Orchestration Central
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-center">
-                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Entrée Vocale / Texte</span>
-                  <p className="text-xs font-semibold text-slate-100 mt-1">Requête Utilisateur</p>
-                </div>
-                <div className="p-3 rounded-xl bg-purple-950/40 border border-purple-500/30 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-purple-300 uppercase">Étape 1</span>
-                  <p className="text-xs font-semibold text-purple-200 mt-1">Supervisor Agent</p>
-                  <span className="text-[9px] text-purple-400 mt-0.5">Classification & Intention</span>
-                </div>
-                <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-cyan-300 uppercase">Étape 2</span>
-                  <p className="text-xs font-semibold text-cyan-200 mt-1">AI Provider Router</p>
-                  <span className="text-[9px] text-cyan-400 mt-0.5">Groq / Gemini / Claude</span>
-                </div>
-                <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/30 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-amber-300 uppercase">Étape 3</span>
-                  <p className="text-xs font-semibold text-amber-200 mt-1">Specialized Agent</p>
-                  <span className="text-[9px] text-amber-400 mt-0.5">1 parmi 12 agents</span>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-emerald-300 uppercase">Étape 4</span>
-                  <p className="text-xs font-semibold text-emerald-200 mt-1">Outils & Android APIs</p>
-                  <span className="text-[9px] text-emerald-400 mt-0.5">Exécution Native Sécurisée</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Interactive Query Box & Prompts */}
             <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-purple-400" />
-                    Simulateur de Routage Sémantique & Exécution
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Saisissez une commande ou choisissez un exemple pour observer en direct la décision du superviseur.
-                  </p>
-                </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-cyan-400" />
+                  Exécuter une instruction
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Saisissez une demande ou choisissez un exemple ci-dessous.
+                </p>
               </div>
 
-              {/* Quick Prompt Chips */}
               <div className="flex flex-wrap gap-1.5">
                 {quickPrompts.map((p, idx) => (
                   <button
@@ -789,113 +739,53 @@ export function AgentsPage() {
                       setTestQuery(p.query);
                       handleEvaluateRoute(p.query);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-purple-950/40 text-slate-300 hover:text-purple-300 border border-slate-800 hover:border-purple-500/30 text-[11px] transition-all cursor-pointer text-left"
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800 text-[11px] transition-all cursor-pointer text-left"
                   >
                     {p.label}
                   </button>
                 ))}
               </div>
 
-              {/* Input field */}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   type="text"
                   value={testQuery}
                   onChange={(e) => setTestQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleEvaluateRoute();
+                    if (e.key === 'Enter') handleExecuteSupervisor();
                   }}
                   placeholder="Ex: Lis mes messages WhatsApp et résume les urgences..."
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500"
+                  className="flex-1 min-w-[200px] px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
-                <button
-                  onClick={() => handleEvaluateRoute()}
-                  disabled={evaluating || !testQuery.trim()}
-                  className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Compass className={`w-4 h-4 text-purple-400 ${evaluating ? 'animate-spin' : ''}`} />
-                  Routage Seul
-                </button>
                 <button
                   onClick={() => handleExecuteSupervisor()}
                   disabled={executing || !testQuery.trim()}
-                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-lg shadow-purple-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Play className={`w-4 h-4 ${executing ? 'animate-spin' : ''}`} />
-                  Exécuter via Superviseur
+                  Exécuter
                 </button>
               </div>
 
-              {/* Route Plan Evaluation Card */}
               {routePlan && (
-                <div className="p-4 rounded-xl bg-purple-950/20 border border-purple-500/30 space-y-3 mt-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center">
-                        {getAgentIcon(routePlan.primaryAgent)}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-100 uppercase font-mono">
-                            Agent Ciblé : {routePlan.primaryAgent}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                            Confiance : {(routePlan.confidence * 100).toFixed(0)}%
-                          </span>
-                          {routePlan.isMultiStep && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                              Multi-Étapes ({routePlan.executionPlan?.length} étapes)
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-purple-300 mt-0.5">
-                          {routePlan.reasoning}
-                        </p>
-                      </div>
-                    </div>
+                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-slate-800 flex items-center justify-center shrink-0">
+                    {getAgentIcon(routePlan.primaryAgent)}
                   </div>
-
-                  {/* Candidates score table */}
-                  <div className="pt-2 border-t border-purple-500/20">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Scores des candidats (12 Agents) :
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mt-2">
-                      {routePlan.candidates.map((c: any) => (
-                        <div
-                          key={c.agentId}
-                          className={`p-2 rounded-lg border text-[11px] flex items-center justify-between ${
-                            c.agentId === routePlan.primaryAgent
-                              ? 'bg-purple-500/20 border-purple-500/40 text-purple-200 font-bold'
-                              : 'bg-slate-950 border-slate-800/80 text-slate-400'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 capitalize">
-                            {getAgentIcon(c.agentId)}
-                            {c.agentId}
-                          </span>
-                          <span className="font-mono text-[10px]">{(c.score * 100).toFixed(0)}%</span>
-                        </div>
-                      ))}
-                    </div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-100 capitalize">{routePlan.primaryAgent}</div>
+                    <p className="text-[11px] text-slate-400 truncate">{routePlan.reasoning}</p>
                   </div>
                 </div>
               )}
 
-              {/* Execution Result Box */}
               {executionResult && (
                 <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3 mt-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      <span className="text-xs font-bold text-slate-100">
-                        Résultat d'Exécution : {executionResult.agentName}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400">
-                      <span>Fournisseur : <strong className="text-cyan-400">{executionResult.telemetry?.providerUsed}</strong></span>
-                      <span>Latence : <strong className="text-purple-400">{executionResult.telemetry?.executionTimeMs}ms</strong></span>
-                    </div>
+                  <div className="flex items-center gap-2 border-b border-slate-800 pb-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span className="text-xs font-semibold text-slate-100">
+                      {executionResult.agentName}
+                    </span>
                   </div>
 
                   <div className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed bg-slate-900/50 p-3 rounded-lg border border-slate-800/60 font-sans">

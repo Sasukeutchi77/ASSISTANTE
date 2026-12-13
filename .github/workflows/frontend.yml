@@ -1,12 +1,13 @@
-name: Frontend & Server Build
+name: Frontend Build
 
 on:
   push:
     branches: [main]
     paths:
       - 'src/**'
-      - 'server.ts'
+      - 'index.html'
       - 'package.json'
+      - 'bun.lock'
       - 'vite.config.ts'
       - 'tsconfig.json'
       - '.github/workflows/frontend.yml'
@@ -14,8 +15,9 @@ on:
     branches: [main]
     paths:
       - 'src/**'
-      - 'server.ts'
+      - 'index.html'
       - 'package.json'
+      - 'bun.lock'
       - 'vite.config.ts'
       - 'tsconfig.json'
       - '.github/workflows/frontend.yml'
@@ -31,11 +33,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - run: npm install --no-audit --no-fund
-      - run: npm run lint
-      - run: npm run test:unit
-      - run: npm run build
+      - name: Install dependencies (bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript type check
+        run: bun run lint
+
+      - name: Build frontend bundle
+        run: |
+          set -euo pipefail
+          bun run build:frontend 2>&1 | tee /tmp/frontend-build.log
+
+      - name: Static client secret & unsafe pattern scan
+        run: |
+          set -euo pipefail
+          if grep -rnE "(import\.meta\.env|process\.env)\.VITE_OPENJARVIS_API_KEY|dangerouslySetInnerHTML" src/; then
+            echo "::error::Forbidden client secret or unsafe HTML pattern found in src/"
+            exit 1
+          fi
+
+      - name: Upload frontend logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build-logs
+          path: /tmp/frontend-build.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -6,13 +6,13 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
-      - "src/openjarvis/**"
+      - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
     paths:
       - "docs/**"
       - "mkdocs.yml"
-      - "src/openjarvis/**"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,25 +27,63 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      has_mkdocs: ${{ steps.mode.outputs.has_mkdocs }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+
+      - name: Detect documentation build mode
+        id: mode
+        run: |
+          if [[ -f mkdocs.yml && -f pyproject.toml ]]; then
+            echo "has_mkdocs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_mkdocs=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate Markdown docs & relative links
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          root = pathlib.Path(".")
+          md_files = sorted(root.glob("docs/**/*.md"))
+          if not md_files:
+              print("::error::No Markdown files found under docs/")
+              sys.exit(1)
+
+          broken = []
+          for md in md_files:
+              text = md.read_text(encoding="utf-8", errors="replace")
+              for target in re.findall(r"\[[^\]]+\]\(([^)#\s]+)", text):
+                  if target.startswith(("http://", "https://", "mailto:", "tel:")):
+                      continue
+                  resolved = (md.parent / target).resolve()
+                  if not resolved.exists() and not (root / target.lstrip("/")).exists():
+                      broken.append(f"{md}: broken relative link -> {target}")
+
+          if broken:
+              for b in broken[:25]:
+                  print(f"::warning::{b}")
+          print(f"Verified {len(md_files)} documentation Markdown files ({len(broken)} relative link warnings).")
+          PY
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        if: steps.mode.outputs.has_mkdocs == 'true'
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.1
+        if: steps.mode.outputs.has_mkdocs == 'true'
+        uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
+        if: steps.mode.outputs.has_mkdocs == 'true'
         run: uv sync --extra docs
 
-      # Inject the public Supabase anon key so the savings leaderboard works on
-      # the published docs site. Missing/empty (e.g. fork PRs) leaves the
-      # leaderboard gracefully disabled. The key is read from env (not inlined)
-      # and JSON-encoded into a JS string literal to avoid any injection.
       - name: Inject leaderboard Supabase anon key
+        if: steps.mode.outputs.has_mkdocs == 'true'
         env:
           OPENJARVIS_LEADERBOARD_ANON: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
@@ -62,16 +100,17 @@ jobs:
           PY
 
       - name: Build documentation
+        if: steps.mode.outputs.has_mkdocs == 'true'
         run: uv run mkdocs build
 
       - name: Upload artifact
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5.0.0
+        if: steps.mode.outputs.has_mkdocs == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site/
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: needs.build.outputs.has_mkdocs == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -80,4 +119,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4

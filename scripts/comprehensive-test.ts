@@ -57,6 +57,47 @@ async function request(
   });
 }
 
+async function requestRaw(
+  path: string,
+  options: { method?: string; rawBody: string; headers?: Record<string, string> },
+): Promise<HttpResult> {
+  return new Promise((resolve, reject) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(options.rawBody)),
+      ...(options.headers || {}),
+    };
+    const req = http.request(
+      {
+        hostname: HOST,
+        port: PORT,
+        path,
+        method: options.method || 'POST',
+        headers,
+        timeout: 15000,
+      },
+      (res) => {
+        let raw = '';
+        res.on('data', (chunk) => (raw += chunk));
+        res.on('end', () => {
+          try {
+            const data = raw ? JSON.parse(raw) : null;
+            resolve({ status: res.statusCode || 500, data, headers: res.headers, raw });
+          } catch {
+            resolve({ status: res.statusCode || 500, data: raw, headers: res.headers, raw });
+          }
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error(`Timeout calling ${options.method || 'POST'} ${path}`));
+    });
+    req.on('error', reject);
+    req.write(options.rawBody);
+    req.end();
+  });
+}
+
 async function acquireSessionHeaders(label: string): Promise<Record<string, string>> {
   const configuredKey = process.env.OPENJARVIS_API_KEY?.trim();
   if (configuredKey && configuredKey.length >= 16) {
@@ -170,6 +211,55 @@ async function runComprehensiveTests() {
     return 'Untrusted Origin blocked on OPTIONS & GET (403)';
   });
 
+  await check('REVOCATION: POST /api/auth/revoke invalidates active session token (subsequent access -> 403)', async () => {
+    const disposableSession = await acquireSessionHeaders('SessionRevoke');
+    const before = await request('/api/memory/items', { headers: disposableSession });
+    assert.equal(before.status, 200);
+
+    const revRes = await request('/api/auth/revoke', {
+      method: 'POST',
+      headers: disposableSession,
+      body: { revokeSession: true },
+    });
+    assert.equal(revRes.status, 200);
+    assert.equal(revRes.data?.revoked, true);
+
+    const after = await request('/api/memory/items', { headers: disposableSession });
+    assert.equal(after.status, 403);
+    assert.equal(after.data?.revoked, true);
+    return 'Session token accepted (200), revoked, then rejected (403)';
+  });
+
+  await check('LIMITS & VALIDATION: Oversized payload -> 413, malformed JSON -> 400, SSRF URL -> 400', async () => {
+    const oversized = await requestRaw('/api/memory/items', {
+      headers: sessionA,
+      rawBody: JSON.stringify({ content: 'A'.repeat(1_200_000), category: 'FACT' }),
+    });
+    assert.equal(oversized.status, 413);
+
+    const badJson = await requestRaw('/api/memory/items', {
+      headers: sessionA,
+      rawBody: '{"content": broken_json',
+    });
+    assert.equal(badJson.status, 400);
+
+    const ssrf = await request('/api/web/browse', {
+      method: 'POST',
+      headers: sessionA,
+      body: { url: 'http://127.0.0.1:3000/api/health' },
+    });
+    assert.equal(ssrf.status, 400);
+
+    const badVolume = await request('/api/android/hardware/volume', {
+      method: 'POST',
+      headers: sessionA,
+      body: { volume: 'not-a-number' },
+    });
+    assert.equal(badVolume.status, 400);
+
+    return '1.2MB body -> 413, malformed JSON -> 400, SSRF -> 400, invalid volume -> 400';
+  });
+
   await check('SESSION ISOLATION: Session B cannot access Session A memories or devices', async () => {
     const marker = `secret_alpha_${Date.now()}`;
     const createRes = await request('/api/memory/items', {
@@ -256,10 +346,21 @@ async function runComprehensiveTests() {
       assert.equal(reg.status, 200);
       assert.equal(reg.data?.success, true);
 
-      // Session B must NOT see Session A's paired device
+      // Session B must NOT see or hijack Session A's paired device
       const statusB = await request('/api/android/device/status', { headers: sessionB });
       assert.equal(statusB.status, 200);
       assert.equal(statusB.data?.deviceConnected, false);
+
+      const hijackB = await request('/api/android/device/register', {
+        method: 'POST',
+        headers: sessionB,
+        body: {
+          deviceId: testDeviceId,
+          deviceModel: 'Rogue Device',
+          capabilities: ['launch_app'],
+        },
+      });
+      assert.equal(hijackB.status, 403);
 
       // Enqueue command -> 202 requested
       const launch = await request('/api/android/launch-app', {

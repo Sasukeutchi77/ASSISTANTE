@@ -32,7 +32,8 @@ class ConfigManager(context: Context) {
             commandTimeoutSec = prefs.getInt("command_timeout_sec", 7),
             ttsVoiceProvider = prefs.getString("tts_voice_provider", "android_native") ?: "android_native",
             maxTurns = prefs.getInt("max_turns", 10),
-            ragTopK = prefs.getInt("rag_top_k", 5)
+            ragTopK = prefs.getInt("rag_top_k", 5),
+            memoryEnabled = prefs.getBoolean("memory_enabled", true)
         )
     }
 
@@ -52,6 +53,7 @@ class ConfigManager(context: Context) {
             .putString("tts_voice_provider", newConfig.ttsVoiceProvider)
             .putInt("max_turns", newConfig.maxTurns)
             .putInt("rag_top_k", newConfig.ragTopK)
+            .putBoolean("memory_enabled", newConfig.memoryEnabled)
             .apply()
 
         _config.value = newConfig

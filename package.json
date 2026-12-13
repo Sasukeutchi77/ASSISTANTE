@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "tsc -b && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build:frontend": "tsc -b && vite build",
+    "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit",
-    "test": "npm run test:unit && npm run test:integration && npm run test:screen-vision",
+    "test": "bun run test:unit && bun run test:privacy && bun run test:integration && bun run test:screen-vision",
     "test:unit": "tsx tests/unit-security-lifecycle.test.ts",
+    "test:privacy": "tsx tests/screen-vision-privacy.test.ts",
     "test:integration": "tsx scripts/comprehensive-test.ts",
     "test:screen-vision": "tsx tests/screen-vision.test.ts",
     "preview": "vite preview --host 0.0.0.0 --port 3000"

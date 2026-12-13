@@ -1,5 +1,6 @@
 package com.openjarvis.android.services
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -30,7 +31,7 @@ class JarvisVoiceInteractionService : VoiceInteractionService() {
 
     companion object {
         fun isActive(context: Context): Boolean {
-            return isActiveService(context, JarvisVoiceInteractionService::class.java.name)
+            return isActiveService(context, ComponentName(context, JarvisVoiceInteractionService::class.java))
         }
     }
 }

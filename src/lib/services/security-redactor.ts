@@ -19,8 +19,9 @@ const SECRET_PATTERNS = [
   /ghp_[a-zA-Z0-9_-]{30,}/g, // GitHub Personal Access Token
   /github_pat_[a-zA-Z0-9_]{50,}/g, // GitHub Fine-grained PAT
   /[0-9]{9,10}:[a-zA-Z0-9_-]{35}/g, // Telegram Bot Token
-  /jarvis-[a-zA-Z0-9_-]{20,}/gi, // OpenJarvis Key
-  /Bearer\s+[a-zA-Z0-9_.\-+/=]{20,}/gi, // Authorization Bearer headers
+  /jarvis(?:_dev)?_[a-zA-Z0-9_-]{20,}/gi, // OpenJarvis Key
+  /Bearer\s+[a-zA-Z0-9_.\-+/=]{16,}/gi, // Authorization Bearer headers
+  /\beyJ[a-zA-Z0-9_-]{16,}\.[a-zA-Z0-9_-]{20,}(?:\.[a-zA-Z0-9_-]{10,})?\b/g, // Signed JWT / Session tokens
 ];
 
 /**
@@ -49,6 +50,7 @@ export function redactSecrets(text: string | null | undefined): string {
     env.DEEPGRAM_API_KEY,
     env.OPENAI_API_KEY,
     env.OPENJARVIS_API_KEY,
+    env.OPENJARVIS_SESSION_SECRET,
     env.GITHUB_TOKEN,
     env.OPENWEATHER_API_KEY,
     env.SPOTIFY_CLIENT_SECRET,

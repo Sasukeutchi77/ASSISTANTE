@@ -12,78 +12,207 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  web-and-backend:
-    name: Web & Backend (Node 22)
+  frontend:
+    name: Frontend (Typecheck, Build & Scan)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install dependencies (bun.lock)
+        run: bun install --frozen-lockfile
 
       - name: TypeScript type check
-        run: npm run lint
+        run: bun run lint
+
+      - name: Build frontend bundle
+        run: |
+          set -euo pipefail
+          bun run build:frontend 2>&1 | tee /tmp/frontend-build.log
+
+      - name: Static client secret & unsafe pattern scan
+        run: |
+          set -euo pipefail
+          if grep -rnE "(import\.meta\.env|process\.env)\.VITE_OPENJARVIS_API_KEY|dangerouslySetInnerHTML" src/; then
+            echo "::error::Forbidden client secret or unsafe HTML pattern found in src/"
+            exit 1
+          fi
+          if grep -rnE "gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" src/; then
+            echo "::error::Hardcoded provider secret detected in src/"
+            exit 1
+          fi
+
+      - name: Upload frontend logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-ci-logs
+          path: /tmp/frontend-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  server:
+    name: Server, Security, Privacy & Screen Vision
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies (bun.lock)
+        run: bun install --frozen-lockfile
 
       - name: Unit security & command lifecycle tests
-        run: npm run test:unit
+        run: bun run test:unit
 
-      - name: Build production bundle
-        run: npm run build
+      - name: Mandatory Screen Vision privacy & non-transmission tests
+        run: bun run test:privacy
 
-      - name: Integration tests against production server
+      - name: Build production web & server bundle
+        run: |
+          set -euo pipefail
+          bun run build 2>&1 | tee /tmp/server-build.log
+          test -s dist/server.cjs
+          test -s dist/index.html
+
+      - name: Static server secret scan
+        run: |
+          set -euo pipefail
+          if grep -rnE "gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" server.ts src/lib/server/; then
+            echo "::error::Hardcoded provider secret detected in server code"
+            exit 1
+          fi
+
+      - name: Integration & Screen Vision tests against production server
         env:
           NODE_ENV: production
           PORT: '3000'
+          TEST_PORT: '3000'
           OPENJARVIS_API_KEY: 'ci_test_master_key_secure_2026_001'
           OPENJARVIS_SESSION_SECRET: 'ci_test_session_secret_hmac_2026_001'
           CORS_ALLOWED_ORIGINS: 'http://localhost:3000'
         run: |
           set -euo pipefail
-          npm start > /tmp/jarvis-ci.log 2>&1 &
+          bun run start > /tmp/jarvis-ci.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          trap 'kill $SERVER_PID 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true' EXIT
 
+          READY=false
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+              READY=true
               break
             fi
             sleep 1
           done
 
-          npm run test:integration
-
-      - name: Static client secret & unsafe pattern scan
-        run: |
-          set -euo pipefail
-          if grep -rnE "VITE_OPENJARVIS_API_KEY|dangerouslySetInnerHTML" src/; then
-            echo "::error::Forbidden client secret or unsafe HTML pattern found in src/"
-            exit 1
-          fi
-          if grep -rnE "gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" src/ server.ts; then
-            echo "::error::Hardcoded provider secret detected in source code"
+          if [[ "$READY" != "true" ]]; then
+            echo "::error::Production server failed health check within 30s"
+            cat /tmp/jarvis-ci.log || true
             exit 1
           fi
 
-  android-check:
-    name: Android Config & Kotlin Sanity
+          bun run test:integration
+          bun run test:screen-vision
+
+      - name: Upload server logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-ci-logs
+          path: |
+            /tmp/jarvis-ci.log
+            /tmp/server-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    name: Android XML, Gradle Build, Unit Tests & Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate Android XML resources
+      - name: Validate Android XML resources & manifest references
         run: |
           set -euo pipefail
+          if ! command -v xmllint >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y libxml2-utils
+          fi
           xmllint --noout android/app/src/main/AndroidManifest.xml
-          xmllint --noout android/app/src/main/res/xml/*.xml
+          find android/app/src/main/res -type f -name '*.xml' -print0 | xargs -0 -r xmllint --noout
 
-      - name: Check Android Gradle build (when wrapper present)
+          python3 - <<'PY'
+          import pathlib, re, sys
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          res_dir = pathlib.Path("android/app/src/main/res")
+          errors = []
+          for rtype, rname in re.findall(r"@(xml|drawable|mipmap)/([a-zA-Z0-9_]+)", manifest):
+              matches = list(res_dir.glob(f"{rtype}*/{rname}.*"))
+              if not matches:
+                  errors.append(f"Missing Android resource @{rtype}/{rname} referenced in AndroidManifest.xml")
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print("Android XML syntax and manifest resource references verified.")
+          PY
+
+      - name: Setup Java 17
+        if: hashFiles('android/gradlew') != ''
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        if: hashFiles('android/gradlew') != ''
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle packages
+        if: hashFiles('android/gradlew') != ''
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle*') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build Android, run unit tests & lint
         if: hashFiles('android/gradlew') != ''
         run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
-          ./gradlew :app:compileDebugKotlin --no-daemon
+          ./gradlew --version --no-daemon --console=plain
+          ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon --console=plain 2>&1 | tee /tmp/android-gradle.log
+
+      - name: Upload Android logs & reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ci-logs
+          path: |
+            /tmp/android-gradle.log
+            android/app/build/reports/
+            android/app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

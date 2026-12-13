@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.openjarvis.android.storage.database.entity.DocumentEntity
+import com.openjarvis.android.storage.database.entity.TraceEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -43,7 +44,7 @@ interface MemoryDao {
 
     @Query("""
         SELECT d.* FROM documents d
-        JOIN documents_fts fts ON d.id = fts.rowid
+        JOIN documents_fts fts ON d.rowid = fts.rowid
         WHERE documents_fts MATCH :searchQuery
         ORDER BY d.updatedAt DESC
         LIMIT :limit
@@ -52,4 +53,10 @@ interface MemoryDao {
 
     @Query("SELECT COUNT(*) FROM documents")
     fun getDocumentCountFlow(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrace(trace: TraceEntity)
+
+    @Query("SELECT * FROM execution_traces ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecentTraces(limit: Int = 50): List<TraceEntity>
 }

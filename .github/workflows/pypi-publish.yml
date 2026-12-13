@@ -1,11 +1,6 @@
 name: Publish to PyPI
 
 on:
-  release:
-    types: [published]
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
@@ -40,15 +35,22 @@ jobs:
             echo "ref=${DEFAULT_REF}" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           ref: ${{ steps.ref.outputs.ref }}
 
+      - name: Verify Python package manifest exists
+        run: |
+          if [[ ! -f pyproject.toml || ! -f frontend/package.json ]]; then
+            echo "::error::pyproject.toml or frontend/package.json missing; refusing PyPI publish."
+            exit 1
+          fi
+
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.1
+        uses: astral-sh/setup-uv@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'

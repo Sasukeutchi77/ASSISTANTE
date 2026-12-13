@@ -126,6 +126,7 @@ class ScreenVisionController {
           : 'Manual';
 
     if (s.status === 'blocked_privacy') {
+      this.clearCanvasBuffers();
       screenContextProvider.setIndicator({
         isActive: true,
         status: 'blocked_privacy',
@@ -371,6 +372,7 @@ class ScreenVisionController {
     this.patch({ busyCapture: true, localError: null });
     try {
       const trackLabel = this.mediaStream.getVideoTracks()[0]?.label || 'Écran partagé (navigateur)';
+      const isIncognitoTrack = /incognito|inprivate|navigation priv[ée]e/i.test(trackLabel);
       const res = await apiFetch('/api/screen-vision/frame', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -385,6 +387,7 @@ class ScreenVisionController {
           height: frame.height,
           orientation: frame.width > frame.height ? 'landscape' : 'portrait',
           lumaGrid: frame.lumaGrid,
+          isIncognito: isIncognitoTrack,
           forceAnalyze: Boolean(opts?.forceAnalyze),
           query: opts?.query,
         }),
@@ -415,6 +418,7 @@ class ScreenVisionController {
         const grabbed = this.grabDownscaledFrame(s.config.maxResolution, s.config.jpegQuality);
         if (grabbed) {
           const trackLabel = this.mediaStream.getVideoTracks()[0]?.label || 'Écran partagé (navigateur)';
+          const isIncognitoTrack = /incognito|inprivate|navigation priv[ée]e/i.test(trackLabel);
           inlineFrame = {
             packageName: 'browser.display',
             appTitle: trackLabel,
@@ -424,6 +428,7 @@ class ScreenVisionController {
             height: grabbed.height,
             orientation: grabbed.width > grabbed.height ? 'landscape' : 'portrait',
             lumaGrid: grabbed.lumaGrid,
+            isIncognito: isIncognitoTrack,
             ocrEngineUsed: 'visual_browser_stream',
           };
           this.lastLumaGrid = grabbed.lumaGrid;
@@ -454,12 +459,20 @@ class ScreenVisionController {
   }
 
   public async requestAction(request: ScreenActionRequest): Promise<void> {
+    if (this.snapshot.busyAction) return;
+    const s = this.snapshot.state;
+    const enriched: ScreenActionRequest = {
+      ...request,
+      ...(s?.activePackage && !request.expectedPackage ? { expectedPackage: s.activePackage } : {}),
+      ...(s?.ocrText && !request.expectedTextDigest ? { expectedTextDigest: s.ocrText.slice(0, 240) } : {}),
+      ...(s?.lastFrameAt && !request.capturedAtMs ? { capturedAtMs: s.lastFrameAt } : {}),
+    };
     this.patch({ busyAction: true, localError: null, actionFeedback: null, pendingConfirmation: null });
     try {
       const res = await apiFetch('/api/screen-vision/actions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
+        body: JSON.stringify(enriched),
       });
       const data = await res.json();
       if (res.status === 403 && data.requiresConfirmation && data.challenge) {
@@ -474,17 +487,22 @@ class ScreenVisionController {
         return;
       }
 
+      const status = data.status || (res.ok ? 'requested' : 'failed');
+      const commandId = data.command?.id as string | undefined;
       this.patch({
         busyAction: false,
         actionFeedback: {
-          status: data.status || (res.ok ? 'requested' : 'failed'),
+          status,
           message:
-            data.status === 'requested'
-              ? 'Commande mise en file d’attente pour le terminal Android (en attente de confirmation réelle d’exécution).'
+            status === 'requested'
+              ? 'Action demandée (requested) — en attente de transmission et confirmation réelle d’Android.'
               : data.error || data.command?.errorMessage || 'Réponse reçue.',
-          commandId: data.command?.id,
+          commandId,
         },
       });
+      if (status === 'requested' && commandId) {
+        void this.pollCommandStatus(commandId);
+      }
       await this.refreshState();
     } catch (err: any) {
       this.patch({
@@ -498,6 +516,7 @@ class ScreenVisionController {
   }
 
   public async confirmPendingAction(): Promise<void> {
+    if (this.snapshot.busyAction) return;
     const challenge = this.snapshot.pendingConfirmation;
     if (!challenge) return;
     this.patch({ busyAction: true, localError: null });
@@ -508,18 +527,23 @@ class ScreenVisionController {
         body: JSON.stringify({ confirmationToken: challenge.confirmationToken }),
       });
       const data = await res.json();
+      const status = data.status || (res.ok ? 'requested' : 'failed');
+      const commandId = data.command?.id as string | undefined;
       this.patch({
         busyAction: false,
         pendingConfirmation: null,
         actionFeedback: {
-          status: data.status || (res.ok ? 'requested' : 'failed'),
+          status,
           message:
-            data.status === 'requested'
-              ? 'Action sensible confirmée et transmise au terminal Android (statut : requested).'
+            status === 'requested'
+              ? 'Action sensible confirmée et demandée (requested) — attente de retour réel du terminal Android.'
               : data.error || data.command?.errorMessage || 'Confirmation impossible.',
-          commandId: data.command?.id,
+          commandId,
         },
       });
+      if (status === 'requested' && commandId) {
+        void this.pollCommandStatus(commandId);
+      }
       await this.refreshState();
     } catch (err: any) {
       this.patch({
@@ -530,6 +554,45 @@ class ScreenVisionController {
           message: err?.message || 'Échec de la confirmation.',
         },
       });
+    }
+  }
+
+  private async pollCommandStatus(commandId: string): Promise<void> {
+    const deadline = Date.now() + 14_000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 850));
+      if (this.snapshot.actionFeedback?.commandId !== commandId) return;
+      try {
+        const res = await apiFetch(`/api/android/commands/${encodeURIComponent(commandId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const cmd = data.command;
+        if (!cmd) return;
+
+        const messageByStatus: Record<string, string> = {
+          requested: 'Action demandée (requested), en attente de lecture par Android.',
+          dispatched: 'Action envoyée au terminal Android (dispatched), exécution en cours…',
+          executed: cmd.resultPayload?.postActionSummary || cmd.resultPayload?.message || 'Action réellement exécutée et vérifiée par Android.',
+          failed: cmd.errorMessage || 'L’action a échoué sur le terminal Android.',
+          expired: cmd.errorMessage || 'Délai d’expiration dépassé sans confirmation d’exécution.',
+          unsupported: cmd.errorMessage || 'Action non prise en charge sur ce terminal.',
+        };
+
+        this.patch({
+          actionFeedback: {
+            status: cmd.status,
+            message: messageByStatus[cmd.status] || cmd.status,
+            commandId,
+          },
+        });
+
+        if (['executed', 'failed', 'expired', 'unsupported'].includes(cmd.status)) {
+          await this.refreshState();
+          return;
+        }
+      } catch {
+        return;
+      }
     }
   }
 
@@ -606,6 +669,10 @@ class ScreenVisionController {
     if (!ctx) return null;
     ctx.drawImage(video, 0, 0, targetW, targetH);
     const dataUrl = this.captureCanvas.toDataURL('image/jpeg', Math.min(0.88, Math.max(0.4, jpegQuality)));
+    // Immediately wipe raw pixel surface from offscreen capture canvas
+    ctx.clearRect(0, 0, targetW, targetH);
+    this.captureCanvas.width = 0;
+    this.captureCanvas.height = 0;
 
     if (!this.lumaCanvas) this.lumaCanvas = document.createElement('canvas');
     this.lumaCanvas.width = LUMA_GRID_SIZE;
@@ -618,9 +685,23 @@ class ScreenVisionController {
       for (let i = 0; i < pixels.length; i += 4) {
         lumaGrid.push(Math.round(pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114));
       }
+      lCtx.clearRect(0, 0, LUMA_GRID_SIZE, LUMA_GRID_SIZE);
+      this.lumaCanvas.width = 0;
+      this.lumaCanvas.height = 0;
     }
 
     return { dataUrl, width: targetW, height: targetH, lumaGrid };
+  }
+
+  private clearCanvasBuffers(): void {
+    if (this.captureCanvas) {
+      this.captureCanvas.width = 0;
+      this.captureCanvas.height = 0;
+    }
+    if (this.lumaCanvas) {
+      this.lumaCanvas.width = 0;
+      this.lumaCanvas.height = 0;
+    }
   }
 
   private reconcileTimers(): void {
@@ -671,14 +752,7 @@ class ScreenVisionController {
       this.videoEl.srcObject = null;
       this.videoEl = null;
     }
-    if (this.captureCanvas) {
-      this.captureCanvas.width = 0;
-      this.captureCanvas.height = 0;
-    }
-    if (this.lumaCanvas) {
-      this.lumaCanvas.width = 0;
-      this.lumaCanvas.height = 0;
-    }
+    this.clearCanvasBuffers();
   }
 }
 

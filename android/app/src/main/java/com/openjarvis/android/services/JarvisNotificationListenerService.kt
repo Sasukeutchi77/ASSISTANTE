@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.openjarvis.android.core.communication.CommunicationManager
 import com.openjarvis.android.core.communication.CommunicationSource
@@ -16,6 +17,9 @@ import com.openjarvis.android.core.communication.NotificationReplyAction
 import com.openjarvis.android.core.events.JarvisEvent
 import com.openjarvis.android.core.events.JarvisEventBus
 import com.openjarvis.android.logging.JarvisLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -30,6 +34,10 @@ class JarvisNotificationListenerService : NotificationListenerService() {
         private val replyActionsCache = ConcurrentHashMap<String, NotificationReplyAction>()
 
         fun isServiceConnected(): Boolean = instance != null
+
+        fun isNotificationAccessGranted(context: Context): Boolean {
+            return NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        }
 
         /**
          * Execute direct in-line reply via Android RemoteInput if available
@@ -193,7 +201,7 @@ class JarvisNotificationListenerService : NotificationListenerService() {
                 )
 
                 // Dispatch to Automation Engine
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                CoroutineScope(Dispatchers.IO).launch {
                     try {
                         com.openjarvis.android.JarvisApplication.instance.automationManager.handleNotificationArrived(
                             packageName = pkg,

@@ -14,7 +14,7 @@
 
 import crypto from 'crypto';
 import { JarvisAiRouter } from '../ai-router.js';
-import { screenPrivacyManager } from '../android/screen/screen-privacy-manager.js';
+import { PROTECTED_BANKING_PACKAGES, screenPrivacyManager } from '../android/screen/screen-privacy-manager.js';
 import { AndroidCommandBridge } from './android-command-bridge.js';
 import type {
   ScreenActionConfirmationChallenge,
@@ -75,10 +75,165 @@ const ERROR_KEYWORDS = [
   'http 4',
 ];
 
+const ACTION_STALENESS_MAX_MS = 45_000;
+const DOUBLE_CLICK_COOLDOWN_MS = 1_500;
+
+const SECURITY_SYSTEM_PACKAGES = new Set([
+  'com.android.packageinstaller',
+  'com.google.android.packageinstaller',
+  'com.google.android.permissioncontroller',
+  'com.android.permissioncontroller',
+  'com.android.settings.password',
+  'com.android.vpndialogs',
+  'com.android.keychain',
+]);
+
+const ACCESSIBILITY_DEPENDENT_ACTIONS = new Set<ScreenInteractionType>([
+  'click',
+  'scroll',
+  'back',
+  'home',
+  'recents',
+  'select_option',
+  'fill_field',
+  'navigate',
+]);
+
+export function mapInteractionToCapability(actionType: ScreenInteractionType): string {
+  switch (actionType) {
+    case 'click':
+      return 'screen_click';
+    case 'scroll':
+      return 'screen_scroll';
+    case 'back':
+      return 'screen_back';
+    case 'home':
+      return 'screen_home';
+    case 'recents':
+      return 'screen_recents';
+    case 'open_app':
+      return 'screen_open_app';
+    case 'select_option':
+      return 'screen_select_option';
+    case 'fill_field':
+      return 'screen_fill_field';
+    case 'navigate':
+      return 'screen_navigate';
+  }
+}
+
+export function classifyProtectedScreenForAction(params: {
+  sessionStatus?: ScreenVisionSessionStatus;
+  packageName: string;
+  appTitle: string;
+  ocrText: string;
+  uiHierarchy: ScreenNode[];
+  actionType: ScreenInteractionType;
+  target?: string;
+  textValue?: string;
+}): { blocked: boolean; reason?: string } {
+  const pkg = (params.packageName || '').trim().toLowerCase();
+  const action = params.actionType;
+  const safeNavigationExit = action === 'home' || action === 'back' || action === 'recents';
+
+  if (action === 'open_app') {
+    const rawTarget = (params.target || '').trim().toLowerCase();
+    if (
+      rawTarget &&
+      (PROTECTED_BANKING_PACKAGES[rawTarget] || screenPrivacyManager.isSensitivePackageHint(rawTarget))
+    ) {
+      return {
+        blocked: true,
+        reason: 'Ouverture directe d’une application bancaire, crypto ou coffre-fort refusée par sécurité.',
+      };
+    }
+    return { blocked: false };
+  }
+
+  if (params.sessionStatus === 'blocked_privacy' && !safeNavigationExit) {
+    return {
+      blocked: true,
+      reason: 'Écran protégé ou confidentiel (FLAG_SECURE / banque) : aucune interaction UI autorisée.',
+    };
+  }
+
+  if (
+    pkg &&
+    (PROTECTED_BANKING_PACKAGES[pkg] || screenPrivacyManager.isSensitivePackageHint(pkg)) &&
+    !safeNavigationExit
+  ) {
+    return {
+      blocked: true,
+      reason: 'Application bancaire ou coffre-fort active : contournement et interactions bloqués.',
+    };
+  }
+
+  const lowerText = `${params.appTitle || ''} ${params.ocrText || ''}`.toLowerCase();
+  const isSecuritySystemDialog =
+    SECURITY_SYSTEM_PACKAGES.has(pkg) ||
+    (pkg === 'com.android.systemui' &&
+      ['verrouillage', 'biométrie', 'empreinte', 'code pin', 'mot de passe', 'device admin', 'administrateur'].some((k) =>
+        lowerText.includes(k),
+      ));
+
+  if (isSecuritySystemDialog && !safeNavigationExit) {
+    return {
+      blocked: true,
+      reason: 'Confirmation de sécurité ou autorisation système Android protégée : action directe refusée.',
+    };
+  }
+
+  const hasPasswordNodes = params.uiHierarchy.some((n) => screenPrivacyManager.isPasswordNode(n));
+  const isAuthScreen =
+    hasPasswordNodes ||
+    ['3-d secure', '3d secure', 'authentification forte', 'mot de passe', 'code pin', 'connexion'].some((k) =>
+      lowerText.includes(k),
+    );
+
+  if (isAuthScreen && !safeNavigationExit) {
+    if (action === 'fill_field') {
+      const targetLower = (params.target || '').toLowerCase();
+      const targetsPasswordNode = params.uiHierarchy.some(
+        (n) =>
+          screenPrivacyManager.isPasswordNode(n) &&
+          (!targetLower ||
+            `${n.id} ${n.resourceId || ''} ${n.text || ''} ${n.contentDescription || ''}`.toLowerCase().includes(targetLower)),
+      );
+      if (
+        targetsPasswordNode ||
+        ['password', 'mot de passe', 'passwd', 'pin', 'otp', 'code secret', 'cvv'].some((k) => targetLower.includes(k))
+      ) {
+        return {
+          blocked: true,
+          reason: 'Saisie bloquée sur un champ mot de passe, PIN ou OTP.',
+        };
+      }
+    }
+
+    if (action === 'click' || action === 'select_option') {
+      const tLower = (params.target || '').toLowerCase();
+      if (
+        ['se connecter', 'connexion', 'sign in', 'log in', 'login', 'valider', 'autoriser', 'confirmer'].some((k) =>
+          tLower.includes(k),
+        )
+      ) {
+        return {
+          blocked: true,
+          reason: 'Validation sur écran de connexion ou d’authentification protégée : action directe refusée.',
+        };
+      }
+    }
+  }
+
+  return { blocked: false };
+}
+
 interface PendingConfirmation {
   token: string;
   sessionId: string;
   request: Omit<ScreenActionRequest, 'confirmationToken'>;
+  snapshotPackage: string;
+  snapshotTextDigest: string;
   reason: string;
   expiresAt: number;
 }
@@ -113,9 +268,148 @@ interface InternalScreenVisionSession {
   lastPrivacyAudit: ScreenPrivacyAuditResult | null;
   lastPrivacyBlockReason: string | null;
   lastError: string | null;
+  lastFrameLines: string[];
+  lastFrameButtons: string[];
+  lastVisualDeltaSummary: string;
   latestAnalysis: ScreenVisionAnalysisRecord | null;
   smartEvents: SmartVisionEvent[];
   history: ScreenVisionAnalysisRecord[];
+}
+
+export type VisualQuestionIntent =
+  | 'describe_screen'
+  | 'error_diagnosis'
+  | 'where_to_click'
+  | 'form_help'
+  | 'settings_guidance'
+  | 'conversation_summary'
+  | 'compare_changes'
+  | 'general';
+
+const KNOWN_ANDROID_APP_LABELS: Record<string, string> = {
+  'com.android.settings': 'Paramètres Android',
+  'com.android.chrome': 'Google Chrome',
+  'org.mozilla.firefox': 'Firefox',
+  'com.microsoft.emmx': 'Microsoft Edge',
+  'com.whatsapp': 'WhatsApp',
+  'org.telegram.messenger': 'Telegram',
+  'com.google.android.apps.messaging': 'Google Messages',
+  'com.samsung.android.messaging': 'Samsung Messages',
+  'com.facebook.orca': 'Messenger',
+  'com.google.android.gm': 'Gmail',
+  'com.android.vending': 'Google Play Store',
+  'com.google.android.youtube': 'YouTube',
+  'com.android.systemui': 'Interface système Android',
+};
+
+export function resolveKnownAppLabel(packageName: string, appTitle: string): string {
+  const cleanTitle = (appTitle || '').trim();
+  const normPkg = (packageName || '').trim().toLowerCase();
+  const known =
+    KNOWN_ANDROID_APP_LABELS[normPkg] ||
+    Object.entries(KNOWN_ANDROID_APP_LABELS).find(([k]) => normPkg.startsWith(`${k}.`))?.[1];
+  if (cleanTitle && cleanTitle.toLowerCase() !== normPkg) return cleanTitle;
+  if (known) return known;
+  if (cleanTitle) return cleanTitle;
+  return packageName ? packageName.split('.').pop() || packageName : 'Écran actif';
+}
+
+export function classifyVisualQuestionIntent(query: string): VisualQuestionIntent {
+  const q = (query || '').toLowerCase();
+  if (['changé', 'change', 'différence', 'difference', 'avant', 'précédent', 'nouveau sur'].some((k) => q.includes(k))) {
+    return 'compare_changes';
+  }
+  if (['erreur', 'résoudre', 'resoudre', 'pourquoi', 'bloqué', 'bloque', 'échec', 'echec', 'crash', 'bug', 'problème', 'impossible'].some((k) => q.includes(k))) {
+    return 'error_diagnosis';
+  }
+  if (['où ', 'ou ', 'cliquer', 'appuyer', 'bouton', 'menu', 'continuer', 'valider', 'trouver'].some((k) => q.includes(k))) {
+    return 'where_to_click';
+  }
+  if (['formulaire', 'remplir', 'champ', 'saisir', 'case'].some((k) => q.includes(k))) {
+    return 'form_help';
+  }
+  if (['paramètre', 'parametre', 'réglage', 'reglage', 'activer', 'désactiver', 'configurer', 'wi-fi', 'wifi', 'bluetooth'].some((k) => q.includes(k))) {
+    return 'settings_guidance';
+  }
+  if (['message', 'conversation', 'chat', 'écrit', 'ecrit', 'répondre', 'repondre', 'discussion'].some((k) => q.includes(k))) {
+    return 'conversation_summary';
+  }
+  if (['qu’est-ce', "qu'est-ce", 'que vois', 'regarde', 'décris', 'decris', 'explique', 'apparaît', 'apparait', 'affiche', 'écran', 'ecran'].some((k) => q.includes(k))) {
+    return 'describe_screen';
+  }
+  return 'general';
+}
+
+export function describeUiNodeLocation(
+  bounds: ScreenNode['bounds'] | undefined,
+  width: number,
+  height: number,
+): string | null {
+  if (!bounds || width <= 0 || height <= 0) return null;
+  if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return null;
+  const cx = (bounds.left + bounds.right) / 2;
+  const cy = (bounds.top + bounds.bottom) / 2;
+  const nx = Math.max(0, Math.min(1, cx / width));
+  const ny = Math.max(0, Math.min(1, cy / height));
+  const vertical = ny < 0.33 ? 'en haut' : ny > 0.67 ? 'en bas' : 'au milieu';
+  const horizontal = nx < 0.33 ? 'à gauche' : nx > 0.67 ? 'à droite' : 'au centre';
+  return vertical === 'au milieu' && horizontal === 'au centre' ? 'au centre' : `${vertical} ${horizontal}`;
+}
+
+export function computeVisualComparison(params: {
+  previousPackage: string;
+  previousAppTitle: string;
+  previousLines: string[];
+  previousButtons: string[];
+  packageName: string;
+  appTitle: string;
+  currentLines: string[];
+  currentButtons: string[];
+  diffRatio: number;
+}): { summary: string; addedLines: string[]; removedLines: string[]; newButtons: string[] } {
+  const prevApp = resolveKnownAppLabel(params.previousPackage, params.previousAppTitle);
+  const currApp = resolveKnownAppLabel(params.packageName, params.appTitle);
+
+  if (params.previousLines.length === 0 && !params.previousPackage) {
+    return {
+      summary: `Première capture sur « ${currApp} ».`,
+      addedLines: [],
+      removedLines: [],
+      newButtons: [],
+    };
+  }
+
+  const prevSet = new Set(params.previousLines);
+  const currSet = new Set(params.currentLines);
+  const prevBtnSet = new Set(params.previousButtons);
+
+  const addedLines = params.currentLines.filter((l) => !prevSet.has(l)).slice(0, 5);
+  const removedLines = params.previousLines.filter((l) => !currSet.has(l)).slice(0, 4);
+  const newButtons = params.currentButtons.filter((b) => !prevBtnSet.has(b)).slice(0, 4);
+  const appChanged = Boolean(params.packageName && params.previousPackage && params.packageName !== params.previousPackage);
+
+  const parts: string[] = [];
+  if (appChanged) {
+    parts.push(`Passage de « ${prevApp} » à « ${currApp} ».`);
+  } else if (params.diffRatio >= 0.08) {
+    parts.push(`Changement visuel de ${Math.round(params.diffRatio * 100)}% sur « ${currApp} ».`);
+  }
+  if (addedLines.length > 0) {
+    parts.push(`Nouveaux textes : ${addedLines.slice(0, 3).join(' · ').slice(0, 180)}.`);
+  }
+  if (newButtons.length > 0) {
+    parts.push(`Nouveaux contrôles : ${newButtons.join(', ')}.`);
+  }
+  if (removedLines.length > 0 && addedLines.length === 0 && !appChanged) {
+    parts.push(`Éléments disparus : ${removedLines.slice(0, 2).join(' · ').slice(0, 120)}.`);
+  }
+
+  return {
+    summary: parts.length > 0 ? parts.join(' ') : `Interface stable sur « ${currApp} ».`,
+    addedLines,
+    removedLines,
+    newButtons,
+  };
 }
 
 export function defaultScreenVisionConfig(): ScreenVisionConfig {
@@ -397,6 +691,9 @@ class ScreenVisionService {
         lastPrivacyAudit: null,
         lastPrivacyBlockReason: null,
         lastError: null,
+        lastFrameLines: [],
+        lastFrameButtons: [],
+        lastVisualDeltaSummary: '',
         latestAnalysis: null,
         smartEvents: [],
         history: [],
@@ -432,10 +729,13 @@ class ScreenVisionService {
         errorMessage: c.errorMessage,
       }));
 
+    const auth = s.lastPrivacyAudit?.transmissionAuth;
     const canExposePreview =
       s.consentGranted &&
       s.config.showPreview &&
       (s.status === 'active' || s.status === 'analyzing' || s.status === 'paused') &&
+      s.lastPrivacyAudit?.actionAllowed !== false &&
+      (auth ? auth.allowedPreview : true) &&
       Boolean(s.previewBase64);
 
     return {
@@ -548,12 +848,22 @@ class ScreenVisionService {
     s.consentGranted = false;
     s.startedAt = null;
     s.pausedAt = null;
-    // Purge all temporary frame buffers immediately
+    // Purge all temporary frame buffers & foreground screen state immediately
     s.previewBase64 = null;
+    s.activePackage = '';
+    s.activeAppTitle = '';
+    s.ocrText = '';
+    s.uiHierarchy = [];
+    s.lastTextDigest = '';
+    s.lastFrameAt = null;
+    s.lastPrivacyAudit = null;
     s.lastLumaGrid = null;
     s.lastImageHash = '';
     s.lastPrivacyBlockReason = null;
     s.lastError = null;
+    s.lastFrameLines = [];
+    s.lastFrameButtons = [];
+    s.lastVisualDeltaSummary = '';
 
     if (wasAndroid && AndroidCommandBridge.isDeviceConnected(sessionId)) {
       AndroidCommandBridge.enqueueCommand({
@@ -585,6 +895,9 @@ class ScreenVisionService {
     s.lastTextDigest = '';
     s.lastLumaGrid = null;
     s.lastImageHash = '';
+    s.lastFrameLines = [];
+    s.lastFrameButtons = [];
+    s.lastVisualDeltaSummary = '';
     return this.getPublicState(sessionId);
   }
 
@@ -649,15 +962,32 @@ class ScreenVisionService {
         ? frame.lumaGrid.map((v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0))))
         : null;
 
+    const pairedDevices = AndroidCommandBridge.getActiveDevices(sessionId);
+    const effectiveAccessibilityEnabled =
+      typeof frame.isAccessibilityEnabled === 'boolean'
+        ? frame.isAccessibilityEnabled
+        : s.config.source === 'android_bridge'
+          ? pairedDevices.some((d) => d.isAccessibilityActive)
+          : undefined;
+
     // 1. Privacy audit BEFORE retaining any frame or text
     const audit = await screenPrivacyManager.auditScreenCapture({
       activePackage: packageName,
       activeAppTitle: appTitle,
       screenText: rawOcr,
       uiHierarchy: rawNodes,
+      ocrRegions: Array.isArray(frame.ocrRegions) ? frame.ocrRegions : undefined,
       rawBase64: extractedBase64 || undefined,
-      isFlagSecureWindow: Boolean(frame.isFlagSecure),
-      isIncognitoTab: Boolean(frame.isIncognito),
+      mimeType,
+      width,
+      height,
+      displayWidth: typeof frame.displayWidth === 'number' ? frame.displayWidth : undefined,
+      displayHeight: typeof frame.displayHeight === 'number' ? frame.displayHeight : undefined,
+      isFlagSecureWindow: Boolean(frame.isFlagSecure || (frame as any).isFlagSecureWindow),
+      isIncognitoTab: Boolean(frame.isIncognito || (frame as any).isIncognitoTab),
+      isAccessibilityEnabled: effectiveAccessibilityEnabled,
+      source: s.config.source,
+      pixelRedactionApplied: frame.pixelRedactionApplied,
     });
     s.lastPrivacyAudit = audit;
 
@@ -734,9 +1064,38 @@ class ScreenVisionService {
       uiHierarchy: sanitizedNodes,
     });
 
+    const currentLines = sanitizedText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 40);
+    const currentButtons = sanitizedNodes
+      .filter((n) => n.isClickable && !n.isPassword)
+      .map((n) => n.text || n.contentDescription || n.resourceId || '')
+      .filter(Boolean);
+    const visualDelta = computeVisualComparison({
+      previousPackage: s.activePackage,
+      previousAppTitle: s.activeAppTitle,
+      previousLines: s.lastFrameLines,
+      previousButtons: s.lastFrameButtons,
+      packageName,
+      appTitle,
+      currentLines,
+      currentButtons,
+      diffRatio: change.diffRatio,
+    });
+
     // Update volatile rolling state
-    s.activePackage = packageName || s.activePackage || 'display.active';
-    s.activeAppTitle = appTitle || packageName || s.activeAppTitle || 'Écran partagé';
+    const auth = audit.transmissionAuth;
+    const effectiveMimeType = audit.sanitizedMimeType || mimeType;
+    const canKeepPreview = Boolean(
+      s.config.showPreview && audit.sanitizedBase64 && (auth ? auth.allowedPreview : true),
+    );
+    s.activePackage = packageName || (s.config.source === 'browser_display' ? 'browser.display' : s.activePackage || 'unknown');
+    s.activeAppTitle =
+      audit.activeAppReliable === false && !packageName
+        ? 'Application non identifiée'
+        : resolveKnownAppLabel(s.activePackage, appTitle || s.activeAppTitle || '');
     s.width = width || s.width;
     s.height = height || s.height;
     s.orientation = orientation;
@@ -744,14 +1103,17 @@ class ScreenVisionService {
     s.lastLumaGrid = lumaGrid;
     s.lastTextDigest = textDigest;
     s.lastImageHash = imageHash;
+    s.lastFrameLines = currentLines;
+    s.lastFrameButtons = currentButtons;
+    s.lastVisualDeltaSummary = visualDelta.summary;
     s.ocrText = sanitizedText;
     s.ocrEngineUsed = frame.ocrEngineUsed || (sanitizedText ? 'client_ocr_or_accessibility' : 'visual_only');
     s.uiHierarchy = sanitizedNodes;
-    s.previewBase64 = s.config.showPreview ? audit.sanitizedBase64 || null : null;
-    s.previewMimeType = mimeType;
+    s.previewBase64 = canKeepPreview ? audit.sanitizedBase64 || null : null;
+    s.previewMimeType = effectiveMimeType;
     s.lastFrameAt = Date.now();
     s.framesProcessed++;
-    s.lastPrivacyBlockReason = null;
+    s.lastPrivacyBlockReason = auth?.reason || null;
     s.lastError = null;
     if (s.status === 'blocked_privacy') {
       s.status = 'active';
@@ -773,7 +1135,20 @@ class ScreenVisionService {
         (s.config.mode === 'smart' && newEvents[0]
           ? `Événement détecté (${newEvents[0].title}). Explique uniquement ce qui est visible et propose une aide prudente.`
           : 'Décris et résume de façon factuelle ce qui est affiché à l’écran.');
-      analysis = await this.runAnalysisInternal(s, effectiveQuery, audit.sanitizedBase64 || null, mimeType, s.config.allowRemoteAi);
+      const allowRemoteTextOrImage = Boolean(
+        s.config.allowRemoteAi && (auth ? auth.allowedRemoteText || auth.allowedRemoteImage : false),
+      );
+      const imageForRemoteOrLocal = auth?.allowedRemoteImage && audit.sanitizedBase64 ? audit.sanitizedBase64 : null;
+      analysis = await this.runAnalysisInternal(
+        s,
+        effectiveQuery,
+        imageForRemoteOrLocal,
+        effectiveMimeType,
+        allowRemoteTextOrImage,
+        undefined,
+        s.config.allowRemoteAi && !allowRemoteTextOrImage ? auth?.reason : undefined,
+        !frame.forceAnalyze,
+      );
     }
 
     return {
@@ -815,6 +1190,8 @@ class ScreenVisionService {
 
     let imageBase64 = s.previewBase64;
     let mimeType = s.previewMimeType;
+    let allowRemoteForAnalysis = effectiveAllowRemote;
+    let privacyRemoteBlockReason: string | undefined;
 
     if (input.frame) {
       let parsed: { base64: string | null; mimeType: string };
@@ -824,19 +1201,38 @@ class ScreenVisionService {
         return { ok: false, statusCode: 413, error: 'Image trop volumineuse (max 2 Mo).' };
       }
 
+      const pairedDevices = AndroidCommandBridge.getActiveDevices(sessionId);
+      const effectiveAccessibilityEnabled =
+        typeof input.frame.isAccessibilityEnabled === 'boolean'
+          ? input.frame.isAccessibilityEnabled
+          : s.config.source === 'android_bridge'
+            ? pairedDevices.some((d) => d.isAccessibilityActive)
+            : undefined;
+
       const audit = await screenPrivacyManager.auditScreenCapture({
         activePackage: input.frame.packageName,
         activeAppTitle: input.frame.appTitle,
         screenText: input.frame.ocrText,
         uiHierarchy: input.frame.uiHierarchy,
+        ocrRegions: Array.isArray(input.frame.ocrRegions) ? input.frame.ocrRegions : undefined,
         rawBase64: parsed.base64 || undefined,
-        isFlagSecureWindow: Boolean(input.frame.isFlagSecure),
-        isIncognitoTab: Boolean(input.frame.isIncognito),
+        mimeType: parsed.mimeType,
+        width: input.frame.width,
+        height: input.frame.height,
+        displayWidth: input.frame.displayWidth,
+        displayHeight: input.frame.displayHeight,
+        isFlagSecureWindow: Boolean(input.frame.isFlagSecure || (input.frame as any).isFlagSecureWindow),
+        isIncognitoTab: Boolean(input.frame.isIncognito || (input.frame as any).isIncognitoTab),
+        isAccessibilityEnabled: effectiveAccessibilityEnabled,
+        source: s.config.source,
+        pixelRedactionApplied: input.frame.pixelRedactionApplied,
       });
       s.lastPrivacyAudit = audit;
 
       if (!audit.actionAllowed) {
         s.previewBase64 = null;
+        s.ocrText = '';
+        s.uiHierarchy = [];
         s.status = s.consentGranted ? 'blocked_privacy' : s.status;
         s.lastPrivacyBlockReason = audit.rejectionReason || 'Écran protégé bloqué.';
         const blockedRecord: ScreenVisionAnalysisRecord = {
@@ -869,27 +1265,71 @@ class ScreenVisionService {
         };
       }
 
-      s.activePackage = input.frame.packageName || s.activePackage || 'display.active';
-      s.activeAppTitle = input.frame.appTitle || input.frame.packageName || s.activeAppTitle || 'Écran actif';
+      const auth = audit.transmissionAuth;
+      const effectiveMimeType = audit.sanitizedMimeType || parsed.mimeType;
+      const canKeepPreview = Boolean(
+        s.consentGranted && s.config.showPreview && audit.sanitizedBase64 && (auth ? auth.allowedPreview : true),
+      );
+      s.activePackage = input.frame.packageName || (s.config.source === 'browser_display' ? 'browser.display' : s.activePackage || 'unknown');
+      s.activeAppTitle =
+        audit.activeAppReliable === false && !input.frame.packageName
+          ? 'Application non identifiée'
+          : input.frame.appTitle || input.frame.packageName || s.activeAppTitle || 'Écran actif';
       s.ocrText = screenPrivacyManager.sanitizeScreenText(input.frame.ocrText || '');
       s.ocrEngineUsed = input.frame.ocrEngineUsed || (s.ocrText ? 'client_ocr_or_accessibility' : 'visual_only');
       s.uiHierarchy = screenPrivacyManager.sanitizeUiHierarchy(input.frame.uiHierarchy || []);
-      imageBase64 = audit.sanitizedBase64 || null;
-      mimeType = parsed.mimeType;
-      if (s.consentGranted && s.config.showPreview) {
-        s.previewBase64 = imageBase64;
-        s.previewMimeType = mimeType;
-      }
+      s.previewBase64 = canKeepPreview ? audit.sanitizedBase64 || null : null;
+      s.previewMimeType = effectiveMimeType;
+      s.lastPrivacyBlockReason = auth?.reason || null;
       s.lastFrameAt = Date.now();
+
+      imageBase64 = auth?.allowedRemoteImage && audit.sanitizedBase64 ? audit.sanitizedBase64 : null;
+      mimeType = effectiveMimeType;
+      allowRemoteForAnalysis = Boolean(
+        effectiveAllowRemote && (auth ? auth.allowedRemoteText || auth.allowedRemoteImage : false),
+      );
+      if (effectiveAllowRemote && !allowRemoteForAnalysis) {
+        privacyRemoteBlockReason = auth?.reason;
+      }
     } else if (!s.lastFrameAt && !s.ocrText && !s.previewBase64) {
       return {
         ok: false,
         statusCode: 400,
         error: 'Aucune capture d’écran ni texte OCR n’est disponible. Démarrez Screen Vision ou capturez d’abord un écran.',
       };
+    } else {
+      const cachedAuth = s.lastPrivacyAudit?.transmissionAuth;
+      if (s.lastPrivacyAudit && !s.lastPrivacyAudit.actionAllowed) {
+        s.previewBase64 = null;
+        return {
+          ok: true,
+          statusCode: 200,
+          blocked: true,
+          state: this.getPublicState(sessionId),
+        };
+      }
+      if (cachedAuth) {
+        if (!cachedAuth.allowedRemoteImage) {
+          imageBase64 = null;
+        }
+        allowRemoteForAnalysis = Boolean(
+          effectiveAllowRemote && (cachedAuth.allowedRemoteText || cachedAuth.allowedRemoteImage),
+        );
+        if (effectiveAllowRemote && !allowRemoteForAnalysis) {
+          privacyRemoteBlockReason = cachedAuth.reason;
+        }
+      }
     }
 
-    const analysis = await this.runAnalysisInternal(s, query, imageBase64, mimeType, effectiveAllowRemote, input.previousContext);
+    const analysis = await this.runAnalysisInternal(
+      s,
+      query,
+      imageBase64,
+      mimeType,
+      allowRemoteForAnalysis,
+      input.previousContext,
+      privacyRemoteBlockReason,
+    );
     return {
       ok: true,
       statusCode: 200,
@@ -906,6 +1346,8 @@ class ScreenVisionService {
     mimeType: string,
     allowRemoteAi: boolean,
     externalPreviousContext?: string,
+    privacyRemoteBlockReason?: string,
+    isPassiveObservation = false,
   ): Promise<ScreenVisionAnalysisRecord> {
     const start = Date.now();
     const prevStatus = s.status;
@@ -917,26 +1359,51 @@ class ScreenVisionService {
       new Set((s.lastPrivacyAudit?.violations || []).filter((v) => v.severity === 'mask').map((v) => v.code)),
     );
 
-    const previousContext =
-      externalPreviousContext ||
-      s.history
-        .slice(0, 3)
-        .map((h) => `[${h.appTitle || h.packageName}] ${h.spokenSummary}`)
-        .join('\n');
+    const historySummary = s.history
+      .slice(0, 3)
+      .map((h) => `[${h.appTitle || h.packageName}] ${h.spokenSummary}`)
+      .join('\n');
+    const previousContext = [
+      s.lastVisualDeltaSummary ? `Progression visuelle : ${s.lastVisualDeltaSummary}` : '',
+      externalPreviousContext || historySummary,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const localBaseline = this.buildLocalAnalysisRecord(
+      s,
+      query,
+      Boolean(imageBase64),
+      maskedCategories,
+      undefined,
+      Date.now() - start,
+    );
+
+    const ocrLinesCount = s.ocrText ? s.ocrText.split(/\r?\n/).filter((l) => l.trim()).length : 0;
+    const hasRichLocalContext = ocrLinesCount >= 4 && s.uiHierarchy.length >= 2;
+    const localSufficientForPassive =
+      isPassiveObservation &&
+      hasRichLocalContext &&
+      localBaseline.detectedCategory !== 'error' &&
+      localBaseline.detectedCategory !== 'general';
 
     let record: ScreenVisionAnalysisRecord | null = null;
     let remoteAiError: string | undefined;
 
-    if (allowRemoteAi) {
+    if (allowRemoteAi && localSufficientForPassive) {
+      remoteAiError = 'Traitement local suffisant (éléments UI et texte complets ; envoi distant évité).';
+    } else if (allowRemoteAi) {
       try {
         const systemPrompt = [
-          'Tu es ASSISTANTE, le module Screen Vision.',
+          'Tu es ASSISTANTE, le module de compréhension visuelle Screen Vision.',
           'RÈGLES STRICTES D’HONNÊTETÉ :',
           '1. Distingue toujours les FAITS RÉELLEMENT OBSERVÉS à l’écran (image/OCR/nœuds UI) des HYPOTHÈSES.',
           '2. N’INVENTE JAMAIS un texte, bouton, pourcentage de batterie, notification, ou erreur absent des données fournies.',
-          '3. Si l’image ou le texte ne permet pas de répondre, dis-le explicitement dans "explanation".',
-          '4. N’exécute et ne recommande jamais d’exécuter automatiquement un paiement, un envoi de message, ou une suppression : marque "sensitive": true sur toute action à risque.',
-          '5. Réponds UNIQUEMENT en JSON valide correspondant exactement au schéma suivant :',
+          '3. Si les informations visuelles ou textuelles sont insuffisantes, indique-le explicitement sans spéculer.',
+          '4. Lorsque l’utilisateur demande où cliquer, cite les libellés exacts et leur emplacement spatial fourni.',
+          '5. Lorsque l’utilisateur demande comment résoudre une erreur, cite le message exact puis propose des étapes adaptées.',
+          '6. N’exécute et ne recommande jamais d’exécuter automatiquement un paiement, un envoi de message, ou une suppression : marque "sensitive": true sur toute action à risque.',
+          '7. Réponds UNIQUEMENT en JSON valide correspondant exactement au schéma suivant :',
           '{',
           '  "observedFacts": ["fait vérifiable 1", "fait vérifiable 2"],',
           '  "hypotheses": ["hypothèse prudente si utile"],',
@@ -951,25 +1418,37 @@ class ScreenVisionService {
           .slice(0, 35)
           .map((n) => {
             const label = n.isPassword ? '[MASQUÉ]' : n.text || n.contentDescription || n.resourceId || n.className || n.id;
+            const loc = describeUiNodeLocation(n.bounds, s.width, s.height);
             const flags = [
               n.isClickable ? 'cliquable' : '',
               n.isEditable ? 'modifiable' : '',
               n.isScrollable ? 'défilable' : '',
+              n.isCheckable ? (n.isChecked ? 'interrupteur:activé' : 'interrupteur:désactivé') : '',
+              loc || '',
             ]
               .filter(Boolean)
-              .join(',');
+              .join(', ');
             return `- ${label}${flags ? ` (${flags})` : ''}`;
           })
           .join('\n');
 
+        const intent = classifyVisualQuestionIntent(query);
+        const shouldAttachImage =
+          Boolean(imageBase64) &&
+          (!hasRichLocalContext ||
+            localBaseline.detectedCategory === 'web' ||
+            localBaseline.detectedCategory === 'error' ||
+            intent === 'describe_screen' ||
+            !isPassiveObservation);
+
         const userPrompt = [
-          `Question utilisateur : ${query}`,
+          `Question utilisateur : ${query} (intention détectée : ${intent})`,
           `Mode : ${s.config.mode}`,
           `Application active : ${s.activeAppTitle || 'Inconnue'} (${s.activePackage || 'n/a'})`,
           s.width && s.height ? `Résolution / orientation : ${s.width}x${s.height} (${s.orientation})` : '',
           `Texte OCR / Accessibilité :\n${s.ocrText || '(aucun texte fourni)'}`,
           compactNodes ? `Éléments d’interface détectés :\n${compactNodes}` : '',
-          previousContext ? `Contexte visuel précédent :\n${previousContext}` : '',
+          previousContext ? `Contexte visuel et changements :\n${previousContext}` : '',
         ]
           .filter(Boolean)
           .join('\n\n');
@@ -978,7 +1457,7 @@ class ScreenVisionService {
           {
             role: 'user',
             content: userPrompt,
-            ...(imageBase64 ? { images: [{ mimeType, data: imageBase64 }] } : {}),
+            ...(shouldAttachImage && imageBase64 ? { images: [{ mimeType, data: imageBase64 }] } : {}),
           },
         ];
 
@@ -1024,19 +1503,27 @@ class ScreenVisionService {
           : 'IA distante indisponible ou non configurée côté serveur.';
       }
     } else {
-      remoteAiError = 'Analyse IA distante désactivée (mode local uniquement). Activez l’autorisation explicite pour solliciter le serveur IA.';
+      remoteAiError =
+        privacyRemoteBlockReason ||
+        'Analyse IA distante désactivée (mode local uniquement). Activez l’autorisation explicite pour solliciter le serveur IA.';
     }
 
-    if (!record) {
-      record = this.buildLocalAnalysisRecord(s, query, Boolean(imageBase64), maskedCategories, remoteAiError, Date.now() - start);
+    const finalRecord: ScreenVisionAnalysisRecord = record ?? {
+      ...localBaseline,
+      remoteAiError,
+      executionTimeMs: Date.now() - start,
+    };
+
+    if (!record && remoteAiError && !finalRecord.explanation.includes(remoteAiError)) {
+      finalRecord.explanation = `${finalRecord.explanation} ${remoteAiError}`;
     }
 
-    s.latestAnalysis = record;
-    s.history = [record, ...s.history].slice(0, MAX_HISTORY_PER_SESSION);
+    s.latestAnalysis = finalRecord;
+    s.history = [finalRecord, ...s.history].slice(0, MAX_HISTORY_PER_SESSION);
     if (s.status === 'analyzing') {
       s.status = prevStatus === 'paused' ? 'paused' : 'active';
     }
-    return record;
+    return finalRecord;
   }
 
   private parseStructuredAiResponse(raw: string): {
@@ -1114,27 +1601,63 @@ class ScreenVisionService {
     remoteAiError: string | undefined,
     executionTimeMs: number,
   ): ScreenVisionAnalysisRecord {
-    const cleanTitle = s.activeAppTitle || s.activePackage || 'Écran actif';
-    const lines = s.ocrText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const clickable = Array.from(
+    const cleanTitle = resolveKnownAppLabel(s.activePackage, s.activeAppTitle);
+    const intent = classifyVisualQuestionIntent(query);
+    const lines = Array.from(
       new Set(
-        s.uiHierarchy
-          .filter((n) => n.isClickable && !n.isPassword)
-          .map((n) => n.text || n.contentDescription || n.resourceId || '')
+        s.ocrText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
           .filter(Boolean),
       ),
-    ).slice(0, 6);
+    );
+
+    const errorLines = lines.filter((l) => ERROR_KEYWORDS.some((kw) => l.toLowerCase().includes(kw))).slice(0, 4);
+
+    const isMenuNode = (n: ScreenNode) => {
+      const hint = `${n.className || ''} ${n.resourceId || ''} ${n.contentDescription || ''}`.toLowerCase();
+      return ['menu', 'tab', 'navigation', 'toolbar', 'drawer', 'bottomnav', 'overflow'].some((k) => hint.includes(k));
+    };
+
+    const nodeLabel = (n: ScreenNode) =>
+      n.isPassword ? '[MASQUÉ]' : n.text || n.contentDescription || n.resourceId || '';
+
+    const menus = s.uiHierarchy
+      .filter((n) => !n.isPassword && isMenuNode(n) && Boolean(nodeLabel(n)))
+      .slice(0, 5)
+      .map((n) => ({
+        label: nodeLabel(n),
+        loc: describeUiNodeLocation(n.bounds, s.width, s.height),
+      }));
+
+    const toggles = s.uiHierarchy
+      .filter((n) => !n.isPassword && n.isCheckable && Boolean(nodeLabel(n)))
+      .slice(0, 6)
+      .map((n) => ({
+        label: nodeLabel(n),
+        checked: Boolean(n.isChecked),
+        loc: describeUiNodeLocation(n.bounds, s.width, s.height),
+      }));
+
+    const buttons = s.uiHierarchy
+      .filter((n) => n.isClickable && !n.isEditable && !n.isCheckable && !n.isPassword && !isMenuNode(n) && Boolean(nodeLabel(n)))
+      .slice(0, 8)
+      .map((n) => ({
+        label: nodeLabel(n),
+        loc: describeUiNodeLocation(n.bounds, s.width, s.height),
+      }));
+
     const editable = Array.from(
       new Set(
         s.uiHierarchy
-          .filter((n) => n.isEditable && !n.isPassword)
-          .map((n) => n.text || n.contentDescription || n.resourceId || 'champ texte')
+          .filter((n) => n.isEditable)
+          .map((n) => (n.isPassword ? '[MASQUÉ]' : n.text || n.contentDescription || n.resourceId || 'champ texte'))
           .filter(Boolean),
       ),
-    ).slice(0, 5);
+    ).slice(0, 6);
+
+    const fmtLoc = (label: string, loc: string | null) => (loc ? `« ${label} » (${loc})` : `« ${label} »`);
+    const isLowText = lines.length === 0 && s.uiHierarchy.length === 0;
 
     const observedFacts: string[] = [
       `Surface observée : ${cleanTitle}${s.activePackage ? ` (${s.activePackage})` : ''}${s.width && s.height ? ` · ${s.width}×${s.height} (${s.orientation})` : ''}.`,
@@ -1143,63 +1666,135 @@ class ScreenVisionService {
       observedFacts.push('Image capturée présente en mémoire volatile (non enregistrée sur disque).');
     }
     if (lines.length > 0) {
-      observedFacts.push(`Texte extrait (${lines.length} ligne(s)) : ${lines.slice(0, 5).join(' · ').slice(0, 360)}`);
+      observedFacts.push(`Texte visible extrait (${lines.length} ligne(s)) : ${lines.slice(0, 6).join(' · ').slice(0, 380)}`);
     } else {
       observedFacts.push('Aucun texte OCR ou nœud d’accessibilité extrait pour cette image.');
     }
-    if (clickable.length > 0) {
-      observedFacts.push(`Éléments cliquables repérés : ${clickable.join(', ')}.`);
+    if (errorLines.length > 0) {
+      observedFacts.push(`Message(s) d’erreur observé(s) : « ${errorLines.join(' / ').slice(0, 240)} ».`);
+    }
+    if (menus.length > 0) {
+      observedFacts.push(`Menus / onglets repérés : ${menus.map((m) => fmtLoc(m.label, m.loc)).join(', ')}.`);
+    }
+    if (buttons.length > 0) {
+      observedFacts.push(`Boutons cliquables repérés : ${buttons.map((b) => fmtLoc(b.label, b.loc)).join(', ')}.`);
+    }
+    if (toggles.length > 0) {
+      observedFacts.push(
+        `Interrupteurs / options : ${toggles.map((t) => `${fmtLoc(t.label, t.loc)} [${t.checked ? 'activé' : 'désactivé'}]`).join(', ')}.`,
+      );
     }
     if (editable.length > 0) {
       observedFacts.push(`Champs éditables repérés : ${editable.join(', ')}.`);
     }
+    if (s.lastVisualDeltaSummary) {
+      observedFacts.push(`Évolution récente : ${s.lastVisualDeltaSummary}`);
+    }
 
-    const lower = `${s.activePackage} ${s.ocrText}`.toLowerCase();
+    const lower = `${s.activePackage} ${cleanTitle} ${s.ocrText}`.toLowerCase();
     let detectedCategory: ScreenVisionAnalysisRecord['detectedCategory'] = 'general';
-    if (s.activePackage.startsWith('com.android.settings') || lower.includes('paramètres')) {
+    if (s.activePackage.startsWith('com.android.settings') || lower.includes('paramètres') || toggles.length >= 2) {
       detectedCategory = 'settings';
-    } else if (ERROR_KEYWORDS.some((kw) => lower.includes(kw))) {
+    } else if (errorLines.length > 0) {
       detectedCategory = 'error';
     } else if (editable.length >= 2) {
       detectedCategory = 'form';
-    } else if (lower.includes('http') || lower.includes('chrome') || lower.includes('firefox') || lower.includes('browser')) {
+    } else if (['http://', 'https://', 'www.', 'chrome', 'firefox', 'edge', 'browser'].some((k) => lower.includes(k))) {
       detectedCategory = 'web';
-    } else if (lower.includes('whatsapp') || lower.includes('telegram') || lower.includes('messages') || lower.includes('messenger')) {
+    } else if (['whatsapp', 'telegram', 'messages', 'messenger', 'signal'].some((k) => lower.includes(k))) {
       detectedCategory = 'conversation';
     }
 
+    const diagnoseErrorSteps = (): string => {
+      const joined = errorLines.join(' ').toLowerCase();
+      if (['réseau', 'network', 'internet', 'hors ligne', 'timeout', 'connexion'].some((k) => joined.includes(k))) {
+        return 'Le message évoque un problème de connexion : vérifiez le Wi-Fi ou les données mobiles puis réessayez.';
+      }
+      if (['permission', 'refusé', 'denied', 'accès', 'autorisation'].some((k) => joined.includes(k))) {
+        return 'Le message indique un refus d’autorisation : contrôlez les permissions de l’application dans les paramètres Android.';
+      }
+      if (['401', '403', 'session', 'expiré', 'token'].some((k) => joined.includes(k))) {
+        return 'La session ou authentification semble expirée : reconnectez-vous manuellement si besoin.';
+      }
+      if (['500', '502', '503', 'serveur', 'indisponible'].some((k) => joined.includes(k))) {
+        return 'Le serveur distant paraît temporairement indisponible ; patientez puis relancez l’opération.';
+      }
+      return 'Un message d’erreur figure dans le texte extrait ; vérifiez son libellé exact ou autorisez l’IA distante pour approfondir.';
+    };
+
     const hypotheses: string[] = [];
-    if (detectedCategory === 'error') {
-      hypotheses.push('Un message d’erreur semble figurer dans le texte extrait ; seule la lecture distante multimodale ou votre vérification peut confirmer la cause exacte.');
+    if (isLowText) {
+      hypotheses.push(
+        hasImage
+          ? 'Informations textuelles insuffisantes localement (image sans texte/nœuds UI) ; autorisez l’IA distante multimodale pour interpréter le visuel.'
+          : 'Aucun texte ni nœud UI disponible pour formuler une hypothèse fiable.',
+      );
+    } else if (detectedCategory === 'error') {
+      hypotheses.push(diagnoseErrorSteps());
     } else if (detectedCategory === 'form') {
       hypotheses.push(`Cette vue ressemble à un formulaire (${editable.length} champ(s) modifiable(s)).`);
     } else if (detectedCategory === 'settings') {
-      hypotheses.push('Vous consultez probablement un écran de réglages.');
-    } else if (hasImage && lines.length === 0) {
-      hypotheses.push('L’image navigateur ne fournit pas d’arbre d’accessibilité natif ; autorisez l’IA distante pour décrire visuellement la capture.');
+      hypotheses.push(`Vous consultez un écran de réglages (${toggles.length} option(s) détectée(s)).`);
+    } else if (detectedCategory === 'conversation') {
+      hypotheses.push('Cette vue correspond probablement à une messagerie.');
+    } else if (detectedCategory === 'web') {
+      hypotheses.push('Cette vue correspond à une page web.');
     }
 
-    const suggestedActions: SuggestedScreenAction[] = clickable.slice(0, 3).map((label) => {
-      const check = screenPrivacyManager.classifySensitiveScreenAction({ actionType: 'click', target: label });
+    const clickCandidates = [...buttons, ...menus];
+    const suggestedActions: SuggestedScreenAction[] = clickCandidates.slice(0, 4).map((c) => {
+      const check = screenPrivacyManager.classifySensitiveScreenAction({ actionType: 'click', target: c.label });
       return {
-        label: `Cliquer sur « ${label} »`,
+        label: c.loc ? `Appuyer sur « ${c.label} » (${c.loc})` : `Cliquer sur « ${c.label} »`,
         actionType: 'click',
-        target: label,
+        target: c.label,
         sensitive: check.sensitive,
       };
     });
 
-    const explanationParts = [
-      `Relevé local effectué sur « ${cleanTitle} ».`,
-      lines.length > 0
-        ? `Textes réellement visibles : « ${lines.slice(0, 3).join(' / ').slice(0, 280)} ».`
-        : hasImage
-          ? 'La capture d’écran est bien reçue en mémoire, sans texte OCR local attaché.'
-          : 'Aucun texte n’a été transmis par l’appareil.',
-    ];
-    if (remoteAiError) {
-      explanationParts.push(remoteAiError);
+    let explanation = '';
+    if (isLowText) {
+      explanation = `Sur « ${cleanTitle} », les informations visibles sont insuffisantes localement (aucun texte OCR ni élément UI) pour affirmer le contenu sans l’inventer.`;
+    } else if (intent === 'error_diagnosis') {
+      explanation =
+        errorLines.length > 0
+          ? `Erreur visible sur « ${cleanTitle} » : « ${errorLines.join(' / ').slice(0, 240)} ». ${diagnoseErrorSteps()}`
+          : `Aucun message d’erreur explicite n’est détecté sur « ${cleanTitle} ».`;
+    } else if (intent === 'where_to_click') {
+      explanation =
+        clickCandidates.length > 0
+          ? `Éléments cliquables visibles sur « ${cleanTitle} » : ${clickCandidates.slice(0, 5).map((c) => fmtLoc(c.label, c.loc)).join(', ')}.`
+          : `Aucun bouton cliquable avec coordonnées n’a été remonté sur « ${cleanTitle} ».`;
+    } else if (intent === 'settings_guidance') {
+      explanation = `Paramètres affichés dans « ${cleanTitle} »${toggles.length > 0 ? ` : ${toggles.slice(0, 4).map((t) => `${fmtLoc(t.label, t.loc)} (${t.checked ? 'activé' : 'désactivé'})`).join(', ')}.` : `. Textes : « ${lines.slice(0, 3).join(' / ').slice(0, 220)} ».`}`;
+    } else if (intent === 'form_help') {
+      explanation =
+        editable.length > 0
+          ? `Formulaire détecté sur « ${cleanTitle} » (${editable.length} champ(s) : ${editable.join(', ')}).${buttons.length > 0 ? ` Boutons : ${buttons.slice(0, 3).map((b) => fmtLoc(b.label, b.loc)).join(', ')}.` : ''}`
+          : `Aucun champ de formulaire modifiable détecté sur « ${cleanTitle} ».`;
+    } else if (intent === 'compare_changes') {
+      explanation = s.lastVisualDeltaSummary || `Aucune comparaison précédente disponible sur « ${cleanTitle} ».`;
+    } else {
+      explanation = [
+        `Relevé local effectué sur « ${cleanTitle} » (${detectedCategory}).`,
+        lines.length > 0 ? `Textes réellement visibles : « ${lines.slice(0, 4).join(' / ').slice(0, 280)} ».` : '',
+        buttons.length > 0 ? `Contrôles : ${buttons.slice(0, 3).map((b) => fmtLoc(b.label, b.loc)).join(', ')}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
     }
+
+    if (remoteAiError) {
+      explanation = `${explanation} ${remoteAiError}`.trim();
+    }
+
+    const spokenSummary = isLowText
+      ? `Sur ${cleanTitle}, il n’y a pas assez de texte lisible pour identifier l’écran.`
+      : intent === 'error_diagnosis' && errorLines.length > 0
+        ? `Erreur repérée sur ${cleanTitle} : ${errorLines[0].slice(0, 120)}.`
+        : intent === 'where_to_click' && clickCandidates.length > 0
+          ? `Sur ${cleanTitle}, vous pouvez notamment appuyer sur ${fmtLoc(clickCandidates[0].label, clickCandidates[0].loc)}.`
+          : `Analyse locale sur ${cleanTitle} : ${lines.length} ligne(s) de texte détectée(s).`;
 
     return {
       id: `anl_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
@@ -1210,11 +1805,8 @@ class ScreenVisionService {
       query,
       observedFacts,
       hypotheses,
-      explanation: explanationParts.join(' '),
-      spokenSummary:
-        lines.length > 0
-          ? `Analyse locale sur ${cleanTitle} : ${lines.length} ligne(s) de texte détectée(s).`
-          : `Capture reçue sur ${cleanTitle} en mode local.`,
+      explanation,
+      spokenSummary,
       detectedCategory,
       analysisSource: 'local_only',
       providerUsed: 'local_extractor',
@@ -1232,73 +1824,281 @@ class ScreenVisionService {
     sessionId: string,
     input: ScreenActionRequest,
   ):
-    | { ok: false; statusCode: number; error: string; requiresConfirmation?: boolean; challenge?: ScreenActionConfirmationChallenge }
+    | { ok: false; statusCode: number; error: string; errorCode?: string; requiresConfirmation?: boolean; challenge?: ScreenActionConfirmationChallenge }
     | { ok: true; statusCode: number; command: ReturnType<typeof AndroidCommandBridge.enqueueCommand> } {
     this.gc();
     if (!input.actionType || !ALLOWED_INTERACTIONS.has(input.actionType)) {
-      return { ok: false, statusCode: 400, error: `Action d’écran invalide : ${String(input.actionType)}` };
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'INVALID_ACTION_TYPE',
+        error: `Action d’écran invalide : ${String(input.actionType)}`,
+      };
     }
 
-    const sensitivity = screenPrivacyManager.classifySensitiveScreenAction(input);
+    const s = this.getOrCreate(sessionId);
+    const cleanTarget = typeof input.target === 'string' ? input.target.trim().slice(0, 140) : '';
+    const cleanTextValue = typeof input.textValue === 'string' ? input.textValue : undefined;
+
+    // 1. Validate required parameters and forbid unjustified approximate coordinates
+    if (input.actionType === 'click') {
+      const hasCoords = typeof input.x === 'number' && typeof input.y === 'number';
+      if (!cleanTarget && !hasCoords) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'MISSING_TARGET',
+          error: 'Le clic nécessite une cible visible identifiée (libellé ou ID d’élément).',
+        };
+      }
+      if (hasCoords) {
+        if (!Number.isFinite(input.x) || !Number.isFinite(input.y) || (input.x as number) < 0 || (input.y as number) < 0) {
+          return {
+            ok: false,
+            statusCode: 400,
+            errorCode: 'INVALID_COORDINATES',
+            error: 'Coordonnées tactiles invalides.',
+          };
+        }
+        if (!cleanTarget && !input.coordinateJustification) {
+          return {
+            ok: false,
+            statusCode: 400,
+            errorCode: 'UNJUSTIFIED_COORDINATES',
+            error: 'Clic par coordonnées approximatives refusé sans cible ou justification explicite de l’élément.',
+          };
+        }
+      }
+    } else if (input.actionType === 'open_app' || input.actionType === 'select_option') {
+      if (!cleanTarget) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'MISSING_TARGET',
+          error: `L’action ${input.actionType} requiert une cible explicite.`,
+        };
+      }
+    } else if (input.actionType === 'fill_field') {
+      if (!cleanTextValue || !cleanTextValue.trim()) {
+        return {
+          ok: false,
+          statusCode: 400,
+          errorCode: 'MISSING_TEXT_VALUE',
+          error: 'Le texte à saisir est requis pour remplir un champ.',
+        };
+      }
+    }
+
+    // 2. Enforce strict non-bypass of login, banking, permission, and security screens
+    const protection = classifyProtectedScreenForAction({
+      sessionStatus: s.status,
+      packageName: s.activePackage,
+      appTitle: s.activeAppTitle,
+      ocrText: s.ocrText,
+      uiHierarchy: s.uiHierarchy,
+      actionType: input.actionType,
+      target: cleanTarget || undefined,
+      textValue: cleanTextValue,
+    });
+    if (protection.blocked) {
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'SECURITY_SCREEN_PROTECTED',
+        error: protection.reason || 'Action bloquée pour préserver la sécurité de cet écran.',
+      };
+    }
+
+    // 3. Verify UI has not changed or expired since analysis
+    const now = Date.now();
+    if (typeof input.capturedAtMs === 'number' && input.capturedAtMs > 0 && now - input.capturedAtMs > ACTION_STALENESS_MAX_MS) {
+      return {
+        ok: false,
+        statusCode: 409,
+        errorCode: 'STALE_SCREEN_CONTEXT',
+        error: 'La capture de référence est trop ancienne (> 45 s) ; actualisez l’écran avant d’agir.',
+      };
+    }
+    const expectedPkg = typeof input.expectedPackage === 'string' ? input.expectedPackage.trim() : '';
+    if (expectedPkg && s.activePackage && expectedPkg.toLowerCase() !== s.activePackage.toLowerCase()) {
+      return {
+        ok: false,
+        statusCode: 409,
+        errorCode: 'UI_CHANGED_BEFORE_ACTION',
+        error: `L’application active a changé (${expectedPkg} → ${s.activePackage}) entre l’analyse et l’action.`,
+      };
+    }
+    const expectedDigest = typeof input.expectedTextDigest === 'string' ? input.expectedTextDigest.trim() : '';
+    if (expectedDigest && s.lastTextDigest && expectedDigest !== s.lastTextDigest) {
+      return {
+        ok: false,
+        statusCode: 409,
+        errorCode: 'UI_CHANGED_BEFORE_ACTION',
+        error: 'Le contenu affiché à l’écran a changé depuis la dernière analyse ; action annulée par sécurité.',
+      };
+    }
+
+    // 4. Verify target exists in active observed UI when hierarchy is available
+    if (
+      cleanTarget &&
+      (input.actionType === 'click' || input.actionType === 'select_option' || input.actionType === 'fill_field') &&
+      s.lastFrameAt &&
+      s.uiHierarchy.length > 0
+    ) {
+      const targetLower = cleanTarget.toLowerCase();
+      const matchedInTree = s.uiHierarchy.some((node) => {
+        if (node.isPassword) return false;
+        const fields = [node.text, node.contentDescription, node.resourceId, node.id]
+          .filter(Boolean)
+          .map((v) => String(v).toLowerCase());
+        return fields.some((f) => f === targetLower || f.endsWith(`/${targetLower}`) || (targetLower.length >= 2 && f.includes(targetLower)));
+      });
+      const matchedInOcr = s.ocrText.toLowerCase().includes(targetLower);
+      if (!matchedInTree && !matchedInOcr) {
+        return {
+          ok: false,
+          statusCode: 409,
+          errorCode: 'TARGET_NOT_FOUND',
+          error: `Cible « ${cleanTarget} » introuvable dans l’interface actuellement observée.`,
+        };
+      }
+    }
+
+    // 5. Prevent unintended double-clicks / duplicate concurrent or rapid-fire commands
+    const dedupeSignature =
+      input.actionType === 'scroll' || input.actionType === 'navigate'
+        ? undefined
+        : `${input.actionType}:${cleanTarget.toLowerCase()}:${input.x ?? ''}:${input.y ?? ''}:${s.activePackage}`;
+    if (dedupeSignature) {
+      const dup = AndroidCommandBridge.findActiveOrRecentDuplicate(sessionId, dedupeSignature, DOUBLE_CLICK_COOLDOWN_MS, now);
+      if (dup) {
+        return {
+          ok: false,
+          statusCode: 409,
+          errorCode: 'DOUBLE_ACTION_PREVENTED',
+          error: 'Action identique déjà en cours ou exécutée récemment (protection anti-double clic).',
+        };
+      }
+    }
+
+    // 6. Sensitive action confirmation gate
+    const sensitivity = screenPrivacyManager.classifySensitiveScreenAction({
+      actionType: input.actionType,
+      target: cleanTarget || undefined,
+      textValue: cleanTextValue,
+    });
     let confirmedSensitive = false;
+    const effectiveExpectedPkg = expectedPkg || s.activePackage || undefined;
+    const effectiveExpectedDigest = expectedDigest || s.lastTextDigest || undefined;
 
     if (sensitivity.sensitive) {
       if (input.confirmationToken) {
         const pending = this.pendingConfirmations.get(input.confirmationToken);
-        if (!pending || pending.sessionId !== sessionId || pending.expiresAt <= Date.now()) {
+        if (!pending || pending.sessionId !== sessionId || pending.expiresAt <= now) {
           return {
             ok: false,
             statusCode: 403,
+            errorCode: 'INVALID_CONFIRMATION_TOKEN',
             error: 'Jeton de confirmation invalide, expiré ou appartenant à une autre session.',
+          };
+        }
+        if (pending.snapshotPackage && s.activePackage && pending.snapshotPackage.toLowerCase() !== s.activePackage.toLowerCase()) {
+          this.pendingConfirmations.delete(input.confirmationToken);
+          return {
+            ok: false,
+            statusCode: 409,
+            errorCode: 'UI_CHANGED_BEFORE_ACTION',
+            error: `L’écran a changé avant votre confirmation (${pending.snapshotPackage} → ${s.activePackage}).`,
+          };
+        }
+        if (pending.snapshotTextDigest && s.lastTextDigest && pending.snapshotTextDigest !== s.lastTextDigest) {
+          this.pendingConfirmations.delete(input.confirmationToken);
+          return {
+            ok: false,
+            statusCode: 409,
+            errorCode: 'UI_CHANGED_BEFORE_ACTION',
+            error: 'Le contenu affiché a changé avant votre confirmation ; relancez une analyse.',
           };
         }
         this.pendingConfirmations.delete(input.confirmationToken);
         confirmedSensitive = true;
       } else {
         const token = `svconf_${crypto.randomBytes(12).toString('hex')}`;
-        const expiresAt = Date.now() + CONFIRMATION_TTL_MS;
+        const expiresAt = now + CONFIRMATION_TTL_MS;
         const reason = sensitivity.reason || 'Action sensible nécessitant votre confirmation explicite.';
         this.pendingConfirmations.set(token, {
           token,
           sessionId,
           request: {
             actionType: input.actionType,
-            target: input.target,
-            textValue: input.textValue,
+            target: cleanTarget || undefined,
+            textValue: cleanTextValue,
             direction: input.direction,
             x: input.x,
             y: input.y,
+            coordinateJustification: input.coordinateJustification,
+            expectedPackage: effectiveExpectedPkg,
+            expectedTextDigest: effectiveExpectedDigest,
+            capturedAtMs: input.capturedAtMs ?? s.lastFrameAt ?? undefined,
+            timeoutMs: input.timeoutMs,
           },
+          snapshotPackage: s.activePackage,
+          snapshotTextDigest: s.lastTextDigest,
           reason,
           expiresAt,
         });
         return {
           ok: false,
           statusCode: 403,
+          errorCode: 'CONFIRMATION_REQUIRED',
           error: reason,
           requiresConfirmation: true,
           challenge: {
             confirmationToken: token,
             expiresAt,
             actionType: input.actionType,
-            target: input.target,
+            target: cleanTarget || undefined,
+            expectedPackage: effectiveExpectedPkg,
             reason,
           },
         };
       }
     }
 
+    // 7. Verify AccessibilityService is enabled before actions depending on it
+    const activeDevices = AndroidCommandBridge.getActiveDevices(sessionId);
+    if (
+      activeDevices.length > 0 &&
+      ACCESSIBILITY_DEPENDENT_ACTIONS.has(input.actionType) &&
+      !activeDevices.some((d) => d.isAccessibilityActive)
+    ) {
+      return {
+        ok: false,
+        statusCode: 503,
+        errorCode: 'ACCESSIBILITY_SERVICE_INACTIVE',
+        error: 'Le service d’accessibilité Android doit être activé avant d’exécuter cette action.',
+      };
+    }
+
+    // 8. Dispatch to paired Android bridge with timeout & capability enforcement
     const command = AndroidCommandBridge.enqueueCommand({
       sessionId,
       actionType: 'screen_interaction',
       requiresConfirmation: sensitivity.sensitive,
+      requiredCapability: mapInteractionToCapability(input.actionType),
+      timeoutMs: input.timeoutMs ?? 25_000,
+      dedupeSignature,
       params: {
         interactionType: input.actionType,
-        target: input.target,
-        textValue: input.textValue,
+        target: cleanTarget || undefined,
+        textValue: cleanTextValue,
         direction: input.direction,
         x: input.x,
         y: input.y,
+        coordinateJustification: input.coordinateJustification,
+        expectedPackage: effectiveExpectedPkg,
+        expectedTextDigest: effectiveExpectedDigest,
+        capturedAtMs: input.capturedAtMs ?? s.lastFrameAt ?? undefined,
         userConfirmedSensitive: confirmedSensitive,
       },
     });
@@ -1313,12 +2113,17 @@ class ScreenVisionService {
     sessionId: string,
     confirmationToken: string,
   ):
-    | { ok: false; statusCode: number; error: string }
+    | { ok: false; statusCode: number; error: string; errorCode?: string }
     | { ok: true; statusCode: number; command: ReturnType<typeof AndroidCommandBridge.enqueueCommand> } {
     this.gc();
     const pending = this.pendingConfirmations.get(confirmationToken);
     if (!pending || pending.sessionId !== sessionId || pending.expiresAt <= Date.now()) {
-      return { ok: false, statusCode: 403, error: 'Jeton de confirmation invalide ou expiré.' };
+      return {
+        ok: false,
+        statusCode: 403,
+        errorCode: 'INVALID_CONFIRMATION_TOKEN',
+        error: 'Jeton de confirmation invalide ou expiré.',
+      };
     }
     return this.requestScreenAction(sessionId, {
       ...pending.request,

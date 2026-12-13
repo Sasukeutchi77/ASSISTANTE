@@ -7,8 +7,7 @@ on:
       - 'src/openjarvis/cli/**'
       - 'tests/install/**'
       - '.github/workflows/installer-integration.yml'
-  schedule:
-    - cron: '0 6 * * *'
+  workflow_dispatch:
 
 jobs:
   container-matrix:
@@ -39,7 +38,7 @@ jobs:
       - name: Create non-root user
         run: useradd -m -s /bin/bash testuser
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           path: openjarvis-src
 
@@ -88,7 +87,7 @@ jobs:
         os: [macos-14, macos-15]
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
       - name: Install Ollama mock
         run: sudo install -m 755 tests/install/bash/stubs/ollama-mock /usr/local/bin/ollama

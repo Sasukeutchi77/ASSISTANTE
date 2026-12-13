@@ -1,6 +1,7 @@
 package com.openjarvis.android.core.bridge
 
 import android.content.Context
+import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.communication.JarvisCommunicationController
 import com.openjarvis.android.config.ConfigManager
 import com.openjarvis.android.config.ExecutionMode
@@ -97,15 +98,15 @@ class OpenJarvisCoreBridge(
                     database.memoryDao().insertTrace(
                         TraceEntity(
                             sessionId = "memory_act_${System.currentTimeMillis()}",
-                            query = userPrompt,
-                            response = responseText,
-                            executionMode = "MEMORY_CORE",
+                            prompt = userPrompt,
                             modelUsed = "JarvisMemoryCore-${memoryResult.actionType}",
-                            latencyMs = durationMs,
-                            tokensPrompt = 0,
-                            tokensCompletion = 0,
-                            toolsUsedJson = "[\"${memoryResult.actionType}\"]",
-                            isSuccess = memoryResult.isSuccess
+                            engineType = "MEMORY_CORE",
+                            ttftMs = durationMs,
+                            totalTimeMs = durationMs,
+                            promptTokens = 0,
+                            completionTokens = 0,
+                            estimatedJoules = 0.0,
+                            success = memoryResult.isSuccess
                         )
                     )
                     updateState(AgentState.IDLE)
@@ -118,10 +119,15 @@ class OpenJarvisCoreBridge(
                     val durationMs = System.currentTimeMillis() - startTime
                     val responseText = commResult.spokenMessage
 
+                    val contactName = (commResult.details["sender"]
+                        ?: commResult.details["targetSender"]
+                        ?: commResult.details["recipient"]
+                        ?: commResult.details["name"]) as? String
+
                     memoryCore.recordTurn(
                         query = userPrompt,
                         response = responseText,
-                        contact = commResult.item?.senderOrContact,
+                        contact = contactName,
                         intent = commResult.actionType.name
                     )
 
@@ -133,15 +139,15 @@ class OpenJarvisCoreBridge(
                     database.memoryDao().insertTrace(
                         TraceEntity(
                             sessionId = "comm_act_${System.currentTimeMillis()}",
-                            query = userPrompt,
-                            response = responseText,
-                            executionMode = "COMMUNICATION_CENTER",
+                            prompt = userPrompt,
                             modelUsed = "JarvisCommunicationController-${commResult.actionType}",
-                            latencyMs = durationMs,
-                            tokensPrompt = 0,
-                            tokensCompletion = 0,
-                            toolsUsedJson = "[\"${commResult.actionType}\"]",
-                            isSuccess = commResult.isSuccess
+                            engineType = "COMMUNICATION_CENTER",
+                            ttftMs = durationMs,
+                            totalTimeMs = durationMs,
+                            promptTokens = 0,
+                            completionTokens = 0,
+                            estimatedJoules = 0.0,
+                            success = commResult.isSuccess
                         )
                     )
                     updateState(AgentState.IDLE)
@@ -157,7 +163,7 @@ class OpenJarvisCoreBridge(
                     memoryCore.recordTurn(
                         query = userPrompt,
                         response = responseText,
-                        app = deviceResult.packageName,
+                        app = deviceResult.details["packageName"] as? String,
                         intent = deviceResult.actionType.name
                     )
 
@@ -169,15 +175,15 @@ class OpenJarvisCoreBridge(
                     database.memoryDao().insertTrace(
                         TraceEntity(
                             sessionId = "device_act_${System.currentTimeMillis()}",
-                            query = userPrompt,
-                            response = responseText,
-                            executionMode = "ON_DEVICE_CONTROL",
+                            prompt = userPrompt,
                             modelUsed = "JarvisDeviceController-${deviceResult.actionType}",
-                            latencyMs = durationMs,
-                            tokensPrompt = 0,
-                            tokensCompletion = 0,
-                            toolsUsedJson = "[\"${deviceResult.actionType}\"]",
-                            isSuccess = deviceResult.isSuccess
+                            engineType = "ON_DEVICE_CONTROL",
+                            ttftMs = durationMs,
+                            totalTimeMs = durationMs,
+                            promptTokens = 0,
+                            completionTokens = 0,
+                            estimatedJoules = 0.0,
+                            success = deviceResult.isSuccess
                         )
                     )
                     updateState(AgentState.IDLE)
@@ -205,15 +211,15 @@ class OpenJarvisCoreBridge(
                     database.memoryDao().insertTrace(
                         TraceEntity(
                             sessionId = "auto_act_${System.currentTimeMillis()}",
-                            query = userPrompt,
-                            response = responseText,
-                            executionMode = "AUTOMATION_ENGINE",
+                            prompt = userPrompt,
                             modelUsed = "JarvisAutomationEngine",
-                            latencyMs = durationMs,
-                            tokensPrompt = 0,
-                            tokensCompletion = 0,
-                            toolsUsedJson = "[\"AUTOMATION\"]",
-                            isSuccess = true
+                            engineType = "AUTOMATION_ENGINE",
+                            ttftMs = durationMs,
+                            totalTimeMs = durationMs,
+                            promptTokens = 0,
+                            completionTokens = 0,
+                            estimatedJoules = 0.0,
+                            success = true
                         )
                     )
                     updateState(AgentState.IDLE)
@@ -325,15 +331,15 @@ class OpenJarvisCoreBridge(
                 database.memoryDao().insertTrace(
                     TraceEntity(
                         sessionId = "session_${System.currentTimeMillis()}",
-                        query = userPrompt,
-                        response = finalResponse,
-                        executionMode = executionMode.name,
+                        prompt = userPrompt,
                         modelUsed = engine.modelName,
-                        latencyMs = durationMs,
-                        tokensPrompt = userPrompt.length / 4,
-                        tokensCompletion = totalTokensUsed,
-                        toolsUsedJson = "[]",
-                        isSuccess = !hasError
+                        engineType = executionMode.name,
+                        ttftMs = durationMs,
+                        totalTimeMs = durationMs,
+                        promptTokens = userPrompt.length / 4,
+                        completionTokens = totalTokensUsed,
+                        estimatedJoules = 0.0,
+                        success = !hasError
                     )
                 )
 
@@ -371,15 +377,15 @@ class OpenJarvisCoreBridge(
         database.memoryDao().insertTrace(
             TraceEntity(
                 sessionId = "tool_session_${System.currentTimeMillis()}",
-                query = "Tool Direct: $toolName",
-                response = textResponse,
-                executionMode = "ON_DEVICE_NATIVE",
+                prompt = "Tool Direct: $toolName",
                 modelUsed = "Android-Native-Tool",
-                latencyMs = durationMs,
-                tokensPrompt = 0,
-                tokensCompletion = 0,
-                toolsUsedJson = "[\"$toolName\"]",
-                isSuccess = result.success
+                engineType = "ON_DEVICE_NATIVE",
+                ttftMs = durationMs,
+                totalTimeMs = durationMs,
+                promptTokens = 0,
+                completionTokens = 0,
+                estimatedJoules = 0.0,
+                success = result.success
             )
         )
         updateState(AgentState.IDLE)

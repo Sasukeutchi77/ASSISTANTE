@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router';
-import { Mic, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { Mic, ArrowLeft } from 'lucide-react';
 import { Sidebar } from './Sidebar/Sidebar';
 import { JarvisVoiceOverlay } from './Voice/JarvisVoiceOverlay';
 import { IdentityConfirmationModal } from './Security/IdentityConfirmationModal';
 import { ScreenContextIndicator } from './HUD/ScreenContextIndicator';
-import { JarvisPermissionCenterModal } from './Android/JarvisPermissionCenterModal';
 import { useAppStore } from '../lib/store';
 
 export function Layout() {
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [permissionCenterOpen, setPermissionCenterOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
+  const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const jarvisIsLocked = useAppStore((s) => s.jarvisIsLocked);
   const jarvisAuthEnabled = useAppStore((s) => s.jarvisAuthEnabled);
   const identityModalOpen = useAppStore((s) => s.identityModalOpen);
@@ -34,7 +33,11 @@ export function Layout() {
       <Sidebar />
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
         {!isHomeHud && (
-          <header className="h-11 px-4 border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md flex items-center justify-between text-xs shrink-0 z-20">
+          <header
+            className={`h-11 pr-4 ${
+              sidebarOpen ? 'pl-4' : 'pl-14'
+            } border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md flex items-center justify-between text-xs shrink-0 z-20 transition-all`}
+          >
             <button
               type="button"
               onClick={() => navigate('/')}
@@ -44,24 +47,14 @@ export function Layout() {
               <span>Assistant</span>
             </button>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                id="btn-layout-voice-trigger"
-                onClick={handleVoiceTrigger}
-                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span>Voix JARVIS</span>
-              </button>
-
-              <button
-                onClick={() => setPermissionCenterOpen(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="hidden sm:inline">Permissions</span>
-              </button>
-            </div>
+            <button
+              id="btn-layout-voice-trigger"
+              onClick={handleVoiceTrigger}
+              className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Voix</span>
+            </button>
           </header>
         )}
 
@@ -76,14 +69,8 @@ export function Layout() {
         onNavigateToVision={() => navigate('/vision')}
       />
 
-      {/* Visible Screen Privacy & MediaProjection Indicator (Phase 6) */}
+      {/* Visible Screen Privacy Indicator */}
       <ScreenContextIndicator />
-
-      {/* JARVIS Permission & Capability Center Modal */}
-      <JarvisPermissionCenterModal
-        isOpen={permissionCenterOpen}
-        onClose={() => setPermissionCenterOpen(false)}
-      />
 
       {/* Identity Verification Modal */}
       <IdentityConfirmationModal

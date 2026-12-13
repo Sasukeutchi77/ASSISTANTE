@@ -112,7 +112,7 @@ class HologramOverlayService : Service() {
             quality = HologramController.instance.config.quality
 
             onDragListener = { dx, dy ->
-                layoutParams?.let { params ->
+                this@HologramOverlayService.layoutParams?.let { params ->
                     params.x += dx.toInt()
                     params.y -= dy.toInt() // WindowManager y increases upwards from bottom gravity
 

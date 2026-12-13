@@ -268,7 +268,6 @@ export function SetupScreen({ onReady }: Props) {
     setJarvisSecurityCode(finalCode);
     AndroidBridge.vibrate('light');
 
-    localStorage.setItem('jarvis_security_code', finalCode);
     localStorage.setItem('jarvis_auth_enabled', 'true');
     apiFetch('/api/user/security-code', {
       method: 'POST',

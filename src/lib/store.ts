@@ -17,7 +17,7 @@ import type {
   TokenUsage,
   VoicePersona,
 } from '../types';
-import type { ManagedAgent } from './api';
+import { setServerApiKey, type ManagedAgent } from './api';
 import { isEmbedOnlyModel } from './model-capabilities';
 import { serializeToolCallArguments } from './tool-call';
 import { matchSecurityCode } from './tts-sanitizer';
@@ -175,14 +175,22 @@ function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && 'apiKey' in parsed) {
+      delete parsed.apiKey;
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsed));
+      } catch {}
+    }
+    return { ...defaults, ...parsed, apiKey: '' };
   } catch {
     return defaults;
   }
 }
 
 function saveSettings(settings: Settings): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  const { apiKey: _volatileApiKey, ...safePersistableSettings } = settings;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(safePersistableSettings));
 }
 
 // ── Store ─────────────────────────────────────────────────────────────
@@ -325,7 +333,7 @@ interface AppState {
   setJarvisSecurityCode: (code: string) => void;
   setJarvisAuthEnabled: (enabled: boolean) => void;
   setUserName: (name: string) => void;
-  unlockJarvis: (inputCodeOrSpeech: string) => boolean;
+  unlockJarvis: (inputCodeOrSpeech: string, serverVerified?: boolean) => boolean;
   lockJarvis: () => void;
 
   // Model loading
@@ -372,7 +380,14 @@ export const useAppStore = create<AppState>((set, get) => {
     optInModalOpen: false,
 
     // ── Security & Identity Confirmation ─────────────────────────────
-    jarvisSecurityCode: localStorage.getItem('jarvis_security_code') || '4920',
+    // Never persist the security code or master key in localStorage; keep only in memory
+    // while authoritative verification happens server-side via salted hashes.
+    jarvisSecurityCode: (() => {
+      try {
+        localStorage.removeItem('jarvis_security_code');
+      } catch {}
+      return '';
+    })(),
     jarvisAuthEnabled: localStorage.getItem('jarvis_auth_enabled') !== 'false',
     jarvisIsLocked: localStorage.getItem('jarvis_auth_enabled') !== 'false',
     userName: localStorage.getItem('jarvis_user_name') || 'Monsieur',
@@ -381,7 +396,9 @@ export const useAppStore = create<AppState>((set, get) => {
     setIdentityModalOpen: (open: boolean) => set({ identityModalOpen: open }),
     setJarvisSecurityCode: (code: string) => {
       const clean = code.trim();
-      localStorage.setItem('jarvis_security_code', clean);
+      try {
+        localStorage.removeItem('jarvis_security_code');
+      } catch {}
       set({ jarvisSecurityCode: clean });
     },
     setJarvisAuthEnabled: (enabled: boolean) => {
@@ -393,9 +410,9 @@ export const useAppStore = create<AppState>((set, get) => {
       localStorage.setItem('jarvis_user_name', clean);
       set({ userName: clean });
     },
-    unlockJarvis: (inputCodeOrSpeech: string) => {
+    unlockJarvis: (inputCodeOrSpeech: string, serverVerified = false) => {
       const masterCode = get().jarvisSecurityCode;
-      const isValid = matchSecurityCode(inputCodeOrSpeech, masterCode);
+      const isValid = serverVerified || (!!masterCode && matchSecurityCode(inputCodeOrSpeech, masterCode));
       if (isValid) {
         set({ jarvisIsLocked: false, identityModalOpen: false });
         get().addLogEntry({
@@ -698,6 +715,9 @@ export const useAppStore = create<AppState>((set, get) => {
     // ── Settings ───────────────────────────────────────────────────
 
     updateSettings: (partial: Partial<Settings>) => {
+      if ('apiKey' in partial) {
+        setServerApiKey(partial.apiKey ?? '');
+      }
       const updated = { ...get().settings, ...partial };
       saveSettings(updated);
       set({ settings: updated });

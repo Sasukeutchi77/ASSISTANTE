@@ -75,6 +75,48 @@ export interface ScreenNode {
   };
 }
 
+export type SensitiveCategory =
+  | 'flag_secure'
+  | 'banking_app'
+  | 'password_field'
+  | 'credit_card'
+  | 'iban'
+  | 'otp_code'
+  | 'api_secret'
+  | 'pii_sensitive'
+  | 'unknown_active_app'
+  | 'unlocalized_sensitive';
+
+export interface OcrTextBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface OcrTextRegion {
+  text: string;
+  bounds: OcrTextBounds;
+  source?: 'ocr_line' | 'ocr_element' | 'ocr_block';
+}
+
+export interface SensitiveRegionMatch {
+  category: SensitiveCategory;
+  label?: string;
+  bounds?: OcrTextBounds | null;
+  confidence: number;
+  source: 'accessibility_node' | 'ocr_line' | 'ocr_element' | 'ocr_block';
+}
+
+export interface ScreenTransmissionAuthorization {
+  allowedRemoteImage: boolean;
+  allowedRemoteText: boolean;
+  allowedPreview: boolean;
+  allowedLocalAnalysis: boolean;
+  riskLevel: string;
+  reason?: string;
+}
+
 export interface ScreenPrivacyViolation {
   code:
     | 'FLAG_SECURE_VIOLATION'
@@ -83,6 +125,10 @@ export interface ScreenPrivacyViolation {
     | 'CREDIT_CARD_DETECTED'
     | 'IBAN_DETECTED'
     | 'OTP_CODE_DETECTED'
+    | 'API_SECRET_DETECTED'
+    | 'PII_SENSITIVE_DETECTED'
+    | 'UNKNOWN_APP_CAUTION'
+    | 'UNLOCALIZED_SENSITIVE_BLOCKED'
     | 'SENSITIVE_KEYWORD_DETECTED';
   severity: 'block' | 'mask' | 'warning';
   description: string;
@@ -101,6 +147,12 @@ export interface ScreenPrivacyAuditResult {
   rejectionReason?: string;
   violations: ScreenPrivacyViolation[];
   sanitizedBase64?: string;
+  sanitizedMimeType?: string;
+  detectedRegions?: SensitiveRegionMatch[];
+  unlocalizedSensitive?: boolean;
+  activeAppReliable?: boolean;
+  pixelRedactionApplied?: boolean;
+  transmissionAuth?: ScreenTransmissionAuthorization;
   localAuditOnly: boolean;
   auditTimestamp: number;
 }
@@ -193,16 +245,21 @@ export interface ScreenVisionFrameInput {
   appTitle?: string;
   ocrText?: string;
   ocrEngineUsed?: string;
+  ocrRegions?: OcrTextRegion[];
   uiHierarchy?: ScreenNode[];
   imageBase64?: string;
   mimeType?: string;
   width?: number;
   height?: number;
+  displayWidth?: number;
+  displayHeight?: number;
   orientation?: ScreenVisionOrientation;
   /** Compact 16x16 grayscale fingerprint (0..255 values) for low-cost change detection. */
   lumaGrid?: number[];
   isFlagSecure?: boolean;
   isIncognito?: boolean;
+  isAccessibilityEnabled?: boolean;
+  pixelRedactionApplied?: boolean;
   forceAnalyze?: boolean;
   query?: string;
 }
@@ -257,6 +314,11 @@ export interface ScreenActionRequest {
   direction?: 'up' | 'down' | 'left' | 'right';
   x?: number;
   y?: number;
+  coordinateJustification?: 'verified_node_bounds' | 'user_explicit_coordinates';
+  expectedPackage?: string;
+  expectedTextDigest?: string;
+  capturedAtMs?: number;
+  timeoutMs?: number;
   confirmationToken?: string;
 }
 
@@ -265,6 +327,7 @@ export interface ScreenActionConfirmationChallenge {
   expiresAt: number;
   actionType: ScreenInteractionType;
   target?: string;
+  expectedPackage?: string;
   reason: string;
 }
 

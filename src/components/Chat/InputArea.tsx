@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Send, Square, Paperclip, Search, Camera, Radio, X, Smartphone } from 'lucide-react';
+import { Send, Square, Paperclip, Search, Camera, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
@@ -714,61 +714,30 @@ export function InputArea() {
         </div>
       )}
 
-      <div className="mb-2.5 flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setDeepResearch(!deepResearch)}
-              disabled={streamState.isStreaming}
-              aria-pressed={deepResearch}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer disabled:cursor-default disabled:opacity-50"
-              style={{
-                background: deepResearch ? 'var(--color-accent-subtle)' : 'rgba(15, 23, 42, 0.6)',
-                border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'rgba(51, 65, 85, 0.6)'}`,
-                color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-secondary)',
-              }}
-              title={deepResearch ? 'Deep Research: activé' : 'Deep Research: désactivé'}
-            >
-              <Search size={12} className={deepResearch ? 'text-cyan-400' : 'text-slate-400'} />
-              <span>Deep Research</span>
-            </button>
-          </div>
+      <div className="mb-2 flex items-center justify-between gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setDeepResearch(!deepResearch)}
+          disabled={streamState.isStreaming}
+          aria-pressed={deepResearch}
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:cursor-default disabled:opacity-50"
+          style={{
+            background: deepResearch ? 'var(--color-accent-subtle)' : 'rgba(15, 23, 42, 0.6)',
+            border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'rgba(51, 65, 85, 0.6)'}`,
+            color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
+          title={deepResearch ? 'Recherche approfondie activée' : 'Recherche approfondie désactivée'}
+        >
+          <Search size={12} className={deepResearch ? 'text-cyan-400' : 'text-slate-400'} />
+          <span>Recherche approfondie</span>
+        </button>
 
-          <div className="flex items-center gap-1.5">
-            {/* JARVIS Voice HUD Button */}
-            <button
-              type="button"
-              onClick={() => setVoiceOverlayOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-all active:scale-95 cursor-pointer shadow-sm shadow-cyan-950/40"
-              title="Ouvrir le centre vocal interactif JARVIS"
-            >
-              <Radio size={12} className="animate-pulse text-cyan-400" />
-              <span>Voice HUD</span>
-            </button>
-
-            {/* Android Hub Quick Trigger */}
-            <button
-              type="button"
-              onClick={() => setAndroidModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/60 transition-all active:scale-95 cursor-pointer"
-              title="Ouvrir le centre de contrôle et permissions Android"
-            >
-              <Smartphone size={12} className="text-cyan-400" />
-              <span>Android Hub</span>
-            </button>
-          </div>
-        </div>
         {deepResearch && corpusSync.syncing && corpusSync.itemsSynced > 0 && (
           <div
             className="text-[11px] leading-snug"
             style={{ color: 'var(--color-text-tertiary)' }}
           >
-            Searching over{' '}
-            <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
-              {corpusSync.itemsSynced.toLocaleString()}
-            </span>{' '}
-            items — sync in progress, results will improve as more data is indexed.
+            Indexation : {corpusSync.itemsSynced.toLocaleString()} éléments
           </div>
         )}
       </div>

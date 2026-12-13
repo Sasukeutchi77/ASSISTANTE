@@ -77,9 +77,13 @@ export class ScreenAgent implements SpecializedAgent {
       'regarde mon ecran',
       'explique-moi cet écran',
       'explique moi cet ecran',
+      "qu'est-ce qui apparaît sur mon écran",
+      'qu’est-ce qui apparaît sur mon écran',
       'qu’est-ce que je regarde',
       "qu'est-ce que je regarde",
       'que vois-tu sur mon écran',
+      'où dois-je cliquer',
+      'ou dois-je cliquer',
       'sur mon écran',
       'sur mon ecran',
       'cet écran',
@@ -98,13 +102,26 @@ export class ScreenAgent implements SpecializedAgent {
       };
     }
 
-    const screenHint = q.includes('écran') || q.includes('ecran') || q.includes('affichage');
-    const actionHint = q.includes('erreur') || q.includes('cliquer') || q.includes('explique') || q.includes('guide');
+    const screenHint =
+      q.includes('écran') ||
+      q.includes('ecran') ||
+      q.includes('affichage') ||
+      q.includes('paramètres affichés') ||
+      q.includes('cette erreur');
+    const actionHint =
+      q.includes('erreur') ||
+      q.includes('résoudre') ||
+      q.includes('cliquer') ||
+      q.includes('explique') ||
+      q.includes('guide') ||
+      q.includes('changé') ||
+      q.includes('apparaît') ||
+      q.includes('formulaire');
     if (screenHint && actionHint) {
       return {
         agentId: this.id,
-        score: 0.82,
-        confidence: 0.82,
+        score: 0.85,
+        confidence: 0.85,
         reason: 'Demande contextuelle liée au contenu affiché à l’écran.',
         matchedCapabilities: [task === 'screen_general' ? 'screen_explanation' : task],
         requiredPermissions: ['screen_capture'],
@@ -125,13 +142,13 @@ export class ScreenAgent implements SpecializedAgent {
 
   private classifyTask(query: string): ScreenContextTask {
     const q = query.toLowerCase();
-    if (q.includes('erreur') || q.includes('bug') || q.includes('crash') || q.includes('pourquoi')) {
+    if (q.includes('erreur') || q.includes('résoudre') || q.includes('bug') || q.includes('crash') || q.includes('pourquoi')) {
       return 'screen_error_diagnosis';
     }
     if (q.includes('que faire') || q.includes('cliquer') || q.includes('où') || q.includes('ou ')) {
       return 'screen_guidance';
     }
-    if (q.includes('explique') || q.includes('décris') || q.includes('regarde') || q.includes('affiche')) {
+    if (q.includes('explique') || q.includes('décris') || q.includes('regarde') || q.includes('affiche') || q.includes('apparaît')) {
       return 'screen_explanation';
     }
     return 'screen_general';

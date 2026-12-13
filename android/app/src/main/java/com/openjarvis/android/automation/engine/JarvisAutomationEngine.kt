@@ -129,7 +129,7 @@ class JarvisAutomationEngine(
         }
 
         // Notify Hologram & Event Bus: State changed to AUTOMATION
-        JarvisEventBus.emit(JarvisEvent.StateChanged(AgentState.THINKING))
+        JarvisEventBus.emit(JarvisEvent.AgentStateChanged(AgentState.THINKING))
 
         val executedActionNames = mutableListOf<String>()
         var lastSpokenMessage: String? = null
@@ -148,7 +148,7 @@ class JarvisAutomationEngine(
                     action = action,
                     prompt = "L'action sensible « ${action.type.frenchLabel} » pour « ${automation.name} » nécessite votre autorisation.",
                     onConfirm = {
-                        val (success, spoken) = actionExecutor.executeAction(action, automation.id, automation.name, isSimulated = false)
+                        val (success, spoken) = actionExecutor.executeAction(action, automation.id, automation.name, isTestMode = false)
                         val dur = System.currentTimeMillis() - startTime
                         val res = ExecutionResult(
                             automationId = automation.id,

@@ -121,7 +121,7 @@ class JarvisCommandRouter {
         }
 
         // 6. Camera / Photo
-        if ((normalized.contains("camera") || normalized.contains("appareil photo") || normalized.contains("photo") || normalized.contains("selfie")) &&
+        if ((normalized.contains("camera") || normalized.contains("appareil photo") || normalized.contains("photo") || normalized.contains("selfie") || normalized.contains("enregistreur video")) &&
             (normalized.contains("ouvre") || normalized.contains("lance") || normalized.contains("prends") || normalized.contains("demarre"))
         ) {
             val isVideo = normalized.contains("video")
@@ -211,7 +211,7 @@ class JarvisCommandRouter {
         // 9. Phone Call
         if (normalized.startsWith("appelle") || normalized.startsWith("appeler") || normalized.startsWith("compose") || normalized.startsWith("telephone a") || normalized.startsWith("telephoner a")) {
             val target = raw
-                .replaceFirst(Regex("^(appelle|appeler|compose|composer|téléphone à|telephone a|téléphoner à|telephoner a)\\s+", RegexOption.IGNORE_CASE), "")
+                .replaceFirst(Regex("^(appelle|appeler|compose le|compose|composer|téléphone à|telephone a|téléphoner à|telephoner a)\\s+", RegexOption.IGNORE_CASE), "")
                 .trim()
 
             return ParsedCommandIntent(
@@ -271,7 +271,20 @@ class JarvisCommandRouter {
             )
         }
 
-        // 11. Bluetooth control / settings
+        // 11. Settings Pages (before toggles so "ouvre les paramètres Wi-Fi" routes to Settings)
+        if (normalized.startsWith("ouvre les parametres") || normalized.startsWith("ouvre les reglages") || normalized.startsWith("ouvre parametres") || normalized == "parametres" || normalized == "reglages") {
+            val target = normalized
+                .replaceFirst(Regex("^(ouvre les parametres de|ouvre les parametres d'|ouvre les parametres|ouvre les reglages de|ouvre les reglages|ouvre parametres|parametres|reglages)\\s*"), "")
+                .trim()
+
+            return ParsedCommandIntent(
+                actionType = DeviceActionType.SETTINGS,
+                securityLevel = ActionSecurityLevel.SAFE_ACTION,
+                primaryParam = if (target.isBlank()) "general" else target
+            )
+        }
+
+        // 12. Bluetooth control / settings
         if (normalized.contains("bluetooth")) {
             val isOff = normalized.contains("desactive") || normalized.contains("coupe") || normalized.contains("arret")
             val isOn = normalized.contains("active") || normalized.contains("allume") || normalized.contains("mets")
@@ -284,7 +297,7 @@ class JarvisCommandRouter {
             )
         }
 
-        // 12. Wi-Fi control / settings
+        // 13. Wi-Fi control / settings
         if (normalized.contains("wi-fi") || normalized.contains("wifi")) {
             val isOff = normalized.contains("desactive") || normalized.contains("coupe") || normalized.contains("arret")
             val isOn = normalized.contains("active") || normalized.contains("allume") || normalized.contains("mets")
@@ -294,19 +307,6 @@ class JarvisCommandRouter {
                 actionType = DeviceActionType.WIFI,
                 securityLevel = ActionSecurityLevel.SAFE_ACTION,
                 booleanFlag = flag
-            )
-        }
-
-        // 13. Settings Pages
-        if (normalized.startsWith("ouvre les parametres") || normalized.startsWith("ouvre les reglages") || normalized.startsWith("ouvre parametres") || normalized == "parametres" || normalized == "reglages") {
-            val target = normalized
-                .replaceFirst(Regex("^(ouvre les parametres de|ouvre les parametres d'|ouvre les parametres|ouvre les reglages de|ouvre les reglages|ouvre parametres|parametres|reglages)\\s*"), "")
-                .trim()
-
-            return ParsedCommandIntent(
-                actionType = DeviceActionType.SETTINGS,
-                securityLevel = ActionSecurityLevel.SAFE_ACTION,
-                primaryParam = if (target.isBlank()) "general" else target
             )
         }
 

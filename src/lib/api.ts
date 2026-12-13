@@ -78,19 +78,30 @@ export const getBase = (): string => {
   return '';
 };
 
-// Resolve the user-configured local server API key from Settings (when set).
-// Build-time VITE_OPENJARVIS_API_KEY is intentionally not supported so server
-// secrets are never bundled into frontend assets.
-export const getApiKey = (): string => {
+// Volatile in-memory storage for an explicitly entered server API key.
+// Server master keys must never be persisted in localStorage or VITE_* bundles;
+// instead they are exchanged once for a signed session token (cookie + X-Jarvis-Session).
+let _volatileServerApiKey = '';
+
+// Scrub any legacy apiKey entries that older builds may have persisted in localStorage.
+if (typeof localStorage !== 'undefined') {
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.apiKey) return String(parsed.apiKey).trim();
+      if (parsed && typeof parsed === 'object' && 'apiKey' in parsed) {
+        delete parsed.apiKey;
+        localStorage.setItem('openjarvis-settings', JSON.stringify(parsed));
+      }
     }
   } catch {}
-  return '';
+}
+
+export const setServerApiKey = (key: string): void => {
+  _volatileServerApiKey = typeof key === 'string' ? key.trim() : '';
 };
+
+export const getApiKey = (): string => _volatileServerApiKey;
 
 // In-memory session token issued by POST /api/auth/session (never persisted in localStorage).
 let _activeSessionToken: string | null = null;
@@ -101,6 +112,28 @@ export const clearAuthSession = (): void => {
   _sessionBootstrapPromise = null;
 };
 
+/**
+ * Revokes the active session on the backend and clears in-memory session/API credentials.
+ */
+export const revokeAuthSession = async (): Promise<void> => {
+  const token = _activeSessionToken;
+  clearAuthSession();
+  _volatileServerApiKey = '';
+  try {
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['X-Jarvis-Session'] = token;
+    }
+    await fetch(`${getBase()}/api/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+    });
+  } catch {
+    // Best-effort server revocation; client credentials are already cleared.
+  }
+};
+
 const readDevBootstrapMetaToken = (): string => {
   if (typeof document === 'undefined') return '';
   const meta = document.querySelector('meta[name="jarvis-dev-bootstrap"]');
@@ -109,7 +142,7 @@ const readDevBootstrapMetaToken = (): string => {
 
 /**
  * Ensures an authenticated session token is established with the backend via:
- * 1) User-configured API key (Settings) if present, OR
+ * 1) Volatile in-memory server API key (Settings / current session) if present, OR
  * 2) Non-production dev bootstrap meta token injected by the Express dev server.
  */
 export const ensureAuthSession = async (forceRefresh = false): Promise<string | null> => {
@@ -162,17 +195,18 @@ export const ensureAuthSession = async (forceRefresh = false): Promise<string | 
   return _sessionBootstrapPromise;
 };
 
-// Build request headers with session & API credentials without leaking secrets.
+// Build request headers using the scoped session token rather than re-sending any master key.
 export const authHeaders = (
   extra: Record<string, string> = {},
 ): Record<string, string> => {
   const headers: Record<string, string> = { ...extra };
-  const key = getApiKey();
-  if (key && !headers.Authorization) {
-    headers.Authorization = `Bearer ${key}`;
-  }
   if (_activeSessionToken && !headers['X-Jarvis-Session']) {
     headers['X-Jarvis-Session'] = _activeSessionToken;
+  } else {
+    const key = getApiKey();
+    if (key && !headers.Authorization) {
+      headers.Authorization = `Bearer ${key}`;
+    }
   }
   return headers;
 };

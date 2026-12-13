@@ -3,15 +3,22 @@ import type { Request, Response } from 'express';
 import {
   verifyJarvisApiKey,
   getConfiguredMasterKey,
+  getKeyFingerprint,
+  revokeApiKeyFingerprint,
   isOriginAllowed,
   createCorsMiddleware,
   requireJarvisAuth,
   issueUserSessionToken,
   verifySignedToken,
+  revokeSessionToken,
+  revokeSessionById,
+  isSessionRevoked,
   getOrCreateSessionState,
   verifySessionSecurityCode,
   hashSecurityCode,
   createRateLimiter,
+  validatePublicHttpUrl,
+  evaluateSafeArithmetic,
 } from '../src/lib/server/security-middleware';
 import { AndroidCommandBridge } from '../src/lib/server/android-command-bridge';
 import { redactSecrets, formatSafeErrorMessage } from '../src/lib/services/security-redactor';
@@ -198,6 +205,57 @@ async function main() {
       assert.equal(reqAuthed.jarvisSession?.id, 'sess_unit_alpha_01');
     });
 
+    await testCase('Expired and revoked session tokens and revoked API keys are rejected with 403', () => {
+      // Expired session token
+      const expired = issueUserSessionToken('sess_expired_unit', -5_000);
+      const expCheck = verifySignedToken(expired.token, 'session');
+      assert.equal(expCheck.valid, false);
+      assert.equal(expCheck.expired, true);
+
+      const reqExpired = mockReq({
+        method: 'GET',
+        path: '/api/memory/items',
+        headers: { 'x-jarvis-session': expired.token },
+      });
+      const resExpired = mockRes();
+      requireJarvisAuth(reqExpired, resExpired.res, () => {
+        throw new Error('Expired token should not pass');
+      });
+      assert.equal(resExpired.statusCode, 403);
+      assert.equal(resExpired.body?.expired, true);
+
+      // Single token JTI revocation & session-wide revocation
+      const tok1 = issueUserSessionToken('sess_revoke_unit_01');
+      const tok2 = issueUserSessionToken('sess_revoke_unit_01');
+      const revRes = revokeSessionToken(tok1.token, false);
+      assert.equal(revRes.revoked, true);
+      assert.equal(verifySignedToken(tok1.token, 'session').revoked, true);
+      assert.equal(verifySignedToken(tok2.token, 'session').valid, true);
+
+      const reqRevoked = mockReq({
+        method: 'GET',
+        path: '/api/memory/items',
+        headers: { 'x-jarvis-session': tok1.token },
+      });
+      const resRevoked = mockRes();
+      requireJarvisAuth(reqRevoked, resRevoked.res, () => {
+        throw new Error('Revoked token should not pass');
+      });
+      assert.equal(resRevoked.statusCode, 403);
+      assert.equal(resRevoked.body?.revoked, true);
+
+      revokeSessionById('sess_revoke_unit_01');
+      assert.equal(isSessionRevoked('sess_revoke_unit_01'), true);
+      assert.equal(verifySignedToken(tok2.token, 'session').revoked, true);
+
+      // Revoked API key fingerprint
+      const revKey = 'jarvis_revoked_test_key_1234567890';
+      process.env.OPENJARVIS_API_KEY = revKey;
+      assert.equal(verifyJarvisApiKey(revKey), true);
+      revokeApiKeyFingerprint(getKeyFingerprint(revKey));
+      assert.equal(verifyJarvisApiKey(revKey), false);
+    });
+
     // 3. CORS strictness
     await testCase('CORS blocks arbitrary untrusted origins and never allows wildcard with credentials', () => {
       process.env.NODE_ENV = 'production';
@@ -314,10 +372,26 @@ async function main() {
 
       const fetched = AndroidCommandBridge.getCommand(queued.id, sessionA);
       assert.equal(fetched?.status, 'executed');
-      AndroidCommandBridge.unregisterDevice(deviceId, sessionA);
+
+      // Session B must NOT hijack active deviceId owned by Session A
+      assert.throws(
+        () =>
+          AndroidCommandBridge.registerDevice({
+            deviceId,
+            sessionId: sessionB,
+            deviceModel: 'Attacker Device',
+            capabilities: ['launch_app'],
+          }),
+        /DEVICE_OWNED_BY_OTHER_SESSION/,
+      );
+
+      // Session revocation cleans up owned devices so device is disconnected
+      const removedCount = AndroidCommandBridge.unregisterSessionDevices(sessionA);
+      assert.equal(removedCount, 1);
+      assert.equal(AndroidCommandBridge.isDeviceConnected(sessionA), false);
     });
 
-    // 6. Secret redactor
+    // 6. Secret redactor & Input Validation (SSRF + Safe Arithmetic)
     await testCase('redactSecrets masks API tokens and Bearer credentials in error logs', () => {
       const sample = 'Upstream failed with Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9_abc and key gsk_testtoken12345678901234567890';
       const redacted = redactSecrets(sample);
@@ -326,6 +400,19 @@ async function main() {
       assert.ok(redacted.includes('[REDACTED]'));
       const safeErr = formatSafeErrorMessage(new Error('Gemini key AIzaSyDummyTestKey123456789012345678901 rejected'));
       assert.equal(safeErr.includes('AIzaSyDummyTestKey'), false);
+    });
+
+    await testCase('validatePublicHttpUrl blocks SSRF/private hosts & javascript URLs; evaluateSafeArithmetic rejects code injection', () => {
+      assert.equal(validatePublicHttpUrl('https://example.com/docs').ok, true);
+      assert.equal(validatePublicHttpUrl('javascript:alert(1)').ok, false);
+      assert.equal(validatePublicHttpUrl('http://127.0.0.1:3000/api/health').ok, false);
+      assert.equal(validatePublicHttpUrl('http://169.254.169.254/latest/meta-data').ok, false);
+      assert.equal(validatePublicHttpUrl('http://192.168.1.10:8080').ok, false);
+
+      assert.equal(evaluateSafeArithmetic('(12 + 8) * 3 / 2'), 30);
+      assert.equal(evaluateSafeArithmetic('((12 + 8) * 3) / 2 - 5'), 25);
+      assert.throws(() => evaluateSafeArithmetic('process.exit(1)'));
+      assert.throws(() => evaluateSafeArithmetic('Math.random()'));
     });
   } finally {
     process.env.NODE_ENV = prevNodeEnv;

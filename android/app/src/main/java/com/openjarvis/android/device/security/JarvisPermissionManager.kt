@@ -102,7 +102,7 @@ class JarvisPermissionManager(private val context: Context) {
                 description = "Activation physique de la torche LED.",
                 state = if (!hasFlash) CapabilityState.HARDWARE_UNAVAILABLE else CapabilityState.AVAILABLE,
                 minApiLevel = 23,
-                requiredPermission = Manifest.permission.FLASHLIGHT,
+                requiredPermission = "android.permission.FLASHLIGHT",
                 settingsAction = null
             ),
             DeviceCapabilityInfo(

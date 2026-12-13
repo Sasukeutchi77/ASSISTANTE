@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: autotag-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   actions: write
@@ -13,41 +17,65 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
-      - name: Compute dev version
+      - name: Compute SemVer dev tag safely
         id: version
         run: |
           set -euo pipefail
-          # Base version is the next patch above the latest plain release tag
-          # (vX.Y.Z) reachable from HEAD. pyproject.toml no longer carries a
-          # static version (#526 switched it to hatch-vcs), so the release tag
-          # is the source of truth. `.devN`/`.rcN`/`desktop-*` tags are excluded
-          # so they can't be mistaken for the release base.
-          # Any future manual `X.Y.Z` release will outrank every `X.Y.Z.devN`
-          # autotag — PEP 440 sorts dev releases strictly below the final.
-          LATEST_RELEASE=$(git tag --list 'v[0-9]*' --merged HEAD \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          if [[ -z "$LATEST_RELEASE" ]]; then
-            echo "::error::No release tag (vX.Y.Z) reachable from HEAD"
+
+          # Skip dev-tagging if HEAD already has a stable release tag vX.Y.Z
+          EXISTING_RELEASE_AT_HEAD=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [[ -n "$EXISTING_RELEASE_AT_HEAD" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "HEAD already carries release tag ${EXISTING_RELEASE_AT_HEAD}; skipping dev auto-tag."
+            exit 0
+          fi
+
+          PKG_VERSION=$(python3 -c 'import json, sys; v = json.load(open("package.json")).get("version", "").strip(); print(v)')
+          if ! [[ "$PKG_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid package.json version '$PKG_VERSION' (expected X.Y.Z)"
             exit 1
           fi
-          BASE="${LATEST_RELEASE#v}"
-          MAJOR=$(echo "$BASE" | cut -d. -f1)
-          MINOR=$(echo "$BASE" | cut -d. -f2)
-          PATCH=$(echo "$BASE" | cut -d. -f3 | sed -E 's/[^0-9].*$//')
-          NEXT_PATCH=$((PATCH + 1))
+
+          LATEST_RELEASE=$(git tag --list 'v[0-9]*' --merged HEAD \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+
+          if [[ -z "$LATEST_RELEASE" ]]; then
+            TARGET_BASE="$PKG_VERSION"
+          else
+            TAG_VER="${LATEST_RELEASE#v}"
+            HIGHER=$(printf '%s\n%s\n' "$PKG_VERSION" "$TAG_VER" | sort -V | tail -1)
+            if [[ "$PKG_VERSION" != "$TAG_VER" && "$HIGHER" == "$PKG_VERSION" ]]; then
+              TARGET_BASE="$PKG_VERSION"
+            else
+              MAJOR=$(echo "$TAG_VER" | cut -d. -f1)
+              MINOR=$(echo "$TAG_VER" | cut -d. -f2)
+              PATCH=$(echo "$TAG_VER" | cut -d. -f3)
+              TARGET_BASE="${MAJOR}.${MINOR}.$((PATCH + 1))"
+            fi
+          fi
+
           BUILD=$(git rev-list --count HEAD)
-          VERSION="${MAJOR}.${MINOR}.${NEXT_PATCH}.dev${BUILD}"
+          VERSION="${TARGET_BASE}-dev.${BUILD}"
           TAG="v${VERSION}"
+
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+$ ]]; then
+            echo "::error::Computed invalid tag '$TAG'"
+            exit 1
+          fi
+
+          echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Computed ${TAG} (base=${BASE})"
+          echo "Computed ${TAG} (package.json=${PKG_VERSION}, latest_release=${LATEST_RELEASE:-none})"
 
       - name: Create and push tag
         id: tag
+        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -71,22 +99,23 @@ jobs:
           echo "Created and pushed $TAG"
           echo "created=true" >> "$GITHUB_OUTPUT"
 
-      # Tag pushes made with the default GITHUB_TOKEN do NOT trigger other
-      # workflows (recursion prevention). workflow_dispatch is the documented
-      # exception, so we explicitly dispatch the downstream CD workflows here.
-      # See: https://docs.github.com/en/actions/security-guides/automatic-token-authentication
-      - name: Dispatch downstream workflows
-        if: steps.tag.outputs.created == 'true'
+      - name: Dispatch downstream release workflows only when target manifests exist
+        if: steps.version.outputs.skip != 'true' && steps.tag.outputs.created == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          echo "Dispatching pypi-publish.yml @ ${TAG}"
-          gh workflow run pypi-publish.yml \
-            --ref "${TAG}" \
-            -f tag="${TAG}"
-          echo "Dispatching desktop.yml @ ${TAG}"
-          gh workflow run desktop.yml \
-            --ref "${TAG}" \
-            -f tag="${TAG}"
+          if [[ -f pyproject.toml ]]; then
+            echo "Dispatching pypi-publish.yml @ ${TAG}"
+            gh workflow run pypi-publish.yml --ref "${TAG}" -f tag="${TAG}"
+          else
+            echo "Skipping pypi-publish.yml dispatch (no pyproject.toml in repository)."
+          fi
+
+          if [[ -f frontend/src-tauri/tauri.conf.json ]]; then
+            echo "Dispatching desktop.yml @ ${TAG}"
+            gh workflow run desktop.yml --ref "${TAG}" -f tag="${TAG}"
+          else
+            echo "Skipping desktop.yml dispatch (no frontend/src-tauri/tauri.conf.json in repository)."
+          fi

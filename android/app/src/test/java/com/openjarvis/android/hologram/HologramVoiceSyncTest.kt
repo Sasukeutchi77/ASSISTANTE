@@ -113,7 +113,7 @@ class HologramVoiceSyncTest {
     @Test
     fun testHarmonicFrequencyBandsAnimation() {
         visualizer.processNormalizedEnergy(0.75f)
-        visualizer.updateFrame(0.016f, isVoiceActive = true)
+        visualizer.updateFrame(0.016f, isSpeakingOrListening = true)
 
         var hasNonZeroBand = false
         for (band in visualizer.frequencyBands) {

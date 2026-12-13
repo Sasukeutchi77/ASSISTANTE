@@ -5,6 +5,7 @@ export type AndroidCommandLifecycleStatus =
   | 'dispatched'
   | 'executed'
   | 'failed'
+  | 'expired'
   | 'unsupported';
 
 export interface AndroidBridgeDevice {
@@ -30,6 +31,9 @@ export interface AndroidQueuedCommand {
   status: AndroidCommandLifecycleStatus;
   requiresConfirmation: boolean;
   requestedAt: number;
+  expiresAt: number;
+  timeoutMs: number;
+  dedupeSignature?: string;
   dispatchedAt?: number;
   completedAt?: number;
   errorCode?: string;
@@ -38,6 +42,9 @@ export interface AndroidQueuedCommand {
 }
 
 const DEVICE_HEARTBEAT_TTL_MS = 90_000; // Device considered online if heartbeat within last 90s
+const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
+const MIN_COMMAND_TIMEOUT_MS = 3_000;
+const MAX_COMMAND_TIMEOUT_MS = 120_000;
 
 export class AndroidCommandBridge {
   private static devices = new Map<string, AndroidBridgeDevice>();
@@ -46,6 +53,7 @@ export class AndroidCommandBridge {
 
   /**
    * Register or refresh an authenticated native Android client bridge.
+   * Rejects cross-session hijacking of an actively connected deviceId.
    */
   public static registerDevice(input: {
     deviceId: string;
@@ -60,15 +68,34 @@ export class AndroidCommandBridge {
   }): AndroidBridgeDevice {
     const now = Date.now();
     const cleanId = input.deviceId.trim().slice(0, 80);
+    if (!/^[a-zA-Z0-9._:-]{2,80}$/.test(cleanId)) {
+      throw new Error('INVALID_DEVICE_ID');
+    }
     const existing = this.devices.get(cleanId);
+    if (
+      existing &&
+      existing.sessionId !== input.sessionId &&
+      now - existing.lastHeartbeatAt < DEVICE_HEARTBEAT_TTL_MS
+    ) {
+      throw new Error('DEVICE_OWNED_BY_OTHER_SESSION');
+    }
+
+    const sanitizeTags = (arr?: string[]) =>
+      Array.isArray(arr)
+        ? arr
+            .filter((item) => typeof item === 'string' && item.trim().length > 0)
+            .slice(0, 48)
+            .map((item) => item.trim().slice(0, 64))
+        : undefined;
+
     const record: AndroidBridgeDevice = {
       deviceId: cleanId,
       sessionId: input.sessionId,
-      deviceModel: input.deviceModel || existing?.deviceModel || 'Android Device',
-      androidVersion: input.androidVersion || existing?.androidVersion || 'Android',
-      appVersion: input.appVersion || existing?.appVersion || '1.0.1',
-      capabilities: input.capabilities || existing?.capabilities || [],
-      permissionsGranted: input.permissionsGranted || existing?.permissionsGranted || [],
+      deviceModel: String(input.deviceModel || existing?.deviceModel || 'Android Device').slice(0, 80),
+      androidVersion: String(input.androidVersion || existing?.androidVersion || 'Android').slice(0, 40),
+      appVersion: String(input.appVersion || existing?.appVersion || '1.0.1').slice(0, 32),
+      capabilities: sanitizeTags(input.capabilities) || existing?.capabilities || [],
+      permissionsGranted: sanitizeTags(input.permissionsGranted) || existing?.permissionsGranted || [],
       isDeviceAdminActive: input.isDeviceAdminActive ?? existing?.isDeviceAdminActive ?? false,
       isAccessibilityActive: input.isAccessibilityActive ?? existing?.isAccessibilityActive ?? false,
       registeredAt: existing?.registeredAt || now,
@@ -86,10 +113,14 @@ export class AndroidCommandBridge {
     const existing = this.devices.get(deviceId.trim());
     if (!existing || existing.sessionId !== sessionId) return null;
     existing.lastHeartbeatAt = Date.now();
-    if (updates?.permissionsGranted) existing.permissionsGranted = updates.permissionsGranted;
+    if (Array.isArray(updates?.permissionsGranted)) {
+      existing.permissionsGranted = updates.permissionsGranted.slice(0, 48).map((s) => String(s).slice(0, 64));
+    }
     if (typeof updates?.isDeviceAdminActive === 'boolean') existing.isDeviceAdminActive = updates.isDeviceAdminActive;
     if (typeof updates?.isAccessibilityActive === 'boolean') existing.isAccessibilityActive = updates.isAccessibilityActive;
-    if (updates?.capabilities) existing.capabilities = updates.capabilities;
+    if (Array.isArray(updates?.capabilities)) {
+      existing.capabilities = updates.capabilities.slice(0, 48).map((s) => String(s).slice(0, 64));
+    }
     return existing;
   }
 
@@ -119,6 +150,62 @@ export class AndroidCommandBridge {
   }
 
   /**
+   * Unregisters all Android devices associated with a revoked or logged-out session.
+   */
+  public static unregisterSessionDevices(sessionId: string): number {
+    let removed = 0;
+    for (const [id, dev] of this.devices.entries()) {
+      if (dev.sessionId === sessionId) {
+        this.devices.delete(id);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * Transitions any stale 'requested' or 'dispatched' commands past their deadline to 'expired'.
+   */
+  public static expireStaleCommands(now = Date.now()): number {
+    let expiredCount = 0;
+    for (const cmd of this.commands.values()) {
+      if ((cmd.status === 'requested' || cmd.status === 'dispatched') && now > cmd.expiresAt) {
+        cmd.status = 'expired';
+        cmd.completedAt = now;
+        cmd.errorCode = 'COMMAND_EXPIRED';
+        cmd.errorMessage = 'Délai d’expiration de la commande Android dépassé avant confirmation réelle.';
+        expiredCount++;
+      }
+    }
+    return expiredCount;
+  }
+
+  /**
+   * Checks whether an identical action signature is currently in-flight ('requested'/'dispatched')
+   * or was just executed within `recentWindowMs`, preventing unintended double-clicks.
+   */
+  public static findActiveOrRecentDuplicate(
+    sessionId: string,
+    signature: string,
+    recentWindowMs = 1500,
+    now = Date.now(),
+  ): AndroidQueuedCommand | null {
+    if (!signature) return null;
+    this.expireStaleCommands(now);
+    for (let i = this.commandOrder.length - 1; i >= 0; i--) {
+      const cmd = this.commands.get(this.commandOrder[i]);
+      if (!cmd || cmd.sessionId !== sessionId || cmd.dedupeSignature !== signature) continue;
+      if (cmd.status === 'requested' || cmd.status === 'dispatched') {
+        return cmd;
+      }
+      if (cmd.status === 'executed' && cmd.completedAt && now - cmd.completedAt < recentWindowMs) {
+        return cmd;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Enqueues a real command for Android native execution.
    * NEVER fabricates 'executed' when no Android terminal has acknowledged it.
    */
@@ -129,14 +216,24 @@ export class AndroidCommandBridge {
     requiresConfirmation?: boolean;
     requiredCapability?: string;
     targetDeviceId?: string;
+    timeoutMs?: number;
+    dedupeSignature?: string;
   }): AndroidQueuedCommand {
+    const now = Date.now();
+    this.expireStaleCommands(now);
+    const timeoutMs =
+      typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs)
+        ? Math.max(MIN_COMMAND_TIMEOUT_MS, Math.min(MAX_COMMAND_TIMEOUT_MS, Math.round(input.timeoutMs)))
+        : input.actionType === 'screen_interaction'
+          ? 25_000
+          : DEFAULT_COMMAND_TIMEOUT_MS;
+
     const activeDevices = this.getActiveDevices(input.sessionId);
     const targetDevice = input.targetDeviceId
       ? activeDevices.find((d) => d.deviceId === input.targetDeviceId)
       : activeDevices[0];
 
-    const id = `cmd_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
-    const now = Date.now();
+    const id = `cmd_${now}_${crypto.randomBytes(6).toString('hex')}`;
 
     if (!targetDevice) {
       const unsupportedCmd: AndroidQueuedCommand = {
@@ -147,6 +244,9 @@ export class AndroidCommandBridge {
         status: 'unsupported',
         requiresConfirmation: Boolean(input.requiresConfirmation),
         requestedAt: now,
+        expiresAt: now + timeoutMs,
+        timeoutMs,
+        dedupeSignature: input.dedupeSignature,
         completedAt: now,
         errorCode: 'ANDROID_CLIENT_DISCONNECTED',
         errorMessage: 'Aucun terminal Android appairé en ligne pour exécuter cette commande.',
@@ -169,6 +269,9 @@ export class AndroidCommandBridge {
         status: 'unsupported',
         requiresConfirmation: Boolean(input.requiresConfirmation),
         requestedAt: now,
+        expiresAt: now + timeoutMs,
+        timeoutMs,
+        dedupeSignature: input.dedupeSignature,
         completedAt: now,
         errorCode: 'CAPABILITY_UNSUPPORTED',
         errorMessage: `Le terminal ${targetDevice.deviceModel} ne prend pas en charge la capacité "${input.requiredCapability}".`,
@@ -186,6 +289,9 @@ export class AndroidCommandBridge {
       status: 'requested',
       requiresConfirmation: Boolean(input.requiresConfirmation),
       requestedAt: now,
+      expiresAt: now + timeoutMs,
+      timeoutMs,
+      dedupeSignature: input.dedupeSignature,
     };
     this.storeCommand(cmd);
     return cmd;
@@ -199,6 +305,7 @@ export class AndroidCommandBridge {
     if (deviceId) {
       this.heartbeat(deviceId, sessionId);
     }
+    this.expireStaleCommands(now);
 
     const result: AndroidQueuedCommand[] = [];
     for (const id of this.commandOrder) {
@@ -206,15 +313,6 @@ export class AndroidCommandBridge {
       if (!cmd) continue;
       if (cmd.sessionId !== sessionId) continue;
       if (cmd.targetDeviceId && deviceId && cmd.targetDeviceId !== deviceId) continue;
-
-      // Expire stale undispatched commands (> 2 min)
-      if ((cmd.status === 'requested' || cmd.status === 'dispatched') && now - cmd.requestedAt > 120_000) {
-        cmd.status = 'failed';
-        cmd.completedAt = now;
-        cmd.errorCode = 'COMMAND_TIMEOUT';
-        cmd.errorMessage = 'Délai de confirmation du terminal Android dépassé.';
-        continue;
-      }
 
       if (cmd.status === 'requested') {
         cmd.status = 'dispatched';
@@ -226,23 +324,29 @@ export class AndroidCommandBridge {
   }
 
   /**
-   * Native Android client acknowledges execution outcome: executed | failed | unsupported.
+   * Native Android client acknowledges execution outcome: executed | failed | expired | unsupported.
    */
   public static acknowledgeCommand(
     commandId: string,
     sessionId: string,
     outcome: {
-      status: 'executed' | 'failed' | 'unsupported';
+      status: 'executed' | 'failed' | 'expired' | 'unsupported';
       errorCode?: string;
       errorMessage?: string;
       resultPayload?: Record<string, any>;
     },
   ): AndroidQueuedCommand | null {
+    const now = Date.now();
+    this.expireStaleCommands(now);
     const cmd = this.commands.get(commandId);
     if (!cmd || cmd.sessionId !== sessionId) return null;
 
+    if (cmd.status === 'expired' && outcome.status !== 'expired') {
+      return cmd;
+    }
+
     cmd.status = outcome.status;
-    cmd.completedAt = Date.now();
+    cmd.completedAt = now;
     if (outcome.errorCode) cmd.errorCode = outcome.errorCode;
     if (outcome.errorMessage) cmd.errorMessage = outcome.errorMessage;
     if (outcome.resultPayload) cmd.resultPayload = this.redactCommandParams(outcome.resultPayload);
@@ -250,6 +354,7 @@ export class AndroidCommandBridge {
   }
 
   public static getCommand(commandId: string, sessionId: string): AndroidQueuedCommand | null {
+    this.expireStaleCommands();
     const cmd = this.commands.get(commandId);
     if (!cmd || cmd.sessionId !== sessionId) return null;
     return {
@@ -259,6 +364,7 @@ export class AndroidCommandBridge {
   }
 
   public static listCommands(sessionId: string, limit = 50): AndroidQueuedCommand[] {
+    this.expireStaleCommands();
     const items: AndroidQueuedCommand[] = [];
     for (let i = this.commandOrder.length - 1; i >= 0 && items.length < limit; i--) {
       const cmd = this.commands.get(this.commandOrder[i]);
@@ -278,7 +384,7 @@ export class AndroidCommandBridge {
   private static redactCommandParams(params: Record<string, any>): Record<string, any> {
     const sanitized: Record<string, any> = {};
     for (const [k, v] of Object.entries(params || {})) {
-      if (['message', 'body', 'text', 'phoneNumber', 'recipient', 'code', 'pin'].includes(k)) {
+      if (['message', 'body', 'text', 'phoneNumber', 'recipient', 'code', 'pin', 'textValue'].includes(k)) {
         sanitized[k] = '[REDACTED_PII]';
       } else {
         sanitized[k] = v;

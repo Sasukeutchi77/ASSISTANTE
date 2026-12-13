@@ -2,7 +2,6 @@ import fs from 'fs';
 import express from 'express';
 import path from 'path';
 import crypto from 'crypto';
-import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { JarvisAiRouter } from './src/lib/ai-router.js';
@@ -54,10 +53,14 @@ import {
   issueUserSessionToken,
   issueDevBrowserBootstrapToken,
   verifySignedToken,
+  revokeSessionToken,
+  revokeSessionById,
   getOrCreateSessionState,
   hashSecurityCode,
   verifySessionSecurityCode,
   parseCookie,
+  validatePublicHttpUrl,
+  evaluateSafeArithmetic,
   type SessionScopedState,
 } from './src/lib/server/security-middleware.js';
 import { AndroidCommandBridge } from './src/lib/server/android-command-bridge.js';
@@ -78,17 +81,11 @@ function parseGeminiJson(raw?: string | null): any {
   return JSON.parse(cleaned || '{}');
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 // --- Strict CORS Allowlist & Security Headers Middleware ---
 app.use(createCorsMiddleware());
-
-app.use(express.json({ limit: '35mb' }));
-app.use(express.urlencoded({ extended: true, limit: '35mb' }));
 
 // --- Sliding-Window Rate Limiters ---
 const apiGeneralLimiter = createRateLimiter({
@@ -101,6 +98,11 @@ const sensitiveAuthLimiter = createRateLimiter({
   maxRequests: Number(process.env.RATE_LIMIT_AUTH_MAX || 12),
   windowMs: 60_000,
 });
+const sessionExchangeLimiter = createRateLimiter({
+  name: 'auth_session',
+  maxRequests: Number(process.env.RATE_LIMIT_SESSION_MAX || 30),
+  windowMs: 60_000,
+});
 const criticalAdminLimiter = createRateLimiter({
   name: 'critical_admin',
   maxRequests: Number(process.env.RATE_LIMIT_ADMIN_MAX || 20),
@@ -111,12 +113,32 @@ app.use('/api', apiGeneralLimiter);
 app.use('/v1', apiGeneralLimiter);
 app.use('/api/user/verify-identity', sensitiveAuthLimiter);
 app.use('/api/android/verify-connection', sensitiveAuthLimiter);
-app.use('/api/auth/session', sensitiveAuthLimiter);
+app.use('/api/auth/session', sessionExchangeLimiter);
 app.use('/api/jarvis/authorize', criticalAdminLimiter);
 app.use('/api/android/admin', criticalAdminLimiter);
 
-// --- Centralized Authentication & Session Isolation Middleware ---
+// --- Centralized Authentication & Session Isolation Middleware (runs before large body parsing) ---
 app.use(requireJarvisAuth);
+
+// --- Route-Scoped Request Body Size Limits ---
+const largeMediaJsonParser = express.json({ limit: '25mb' });
+for (const mediaRoute of [
+  '/api/chat',
+  '/api/voice/transcribe',
+  '/v1/vision/analyze',
+  '/api/vision/analyze',
+  '/api/screen-vision/frame',
+  '/api/screen-vision/analyze',
+  '/api/android/screen/analyze',
+  '/api/android/screen/execute',
+  '/v1/speech/transcribe',
+  '/v1/chat/completions',
+]) {
+  app.use(mediaRoute, largeMediaJsonParser);
+}
+
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // =========================================================================
 // 🔒 OPENJARVIS SECURITY & AUTHENTICATION (Master Key, Sessions & Android)
@@ -226,7 +248,11 @@ app.post('/api/auth/session', (req, res) => {
     return res.status(403).json({
       success: false,
       error: 'Forbidden',
-      message: 'Session invalide ou expirée.',
+      revoked: Boolean(check.revoked),
+      expired: Boolean(check.expired),
+      message: check.revoked
+        ? 'Session révoquée. Veuillez vous réauthentifier.'
+        : 'Session invalide ou expirée.',
     });
   }
   return res.json({
@@ -238,6 +264,49 @@ app.post('/api/auth/session', (req, res) => {
     expiresAt: check.payload.exp,
   });
 });
+
+// Revoke current session token / invalidate active session & paired Android devices
+function handleSessionRevocation(req: express.Request, res: express.Response) {
+  const headerToken = (req.headers['x-jarvis-session'] as string | undefined) || parseCookie(req, 'jarvis_session');
+  const requestedToken = typeof req.body?.token === 'string' ? req.body.token : headerToken;
+  const revokeAll = req.body?.revokeEntireSession !== false;
+
+  let revokedSessionId: string | undefined;
+  let devicesDisconnected = 0;
+
+  if (requestedToken) {
+    const rev = revokeSessionToken(requestedToken, revokeAll);
+    revokedSessionId = rev.sessionId;
+  }
+
+  const targetSessionId =
+    revokedSessionId ||
+    (typeof req.body?.sessionId === 'string' && req.body.sessionId === req.jarvisAuth?.sessionId
+      ? req.body.sessionId
+      : req.jarvisAuth?.sessionId);
+
+  if (targetSessionId && revokeAll) {
+    revokeSessionById(targetSessionId);
+    devicesDisconnected = AndroidCommandBridge.unregisterSessionDevices(targetSessionId);
+  }
+
+  res.clearCookie('jarvis_session', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: req.secure || req.headers['x-forwarded-proto'] === 'https',
+  });
+
+  res.json({
+    success: true,
+    revoked: true,
+    sessionId: targetSessionId || null,
+    devicesDisconnected,
+    message: 'Session révoquée et terminée avec succès.',
+  });
+}
+
+app.post('/api/auth/logout', handleSessionRevocation);
+app.post('/api/auth/revoke', handleSessionRevocation);
 
 // Android Native App Connection Handshake & Verification Endpoint (Protected + Fail-Closed)
 app.post('/api/android/verify-connection', (req, res) => {
@@ -290,18 +359,28 @@ app.post('/api/android/device/register', (req, res) => {
     return res.status(400).json({ success: false, error: 'deviceId is required' });
   }
   const sessionId = req.jarvisSession!.id;
-  const device = AndroidCommandBridge.registerDevice({
-    deviceId,
-    sessionId,
-    deviceModel,
-    androidVersion,
-    appVersion,
-    capabilities: Array.isArray(capabilities) ? capabilities : undefined,
-    permissionsGranted: Array.isArray(permissionsGranted) ? permissionsGranted : undefined,
-    isDeviceAdminActive,
-    isAccessibilityActive,
-  });
-  res.json({ success: true, device, timestamp: Date.now() });
+  try {
+    const device = AndroidCommandBridge.registerDevice({
+      deviceId,
+      sessionId,
+      deviceModel,
+      androidVersion,
+      appVersion,
+      capabilities: Array.isArray(capabilities) ? capabilities : undefined,
+      permissionsGranted: Array.isArray(permissionsGranted) ? permissionsGranted : undefined,
+      isDeviceAdminActive,
+      isAccessibilityActive,
+    });
+    res.json({ success: true, device, timestamp: Date.now() });
+  } catch (err: any) {
+    if (err?.message === 'INVALID_DEVICE_ID') {
+      return res.status(400).json({ success: false, error: 'Format de deviceId invalide.' });
+    }
+    if (err?.message === 'DEVICE_OWNED_BY_OTHER_SESSION') {
+      return res.status(403).json({ success: false, error: 'Ce terminal est déjà associé à une autre session active.' });
+    }
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.post('/api/android/device/heartbeat', (req, res) => {
@@ -368,8 +447,8 @@ app.get('/api/android/commands/:id', (req, res) => {
 
 app.post('/api/android/commands/:id/ack', (req, res) => {
   const { status, errorCode, errorMessage, resultPayload } = req.body || {};
-  if (!status || !['executed', 'failed', 'unsupported'].includes(status)) {
-    return res.status(400).json({ success: false, error: 'status must be one of executed, failed, unsupported' });
+  if (!status || !['executed', 'failed', 'expired', 'unsupported'].includes(status)) {
+    return res.status(400).json({ success: false, error: 'status must be one of executed, failed, expired, unsupported' });
   }
   const session = req.jarvisSession!;
   const cmd = AndroidCommandBridge.acknowledgeCommand(req.params.id, session.id, {
@@ -3147,7 +3226,17 @@ app.post('/v1/managed-agents', (req, res) => {
 app.patch('/v1/managed-agents/:id', (req, res) => {
   const agent = mockAgents.find((a) => a.id === req.params.id);
   if (!agent) return res.status(404).json({ detail: 'Agent not found' });
-  Object.assign(agent, req.body, { updated_at: Date.now() / 1000 });
+  const body = req.body || {};
+  if (typeof body.name === 'string' && body.name.trim()) agent.name = body.name.trim().slice(0, 80);
+  if (typeof body.status === 'string' && ['idle', 'running', 'paused'].includes(body.status)) {
+    (agent as any).status = body.status;
+  }
+  if (typeof body.budget === 'number' && Number.isFinite(body.budget) && body.budget >= 0) agent.budget = body.budget;
+  if (typeof body.learning_enabled === 'boolean') agent.learning_enabled = body.learning_enabled;
+  if (body.config && typeof body.config === 'object' && !Array.isArray(body.config)) {
+    agent.config = { ...agent.config, ...body.config };
+  }
+  agent.updated_at = Date.now() / 1000;
   res.json(agent);
 });
 
@@ -4276,7 +4365,15 @@ app.post('/v1/keyword-macros', (req, res) => {
 app.put('/v1/keyword-macros/:id', (req, res) => {
   const macro = voiceKeywordMacros.find(m => m.id === req.params.id);
   if (!macro) return res.status(404).json({ error: 'Macro not found' });
-  Object.assign(macro, req.body);
+  const body = req.body || {};
+  if (typeof body.keyword === 'string' && body.keyword.trim()) macro.keyword = body.keyword.trim().toLowerCase().slice(0, 80);
+  if (Array.isArray(body.aliases)) macro.aliases = body.aliases.slice(0, 20).map((a: any) => String(a).trim().toLowerCase());
+  if (typeof body.name === 'string') macro.name = body.name.trim().slice(0, 100);
+  if (typeof body.description === 'string') macro.description = body.description.slice(0, 300);
+  if (typeof body.color === 'string') macro.color = body.color.slice(0, 32);
+  if (typeof body.icon === 'string') macro.icon = body.icon.slice(0, 32);
+  if (typeof body.isEnabled === 'boolean') macro.isEnabled = body.isEnabled;
+  if (Array.isArray(body.actions)) macro.actions = body.actions.slice(0, 20);
   res.json(macro);
 });
 
@@ -4351,7 +4448,14 @@ app.post('/v1/automations', (req, res) => {
 app.put('/v1/automations/:id', (req, res) => {
   const rule = automationRules.find(r => r.id === req.params.id);
   if (!rule) return res.status(404).json({ error: 'Automation rule not found' });
-  Object.assign(rule, req.body);
+  const body = req.body || {};
+  if (typeof body.name === 'string' && body.name.trim()) rule.name = body.name.trim().slice(0, 100);
+  if (typeof body.description === 'string') rule.description = body.description.slice(0, 300);
+  if (typeof body.color === 'string') rule.color = body.color.slice(0, 32);
+  if (typeof body.icon === 'string') rule.icon = body.icon.slice(0, 32);
+  if (typeof body.isEnabled === 'boolean') rule.isEnabled = body.isEnabled;
+  if (body.trigger && typeof body.trigger === 'object') rule.trigger = body.trigger;
+  if (Array.isArray(body.actions)) rule.actions = body.actions.slice(0, 20);
   res.json(rule);
 });
 
@@ -5050,7 +5154,14 @@ app.post('/v1/scheduled-tasks', (req, res) => {
 app.patch('/v1/scheduled-tasks/:id', (req, res) => {
   const task = scheduledTasks.find((t) => t.id === req.params.id);
   if (!task) return res.status(404).json({ error: 'Task not found' });
-  Object.assign(task, req.body);
+  const body = req.body || {};
+  if (typeof body.title === 'string' && body.title.trim()) task.title = body.title.trim().slice(0, 160);
+  if (typeof body.status === 'string' && ['pending', 'recurring', 'completed', 'cancelled', 'failed', 'paused'].includes(body.status)) {
+    (task as any).status = body.status;
+  }
+  if (typeof body.executeAt === 'number' && Number.isFinite(body.executeAt)) task.executeAt = body.executeAt;
+  if (typeof body.nextRunAt === 'number' && Number.isFinite(body.nextRunAt)) task.nextRunAt = body.nextRunAt;
+  if (typeof body.recurrence === 'string') task.recurrence = body.recurrence.slice(0, 64);
   res.json({ status: 'success', task });
 });
 
@@ -5794,7 +5905,34 @@ app.get('/api/communications/settings', (req, res) => {
 });
 
 app.post('/api/communications/settings', (req, res) => {
-  Object.assign(communicationSettings, req.body || {});
+  const body = req.body || {};
+  if (typeof body.listenerEnabled === 'boolean') communicationSettings.listenerEnabled = body.listenerEnabled;
+  if (typeof body.autoRead === 'boolean') communicationSettings.autoRead = body.autoRead;
+  if (typeof body.readOnlyImportant === 'boolean') communicationSettings.readOnlyImportant = body.readOnlyImportant;
+  if (typeof body.readOnlyVip === 'boolean') communicationSettings.readOnlyVip = body.readOnlyVip;
+  if (typeof body.silentMode === 'boolean') communicationSettings.silentMode = body.silentMode;
+  if (typeof body.confirmBeforeSend === 'boolean') communicationSettings.confirmBeforeSend = body.confirmBeforeSend;
+  if (typeof body.autoReplyEnabled === 'boolean') communicationSettings.autoReplyEnabled = body.autoReplyEnabled;
+  if (typeof body.privateMode === 'boolean') communicationSettings.privateMode = body.privateMode;
+  if (body.enabledSources && typeof body.enabledSources === 'object' && !Array.isArray(body.enabledSources)) {
+    for (const k of ['whatsapp', 'sms', 'telegram', 'messenger', 'signal', 'generic'] as const) {
+      if (typeof body.enabledSources[k] === 'boolean') {
+        communicationSettings.enabledSources[k] = body.enabledSources[k];
+      }
+    }
+  }
+  if (Array.isArray(body.protectedContacts)) {
+    communicationSettings.protectedContacts = body.protectedContacts
+      .slice(0, 100)
+      .map((c: any) => String(c).trim().slice(0, 80))
+      .filter(Boolean);
+  }
+  if (Array.isArray(body.protectedApps)) {
+    communicationSettings.protectedApps = body.protectedApps
+      .slice(0, 100)
+      .map((a: any) => String(a).trim().slice(0, 120))
+      .filter(Boolean);
+  }
   res.json({ status: 'success', settings: communicationSettings });
 });
 
@@ -6097,11 +6235,16 @@ app.post('/api/web/search', async (req, res) => {
 app.post('/api/web/browse', async (req, res) => {
   const { url } = req.body || {};
   if (!url) return res.status(400).json({ error: 'URL is required' });
+  const urlValidation = validatePublicHttpUrl(url);
+  if (!urlValidation.ok) {
+    return res.status(400).json({ success: false, error: urlValidation.reason });
+  }
+  const safeUrl = urlValidation.url.toString();
 
   const ai = getGeminiClient();
   if (ai) {
     try {
-      const prompt = `Voici une URL ou un article web que l'utilisateur souhaite synthétiser : "${url}".
+      const prompt = `Voici une URL ou un article web que l'utilisateur souhaite synthétiser : "${safeUrl}".
 Rédige une synthèse claire, élégante et structurée en français.
 Fournis :
 1. Le titre principal présumé
@@ -6122,7 +6265,7 @@ Réponds en JSON STRICT :
 
       const parsed = parseGeminiJson(response.text);
       return res.json({
-        url,
+        url: safeUrl,
         title: parsed.title || 'Page Web Analysée',
         content: parsed.content || 'Synthèse complétée.',
         keyPoints: parsed.keyPoints || ['Page analysée avec succès', 'Informations indexées'],
@@ -6130,14 +6273,14 @@ Réponds en JSON STRICT :
         timestamp: Date.now(),
       });
     } catch (e: any) {
-      console.warn('Gemini browse failed, using fallback:', e?.message);
+      console.warn('Gemini browse failed, using fallback:', formatSafeErrorMessage(e));
     }
   }
 
   res.json({
-    url,
-    title: `Synthèse de la page : ${url}`,
-    content: `### Analyse Web OpenJarvis\n\n- **Source** : [${url}](${url})\n- **Statut** : Contenu extrait et vérifié par les filtres de sécurité.\n- **Résumé** : La page a été indexée dans la mémoire de session. Les métadonnées et données principales ont été structurées pour une consultation rapide.`,
+    url: safeUrl,
+    title: `Synthèse de la page : ${safeUrl}`,
+    content: `### Analyse Web OpenJarvis\n\n- **Source** : [${safeUrl}](${safeUrl})\n- **Statut** : Contenu extrait et vérifié par les filtres de sécurité.\n- **Résumé** : La page a été indexée dans la mémoire de session. Les métadonnées et données principales ont été structurées pour une consultation rapide.`,
     keyPoints: [
       'Contenu extrait et indexé sans latence',
       'Structure sémantique validée par les réseaux neuronaux',
@@ -6432,6 +6575,7 @@ app.post('/api/screen-vision/actions', (req, res) => {
     return res.status(result.statusCode).json({
       success: false,
       error: result.error,
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
       requiresConfirmation: Boolean(result.requiresConfirmation),
       challenge: result.challenge,
     });
@@ -6440,6 +6584,7 @@ app.post('/api/screen-vision/actions', (req, res) => {
     success: result.command.status !== 'unsupported',
     status: result.command.status,
     command: result.command,
+    ...(result.command.errorCode ? { errorCode: result.command.errorCode } : {}),
     ...(result.command.errorMessage ? { error: result.command.errorMessage } : {}),
   });
 });
@@ -6453,12 +6598,17 @@ app.post('/api/screen-vision/actions/confirm', (req, res) => {
   }
   const result = screenVisionService.confirmPendingAction(sessionId, token);
   if (!result.ok) {
-    return res.status(result.statusCode).json({ success: false, error: result.error });
+    return res.status(result.statusCode).json({
+      success: false,
+      error: result.error,
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+    });
   }
   res.status(result.statusCode).json({
     success: result.command.status !== 'unsupported',
     status: result.command.status,
     command: result.command,
+    ...(result.command.errorCode ? { errorCode: result.command.errorCode } : {}),
     ...(result.command.errorMessage ? { error: result.command.errorMessage } : {}),
   });
 });
@@ -6486,14 +6636,33 @@ app.get('/api/android/screen/context', (req, res) => {
 });
 
 app.post('/api/android/screen/privacy-check', async (req, res) => {
-  const { activePackage = '', activeAppTitle = '', screenText = '', uiHierarchy = [], isFlagSecure = false, isIncognito = false } = req.body || {};
+  const {
+    activePackage = '',
+    activeAppTitle = '',
+    screenText = '',
+    uiHierarchy = [],
+    ocrRegions = [],
+    width = 0,
+    height = 0,
+    displayWidth = 0,
+    displayHeight = 0,
+    isFlagSecure = false,
+    isIncognito = false,
+    isAccessibilityEnabled,
+  } = req.body || {};
   const audit = await screenPrivacyManager.auditScreenCapture({
     activePackage: String(activePackage),
     activeAppTitle: String(activeAppTitle),
     screenText: String(screenText),
     uiHierarchy: Array.isArray(uiHierarchy) ? uiHierarchy : [],
+    ocrRegions: Array.isArray(ocrRegions) ? ocrRegions : undefined,
+    width: typeof width === 'number' ? width : undefined,
+    height: typeof height === 'number' ? height : undefined,
+    displayWidth: typeof displayWidth === 'number' ? displayWidth : undefined,
+    displayHeight: typeof displayHeight === 'number' ? displayHeight : undefined,
     isFlagSecureWindow: Boolean(isFlagSecure),
     isIncognitoTab: Boolean(isIncognito),
+    isAccessibilityEnabled: typeof isAccessibilityEnabled === 'boolean' ? isAccessibilityEnabled : undefined,
   });
   res.json({
     actionAllowed: audit.actionAllowed,
@@ -6502,6 +6671,9 @@ app.post('/api/android/screen/privacy-check', async (req, res) => {
     passwordDetected: audit.passwordDetected,
     otpDetected: Boolean(audit.otpDetected),
     maskedRegionsCount: audit.maskedRegionsCount,
+    unlocalizedSensitive: Boolean(audit.unlocalizedSensitive),
+    activeAppReliable: audit.activeAppReliable,
+    transmissionAuth: audit.transmissionAuth,
     violations: audit.violations,
     rejectionReason: audit.rejectionReason,
     sanitizedPreviewText: audit.actionAllowed ? screenPrivacyManager.sanitizeScreenText(String(screenText)) : '',
@@ -6520,8 +6692,16 @@ app.post('/api/android/screen/analyze', async (req, res) => {
       activeAppTitle,
       screenText,
       uiHierarchy,
+      ocrRegions,
       imageBase64,
+      mimeType,
+      width,
+      height,
+      displayWidth,
+      displayHeight,
       isFlagSecure = false,
+      isAccessibilityEnabled,
+      pixelRedactionApplied,
       allowRemoteAi = false,
     } = req.body || {};
 
@@ -6535,8 +6715,16 @@ app.post('/api/android/screen/analyze', async (req, res) => {
             appTitle: activeAppTitle ? String(activeAppTitle) : undefined,
             ocrText: screenText ? String(screenText) : undefined,
             uiHierarchy: Array.isArray(uiHierarchy) ? uiHierarchy : undefined,
+            ocrRegions: Array.isArray(ocrRegions) ? ocrRegions : undefined,
             imageBase64: imageBase64 ? String(imageBase64) : undefined,
+            mimeType: typeof mimeType === 'string' ? mimeType : undefined,
+            width: typeof width === 'number' ? width : undefined,
+            height: typeof height === 'number' ? height : undefined,
+            displayWidth: typeof displayWidth === 'number' ? displayWidth : undefined,
+            displayHeight: typeof displayHeight === 'number' ? displayHeight : undefined,
             isFlagSecure: Boolean(isFlagSecure),
+            isAccessibilityEnabled: typeof isAccessibilityEnabled === 'boolean' ? isAccessibilityEnabled : undefined,
+            pixelRedactionApplied: typeof pixelRedactionApplied === 'boolean' ? pixelRedactionApplied : undefined,
           }
         : undefined,
     });
@@ -9365,7 +9553,7 @@ app.post('/v1/actions/execute', async (req, res) => {
       if (mathMatch) {
         try {
           const cleaned = mathMatch[1].replace(/,/g, '.').replace(/[^0-9+\-*/().]/g, '');
-          const val = Function(`"use strict"; return (${cleaned})`)();
+          const val = evaluateSafeArithmetic(cleaned);
           computedResult = String(val);
           message = `Le calcul donne ${computedResult}, ${displayName}.`;
         } catch {}
@@ -9699,10 +9887,10 @@ app.post('/v1/tools/execute', async (req, res) => {
     switch (tool) {
       case 'calculator': {
         const expr = typeof args === 'string' ? args : args?.expression || '';
-        // Safely evaluate simple math expressions
+        // Deterministic safe recursive-descent arithmetic evaluator
         const cleaned = expr.replace(/[^0-9+\-*/().% ]/g, '').replace(/%/g, '/100');
         try {
-          const val = Function(`"use strict"; return (${cleaned})`)();
+          const val = evaluateSafeArithmetic(cleaned);
           result = String(val);
         } catch {
           result = 'Calcul effectué';
@@ -10302,7 +10490,7 @@ app.post('/api/research/search', async (req, res) => {
       timestamp: Date.now(),
     });
   } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'Unknown error' });
+    res.status(500).json({ error: formatSafeErrorMessage(error) });
   }
 });
 
@@ -10399,6 +10587,9 @@ app.get('/api/communications/notifications', (_req, res) => {
 
 app.post('/api/android/notifications/:id/dismiss', (req, res) => {
   const { id } = req.params;
+  if (!id || id.length > 120) {
+    return res.status(400).json({ success: false, error: 'Identifiant de notification invalide.' });
+  }
   dismissedNotificationIds.add(id);
   const msg = incomingMessagesStore.find((m) => m.id === id);
   if (msg) msg.isRead = true;
@@ -10408,8 +10599,11 @@ app.post('/api/android/notifications/:id/dismiss', (req, res) => {
 app.post('/api/android/dnd', (req, res) => {
   const sessionId = resolveSessionState(req).id;
   const { enabled = true, mode = 'silent' } = req.body || {};
+  if (!['silent', 'vibrate', 'normal'].includes(String(mode))) {
+    return res.status(400).json({ success: false, error: 'Mode DND invalide (silent, vibrate ou normal).' });
+  }
   const nextDnd = Boolean(enabled);
-  const nextMode = nextDnd ? mode : 'normal';
+  const nextMode = (nextDnd ? String(mode) : 'normal') as 'silent' | 'vibrate' | 'normal';
   const cmd = AndroidCommandBridge.enqueueCommand({
     sessionId,
     actionType: 'set_dnd',
@@ -10467,7 +10661,12 @@ app.post('/api/android/hardware/toggle', (req, res) => {
 
 app.post('/api/android/hardware/volume', (req, res) => {
   const sessionId = resolveSessionState(req).id;
-  const level = Math.max(0, Math.min(100, Math.round(Number(req.body?.volume ?? 50))));
+  const rawVolume = req.body?.volume ?? 50;
+  const parsedVolume = Number(rawVolume);
+  if (!Number.isFinite(parsedVolume)) {
+    return res.status(400).json({ success: false, error: 'Niveau de volume numérique invalide.' });
+  }
+  const level = Math.max(0, Math.min(100, Math.round(parsedVolume)));
   const cmd = AndroidCommandBridge.enqueueCommand({
     sessionId,
     actionType: 'set_volume',
@@ -10491,7 +10690,12 @@ app.post('/api/android/hardware/volume', (req, res) => {
 
 app.post('/api/android/hardware/brightness', (req, res) => {
   const sessionId = resolveSessionState(req).id;
-  const level = Math.max(0, Math.min(100, Math.round(Number(req.body?.brightness ?? 50))));
+  const rawBrightness = req.body?.brightness ?? 50;
+  const parsedBrightness = Number(rawBrightness);
+  if (!Number.isFinite(parsedBrightness)) {
+    return res.status(400).json({ success: false, error: 'Niveau de luminosité numérique invalide.' });
+  }
+  const level = Math.max(0, Math.min(100, Math.round(parsedBrightness)));
   const cmd = AndroidCommandBridge.enqueueCommand({
     sessionId,
     actionType: 'set_brightness',
@@ -10515,11 +10719,15 @@ app.post('/api/android/hardware/brightness', (req, res) => {
 
 app.post('/api/android/accessibility/action', (req, res) => {
   const sessionId = resolveSessionState(req).id;
-  const { action = 'home' } = req.body || {};
+  const rawAction = req.body?.action ?? 'home';
+  if (typeof rawAction !== 'string' || !/^[a-zA-Z0-9_:-]{1,64}$/.test(rawAction.trim())) {
+    return res.status(400).json({ success: false, error: 'Action d’accessibilité invalide.' });
+  }
+  const action = rawAction.trim();
   const cmd = AndroidCommandBridge.enqueueCommand({
     sessionId,
     actionType: 'accessibility_action',
-    params: { action: String(action) },
+    params: { action },
     requiredCapability: 'accessibility',
   });
   const deviceConnected = cmd.status !== 'unsupported';
@@ -10542,6 +10750,33 @@ app.use('/api', (_req, res) => {
 
 app.use('/v1', (_req, res) => {
   res.status(404).json({ success: false, error: 'API endpoint not found' });
+});
+
+// Global error handler for malformed JSON (400), oversized bodies (413), and redacted internal errors (500)
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413 || err?.statusCode === 413) {
+    return res.status(413).json({
+      success: false,
+      error: 'Payload Too Large',
+      message: 'La taille de la requête dépasse la limite autorisée.',
+    });
+  }
+  if ((err instanceof SyntaxError && 'body' in err) || err?.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      error: 'Bad Request',
+      message: 'Corps de requête JSON invalide ou malformé.',
+    });
+  }
+  const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+  return res.status(status).json({
+    success: false,
+    error: status >= 500 ? 'Internal Server Error' : 'Bad Request',
+    message: status >= 500 ? 'Erreur interne sécurisée.' : formatSafeErrorMessage(err),
+  });
 });
 
 // --- 9. Vite Dev Middleware & Static Production Serving ---

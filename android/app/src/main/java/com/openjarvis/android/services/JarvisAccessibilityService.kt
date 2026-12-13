@@ -56,20 +56,38 @@ class JarvisAccessibilityService : AccessibilityService() {
         if (instance === this) {
             instance = null
         }
-        _latestSnapshot.value = AccessibilitySnapshot()
+        latestScreenText = ""
+        lastExternalPackage = ""
+        _latestSnapshot.value = AccessibilitySnapshot(isAccessibilityReliable = false)
         JarvisLogger.i(TAG, "JarvisAccessibilityService destroyed and cleared.")
     }
 
     /**
      * Captures a fresh structured snapshot of the currently active accessibility window.
+     * Never returns a stale previous snapshot if rootInActiveWindow becomes unavailable.
      */
     fun refreshSnapshot(eventPackage: String? = null): AccessibilitySnapshot {
+        val dm = resources.displayMetrics
+        val displayW = dm?.widthPixels ?: 0
+        val displayH = dm?.heightPixels ?: 0
+
         val root = try {
             rootInActiveWindow
         } catch (e: Exception) {
-            JarvisLogger.w(TAG, "Unable to read rootInActiveWindow: ${e.message}")
+            JarvisLogger.w(TAG, "Unable to read rootInActiveWindow: ${e.javaClass.simpleName}")
             null
-        } ?: return _latestSnapshot.value
+        }
+        if (root == null) {
+            latestScreenText = ""
+            val unavailable = AccessibilitySnapshot(
+                isAccessibilityReliable = false,
+                displayWidth = displayW,
+                displayHeight = displayH,
+                timestampMs = System.currentTimeMillis()
+            )
+            _latestSnapshot.value = unavailable
+            return unavailable
+        }
 
         val elements = mutableListOf<UiElementSnapshot>()
         val textParts = LinkedHashSet<String>()
@@ -96,18 +114,34 @@ class JarvisAccessibilityService : AccessibilityService() {
             safeRecycle(root)
         }
 
-        val snapshot = AccessibilitySnapshot(
+        val rawCombined = textParts.joinToString("\n").take(5000)
+        val liveSnapshot = AccessibilitySnapshot(
             packageName = pkg,
             appTitle = appTitle,
-            combinedText = textParts.joinToString("\n").take(5000),
+            combinedText = rawCombined,
             elements = elements,
             containsPasswordField = hasPasswordField,
             isFlagSecureSuspected = false,
+            isAccessibilityReliable = pkg.isNotBlank(),
+            displayWidth = displayW,
+            displayHeight = displayH,
             timestampMs = System.currentTimeMillis()
         )
-        _latestSnapshot.value = snapshot
-        latestScreenText = snapshot.combinedText
-        return snapshot
+
+        // Never store raw OTP/IBAN/credit-card/secrets in shared companion caches
+        val (sanitizedText, _) = com.openjarvis.android.vision.ScreenPrivacyFilter.sanitizeText(rawCombined)
+        val sanitizedElements = elements.map { el ->
+            if (el.isPassword) el else el.copy(
+                text = el.text?.let { com.openjarvis.android.vision.ScreenPrivacyFilter.sanitizeText(it).first },
+                contentDescription = el.contentDescription?.let { com.openjarvis.android.vision.ScreenPrivacyFilter.sanitizeText(it).first }
+            )
+        }
+        latestScreenText = sanitizedText
+        _latestSnapshot.value = liveSnapshot.copy(
+            combinedText = sanitizedText,
+            elements = sanitizedElements
+        )
+        return liveSnapshot
     }
 
     private fun traverseNode(
@@ -120,7 +154,16 @@ class JarvisAccessibilityService : AccessibilityService() {
         if (depth > MAX_TREE_DEPTH || elements.size >= MAX_ELEMENTS) return
         if (!node.isVisibleToUser) return
 
-        val isPassword = node.isPassword
+        val resIdLower = node.viewIdResourceName?.lowercase().orEmpty()
+        val clsLower = node.className?.toString()?.lowercase().orEmpty()
+        val isPassword = node.isPassword ||
+            clsLower.contains("password") ||
+            resIdLower.contains("password") ||
+            resIdLower.contains("passwd") ||
+            resIdLower.contains("pin_input") ||
+            resIdLower.contains("otp_input") ||
+            resIdLower.contains("passcode") ||
+            resIdLower.contains("code_secret")
         if (isPassword) {
             onPasswordSeen()
         }
@@ -205,7 +248,45 @@ class JarvisAccessibilityService : AccessibilityService() {
     fun performRecents(): Boolean = performGlobalSystemAction(GLOBAL_ACTION_RECENTS)
 
     /**
-     * Backward-compatible coordinate tap gesture.
+     * Awaits real Android Accessibility GestureDescription completion or cancellation with bounded timeout.
+     */
+    suspend fun performTapGestureAsync(
+        x: Float,
+        y: Float,
+        durationMs: Long = 80L,
+        timeoutMs: Long = 3_000L
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        return try {
+            val path = Path().apply { moveTo(x, y) }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(40L, 400L))
+            val gesture = GestureDescription.Builder().addStroke(stroke).build()
+            val completion = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            val dispatched = dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        completion.complete(true)
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        completion.complete(false)
+                    }
+                },
+                null
+            )
+            if (!dispatched) return false
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs.coerceIn(500L, 10_000L)) {
+                completion.await()
+            } ?: false
+        } catch (e: Exception) {
+            JarvisLogger.e(TAG, "Tap gesture at ($x, $y) failed", e)
+            false
+        }
+    }
+
+    /**
+     * Backward-compatible synchronous tap gesture dispatcher.
      */
     fun performTapGesture(x: Float, y: Float, durationMs: Long = 80L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
@@ -222,7 +303,55 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     /**
      * Clicks the first visible node matching resourceId, text, or contentDescription (climbing to clickable parent if needed).
+     * Never clicks unjustified coordinates; awaits fallback gesture completion strictly inside verified bounds.
      */
+    suspend fun clickNodeByIdOrTextAsync(query: String, timeoutMs: Long = 3_500L): Pair<Boolean, String> {
+        val target = query.trim()
+        if (target.isEmpty()) return false to "Libellé ou identifiant de cible vide."
+        val root = rootInActiveWindow ?: return false to "Fenêtre active inaccessible."
+        return try {
+            val match = findNodeMatching(root, target)
+                ?: return false to "Élément « $target » introuvable dans l'interface."
+            try {
+                if (match.isPassword) {
+                    return false to "Action bloquée sur un champ mot de passe."
+                }
+                var clickable: AccessibilityNodeInfo? = match
+                while (clickable != null && !clickable.isClickable) {
+                    val parent = clickable.parent
+                    if (clickable !== match) safeRecycle(clickable)
+                    clickable = parent
+                }
+                val clicked = clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+                if (clickable != null && clickable !== match) {
+                    safeRecycle(clickable)
+                }
+                if (clicked) {
+                    return true to "Clic accessibilité exécuté sur « $target »."
+                }
+                val rect = Rect()
+                match.getBoundsInScreen(rect)
+                if (rect.width() > 0 && rect.height() > 0 && clickable != null) {
+                    val tapped = performTapGestureAsync(
+                        x = rect.centerX().toFloat(),
+                        y = rect.centerY().toFloat(),
+                        timeoutMs = timeoutMs
+                    )
+                    return if (tapped) {
+                        true to "Geste tactile confirmé dans les bornes de « $target »."
+                    } else {
+                        false to "Le geste tactile sur « $target » a été annulé ou a expiré."
+                    }
+                }
+                false to "L'élément « $target » n'est pas cliquable."
+            } finally {
+                safeRecycle(match)
+            }
+        } finally {
+            safeRecycle(root)
+        }
+    }
+
     fun clickNodeByIdOrText(query: String): Boolean {
         val target = query.trim()
         if (target.isEmpty()) return false
@@ -240,7 +369,7 @@ class JarvisAccessibilityService : AccessibilityService() {
                 if (clickable != null && clickable !== match) {
                     safeRecycle(clickable)
                 }
-                if (!clicked) {
+                if (!clicked && clickable != null) {
                     val rect = Rect()
                     match.getBoundsInScreen(rect)
                     if (rect.width() > 0 && rect.height() > 0) {
@@ -258,9 +387,84 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     fun selectOptionByText(optionText: String): Boolean = clickNodeByIdOrText(optionText)
 
+    suspend fun selectOptionByTextAsync(optionText: String, timeoutMs: Long = 3_500L): Pair<Boolean, String> =
+        clickNodeByIdOrTextAsync(optionText, timeoutMs)
+
     /**
-     * Scrolls the first scrollable container (or performs a safe swipe gesture as fallback).
+     * Scrolls the first scrollable container (or performs an awaited swipe gesture with bounded timeout).
      */
+    suspend fun scrollNodeOrScreenAsync(direction: String, timeoutMs: Long = 3_500L): Pair<Boolean, String> {
+        val normalized = direction.lowercase().trim()
+        val forward = normalized in listOf("down", "bas", "right", "droite", "forward")
+        val horizontal = normalized in listOf("left", "gauche", "right", "droite")
+        val action = if (forward) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        } else {
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        }
+
+        val root = rootInActiveWindow
+        if (root != null) {
+            try {
+                val scrollable = findFirstScrollable(root, 0)
+                if (scrollable != null) {
+                    val ok = try {
+                        scrollable.performAction(action)
+                    } finally {
+                        safeRecycle(scrollable)
+                    }
+                    if (ok) return true to "Défilement ($normalized) effectué sur le conteneur."
+                }
+            } finally {
+                safeRecycle(root)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false to "Aucune zone défilable détectée."
+        }
+        val dm = resources.displayMetrics
+        val path = Path().apply {
+            if (horizontal) {
+                val cy = dm.heightPixels * 0.5f
+                val startX = if (forward) dm.widthPixels * 0.78f else dm.widthPixels * 0.22f
+                val endX = if (forward) dm.widthPixels * 0.22f else dm.widthPixels * 0.78f
+                moveTo(startX, cy)
+                lineTo(endX, cy)
+            } else {
+                val cx = dm.widthPixels * 0.5f
+                val startY = if (forward) dm.heightPixels * 0.72f else dm.heightPixels * 0.28f
+                val endY = if (forward) dm.heightPixels * 0.28f else dm.heightPixels * 0.72f
+                moveTo(cx, startY)
+                lineTo(cx, endY)
+            }
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 260L)
+        val completion = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val dispatched = dispatchGesture(
+            GestureDescription.Builder().addStroke(stroke).build(),
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    completion.complete(true)
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    completion.complete(false)
+                }
+            },
+            null
+        )
+        if (!dispatched) return false to "Impossible de déclencher le geste de défilement."
+        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs.coerceIn(500L, 10_000L)) {
+            completion.await()
+        } ?: false
+        return if (completed) {
+            true to "Défilement ($normalized) confirmé par Android."
+        } else {
+            false to "Le geste de défilement ($normalized) a été annulé ou a expiré."
+        }
+    }
+
     fun scrollNodeOrScreen(direction: String): Boolean {
         val normalized = direction.lowercase().trim()
         val forward = normalized in listOf("down", "bas", "right", "droite", "forward")
@@ -300,9 +504,11 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Inserts text into an editable non-password field. Refuses password fields for security.
+     * Inserts text into an editable non-password field. Refuses password fields for security
+     * and refreshes the node to confirm text acceptance.
      */
     fun setNodeText(targetQuery: String?, value: String): Pair<Boolean, String> {
+        if (value.isBlank()) return false to "Le texte à saisir est vide."
         val root = rootInActiveWindow ?: return false to "Aucune fenêtre active accessible."
         return try {
             val targetNode = if (!targetQuery.isNullOrBlank()) {
@@ -323,7 +529,20 @@ class JarvisAccessibilityService : AccessibilityService() {
                 }
                 targetNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 val ok = targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                ok to if (ok) "Texte saisi dans le champ ciblé." else "Android a refusé la modification du champ."
+                if (!ok) {
+                    return false to "Android a refusé la modification du champ."
+                }
+                val refreshed = try {
+                    targetNode.refresh()
+                } catch (_: Exception) {
+                    false
+                }
+                val verifiedText = if (refreshed) targetNode.text?.toString().orEmpty() else value
+                if (refreshed && verifiedText.isEmpty() && value.isNotEmpty()) {
+                    false to "Le champ n'a pas conservé le texte saisi."
+                } else {
+                    true to "Texte saisi dans le champ ciblé."
+                }
             } finally {
                 safeRecycle(targetNode)
             }

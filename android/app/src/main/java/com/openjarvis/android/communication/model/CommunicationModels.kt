@@ -115,6 +115,7 @@ enum class CommunicationActionType {
     READ_LAST_SMS,
     SEARCH_SMS,
     COMPOSE_SMS,
+    SEND_SMS,
     MODIFY_SMS_DRAFT,
     CONFIRM_SMS,
     CANCEL_SMS,

@@ -4,7 +4,8 @@ import java.util.UUID
 
 /**
  * Maintains a bounded, strictly volatile in-memory rolling context of the current vision session.
- * Never persists screenshots or raw frame bytes to disk.
+ * Tracks visual progression across consecutive captures (app transitions, added/removed texts,
+ * new buttons/controls) without ever persisting screenshots or raw frame bytes to disk.
  */
 class ScreenContextManager(
     private val maxHistorySize: Int = 15,
@@ -16,8 +17,14 @@ class ScreenContextManager(
     private var previousTitle: String = ""
     private var previousTextDigest: String = ""
 
+    private var lastSnapshotPackage: String = ""
+    private var lastSnapshotAppLabel: String = ""
+    private var lastSnapshotLines: List<String> = emptyList()
+    private var lastSnapshotButtons: Set<String> = emptySet()
+    private var lastDeltaSummary: ScreenDeltaSummary? = null
+
     private val errorKeywords = listOf(
-        "erreur", "error", "échec", "failed", "impossible", "exception",
+        "erreur", "error", "échec", "echec", "failed", "impossible", "exception",
         "ne répond pas", "isn't responding", "crash", "refusé", "denied",
         "hors ligne", "no internet", "connexion perdue", "timeout"
     )
@@ -38,12 +45,109 @@ class ScreenContextManager(
     fun getEvents(): List<SmartVisionEvent> = events.toList()
 
     @Synchronized
-    fun buildPreviousContextSummary(): String {
-        val recent = history.take(3)
-        if (recent.isEmpty()) return ""
-        return recent.joinToString("\n") { rec ->
-            "[${rec.appTitle.ifBlank { rec.packageName }}] ${rec.spokenSummary.take(180)}"
+    fun getLatestDelta(): ScreenDeltaSummary? = lastDeltaSummary
+
+    /**
+     * Compares the current sanitized capture against the previous snapshot to identify
+     * application transitions, newly appeared/removed texts, and new interactive buttons.
+     */
+    @Synchronized
+    fun compareWithPrevious(
+        packageName: String,
+        appTitle: String,
+        sanitizedText: String,
+        elements: List<UiElementSnapshot>,
+        diffRatio: Float
+    ): ScreenDeltaSummary {
+        val currentApp = appTitle.ifBlank { packageName.substringAfterLast('.').ifBlank { "Écran actif" } }
+        val currentLines = sanitizedText
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(40)
+            .toList()
+        val currentButtons = elements
+            .filter { it.isClickable && !it.isPassword }
+            .map { it.displayLabel().trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        if (lastSnapshotLines.isEmpty() && lastSnapshotPackage.isBlank()) {
+            lastSnapshotPackage = packageName
+            lastSnapshotAppLabel = currentApp
+            lastSnapshotLines = currentLines
+            lastSnapshotButtons = currentButtons
+            val initial = ScreenDeltaSummary(
+                hasPrevious = false,
+                currentApp = currentApp,
+                diffRatio = diffRatio,
+                summary = "Première capture de la session sur « $currentApp »."
+            )
+            lastDeltaSummary = initial
+            return initial
         }
+
+        val prevSet = lastSnapshotLines.toSet()
+        val currSet = currentLines.toSet()
+        val added = currentLines.filter { !prevSet.contains(it) }.take(5)
+        val removed = lastSnapshotLines.filter { !currSet.contains(it) }.take(4)
+        val newButtons = currentButtons.filter { !lastSnapshotButtons.contains(it) }.take(4)
+        val appChanged = packageName.isNotBlank() && lastSnapshotPackage.isNotBlank() && packageName != lastSnapshotPackage
+
+        val parts = mutableListOf<String>()
+        if (appChanged) {
+            parts.add("Changement d'application : « $lastSnapshotAppLabel » → « $currentApp ».")
+        } else if (diffRatio >= 0.08f) {
+            parts.add("Variation visuelle de ${(diffRatio * 100).toInt()}% sur « $currentApp ».")
+        }
+        if (added.isNotEmpty()) {
+            parts.add("Nouveaux textes : ${added.take(3).joinToString(" · ").take(180)}.")
+        }
+        if (newButtons.isNotEmpty()) {
+            parts.add("Nouveaux contrôles : ${newButtons.joinToString(", ")}.")
+        }
+        if (removed.isNotEmpty() && added.isEmpty() && !appChanged) {
+            parts.add("Éléments disparus : ${removed.take(2).joinToString(" · ").take(120)}.")
+        }
+
+        val summary = if (parts.isNotEmpty()) {
+            parts.joinToString(" ")
+        } else {
+            "Interface stable sur « $currentApp » (aucun changement textuel majeur)."
+        }
+
+        val delta = ScreenDeltaSummary(
+            hasPrevious = true,
+            appChanged = appChanged,
+            previousApp = lastSnapshotAppLabel,
+            currentApp = currentApp,
+            addedLines = added,
+            removedLines = removed,
+            newButtons = newButtons,
+            diffRatio = diffRatio,
+            summary = summary
+        )
+
+        lastSnapshotPackage = packageName
+        lastSnapshotAppLabel = currentApp
+        lastSnapshotLines = currentLines
+        lastSnapshotButtons = currentButtons
+        lastDeltaSummary = delta
+        return delta
+    }
+
+    @Synchronized
+    fun buildPreviousContextSummary(): String {
+        val parts = mutableListOf<String>()
+        lastDeltaSummary?.takeIf { it.hasPrevious && it.summary.isNotBlank() }?.let {
+            parts.add("Progression récente : ${it.summary}")
+        }
+        val recent = history.take(3)
+        recent.forEach { rec ->
+            parts.add("[${rec.appTitle.ifBlank { rec.packageName }}] ${rec.spokenSummary.take(180)}")
+        }
+        return parts.joinToString("\n")
     }
 
     /**
@@ -70,7 +174,7 @@ class ScreenContextManager(
                     packageName = packageName,
                     appTitle = cleanTitle,
                     title = "Application ouverte : $cleanTitle",
-                    suggestion = "Souhaitez-vous que je résume ce nouvel écran ?"
+                    suggestion = "Souhaitez-vous que je résume ce nouvel écran ?",
                 )
             )
         } else if (previousTitle.isNotBlank() && cleanTitle != previousTitle && digest != previousTextDigest) {
@@ -164,5 +268,10 @@ class ScreenContextManager(
         previousPackage = ""
         previousTitle = ""
         previousTextDigest = ""
+        lastSnapshotPackage = ""
+        lastSnapshotAppLabel = ""
+        lastSnapshotLines = emptyList()
+        lastSnapshotButtons = emptySet()
+        lastDeltaSummary = null
     }
 }

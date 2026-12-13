@@ -17,6 +17,7 @@ import com.openjarvis.android.automation.model.ExecutionStatus
 import com.openjarvis.android.automation.model.TriggerType
 import com.openjarvis.android.core.events.JarvisEvent
 import com.openjarvis.android.core.events.JarvisEventBus
+import com.openjarvis.android.device.model.ActionResultStatus
 import com.openjarvis.android.hologram.HologramState
 import com.openjarvis.android.logging.JarvisLogger
 import com.openjarvis.android.storage.SecureVault
@@ -79,7 +80,7 @@ class AutomationActionExecutor(
         val deviceCtrl = app.deviceController
 
         try {
-            when (action.type) {
+            val outcome: Pair<Boolean, String?> = when (action.type) {
                 ActionType.SHOW_NOTIFICATION -> {
                     val title = action.notificationTitle ?: "J.A.R.V.I.S."
                     val body = action.notificationBody ?: action.message ?: "Automatisation exécutée."
@@ -96,8 +97,8 @@ class AutomationActionExecutor(
                 ActionType.OPEN_APP -> {
                     val pkg = action.targetApp ?: action.parameters["package"]
                     if (!pkg.isNullOrBlank()) {
-                        val launched = deviceCtrl.appResolver.launchApp(pkg)
-                        Pair(launched, if (launched) null else "Application non trouvée : $pkg")
+                        val result = deviceCtrl.appResolver.launchApp(pkg)
+                        Pair(result.isSuccess, if (result.isSuccess) null else result.spokenMessage)
                     } else {
                         Pair(false, "Nom de package manquant.")
                     }
@@ -113,20 +114,21 @@ class AutomationActionExecutor(
 
                 ActionType.SET_VOLUME -> {
                     val volume = action.intParam ?: action.parameters["volume"]?.toIntOrNull() ?: 70
-                    val result = deviceCtrl.volumeController.setMediaVolume(volume)
-                    Pair(result.isSuccess, result.exceptionOrNull()?.message)
+                    val result = deviceCtrl.volumeController.setVolumePercentage(volume)
+                    Pair(result.isSuccess, if (result.isSuccess) null else result.spokenMessage)
                 }
 
                 ActionType.SET_BRIGHTNESS -> {
                     val brightness = action.intParam ?: action.parameters["brightness"]?.toIntOrNull() ?: 128
-                    val result = deviceCtrl.brightnessController.setBrightness(brightness)
-                    Pair(result.isSuccess, result.exceptionOrNull()?.message)
+                    val pct = if (brightness > 100) ((brightness * 100) / 255).coerceIn(0, 100) else brightness.coerceIn(0, 100)
+                    val result = deviceCtrl.brightnessController.setBrightnessPercentage(pct)
+                    Pair(result.isSuccess, if (result.isSuccess) null else result.spokenMessage)
                 }
 
                 ActionType.FLASHLIGHT -> {
                     val enable = action.boolParam ?: action.parameters["enable"]?.toBooleanStrictOrNull() ?: true
-                    val result = deviceCtrl.flashlightController.setFlashlight(enable)
-                    Pair(result.isSuccess, result.exceptionOrNull()?.message)
+                    val result = deviceCtrl.flashlightController.setTorchMode(enable)
+                    Pair(result.isSuccess, if (result.isSuccess) null else result.spokenMessage)
                 }
 
                 ActionType.SEND_SMS -> {
@@ -138,8 +140,15 @@ class AutomationActionExecutor(
                         Pair(true, "SMS simulé avec succès en Mode Test.")
                     } else {
                         if (!targetNumber.isNullOrBlank()) {
-                            val result = deviceCtrl.smsController.sendSms(targetNumber, msg)
-                            Pair(result.isSuccess, result.exceptionOrNull()?.message)
+                            val prep = deviceCtrl.smsController.prepareSms(targetNumber, msg, autoSendIfConfirmed = true)
+                            val result = if (prep.status == ActionResultStatus.REQUIRES_CONFIRMATION) {
+                                val resolvedNumber = prep.details["phoneNumber"] as? String ?: targetNumber
+                                val resolvedName = prep.details["recipientName"] as? String ?: targetNumber
+                                deviceCtrl.smsController.sendConfirmedSms(resolvedNumber, resolvedName, msg)
+                            } else {
+                                prep
+                            }
+                            Pair(result.isSuccess, if (result.isSuccess) null else result.spokenMessage)
                         } else {
                             Pair(false, "Destinataire SMS manquant.")
                         }
@@ -170,7 +179,7 @@ class AutomationActionExecutor(
 
                 ActionType.GET_BATTERY_STATUS -> {
                     val result = deviceCtrl.stateManager.getBatteryStatus()
-                    val text = "Niveau de batterie : ${result.level}%, statut : ${if (result.isCharging) "En charge" else "Sur batterie"}."
+                    val text = "Niveau de batterie : ${result.levelPercent}%, statut : ${if (result.isCharging) "En charge" else "Sur batterie"}."
                     speakText(text)
                     Pair(true, text)
                 }
@@ -182,7 +191,7 @@ class AutomationActionExecutor(
                 }
 
                 ActionType.SHOW_HOLOGRAM -> {
-                    JarvisEventBus.emit(JarvisEvent.StateChanged(com.openjarvis.android.core.events.AgentState.SPEAKING))
+                    JarvisEventBus.emit(JarvisEvent.AgentStateChanged(com.openjarvis.android.core.events.AgentState.SPEAKING))
                     Pair(true, null)
                 }
 
@@ -193,6 +202,7 @@ class AutomationActionExecutor(
                     Pair(true, briefing)
                 }
             }
+            outcome
         } catch (e: Exception) {
             JarvisLogger.e("ActionExecutor", "Error executing action ${action.type}: ${e.message}")
             Pair(false, e.message)
@@ -238,7 +248,7 @@ class AutomationActionExecutor(
 
         // Check if user has active project in memory core
         val projectInfo = try {
-            val memoryDocs = app.memoryCore.longTermMemory.retrieveRelevantMemories("projet", limit = 1)
+            val memoryDocs = app.memoryCore.longTermMemory.findMatchingMemories("projet")
             if (memoryDocs.isNotEmpty()) {
                 "Concernant vos projets, vous aviez noté : « ${memoryDocs.first().content} »."
             } else ""
@@ -246,7 +256,7 @@ class AutomationActionExecutor(
 
         return buildString {
             append("Bonjour Monsieur. Il est $timeStr, nous sommes le $dateStr. ")
-            append("Vos systèmes sont opérationnels. Batterie à ${battery.level}%")
+            append("Vos systèmes sont opérationnels. Batterie à ${battery.levelPercent}%")
             if (battery.isCharging) append(" (en charge). ") else append(". ")
             append(weatherInfo).append(" ")
             if (projectInfo.isNotBlank()) {
@@ -261,7 +271,7 @@ class AutomationActionExecutor(
      * otherwise cleanly informs the user that the weather API key is not configured.
      */
     private suspend fun fetchLiveWeather(): String = withContext(Dispatchers.IO) {
-        val weatherApiKey = secureVault.getString("OPENWEATHER_API_KEY", "")
+        val weatherApiKey = secureVault.getSecret(SecureVault.KEY_OPENWEATHER, "")
         if (weatherApiKey.isBlank()) {
             return@withContext "Météo non configurée (clé OpenWeatherMap absente des paramètres)."
         }

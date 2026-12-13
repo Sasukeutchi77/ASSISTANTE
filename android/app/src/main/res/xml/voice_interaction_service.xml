@@ -3,5 +3,5 @@
     android:sessionService="com.openjarvis.android.services.JarvisVoiceInteractionSessionService"
     android:recognitionService="com.openjarvis.android.services.JarvisRecognitionService"
     android:supportsAssist="true"
-    android:supportsLaunchFromKeyguard="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
     android:supportsLocalInteraction="true" />

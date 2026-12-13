@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { Search, MessageSquare, Eye, BarChart3, Brain, Database, Bot, Settings, X, Home, Zap, Globe, Smartphone, Compass, ShieldCheck } from 'lucide-react';
+import { Search, MessageSquare, Eye, Brain, Settings, X, Home, Zap, Globe, Smartphone } from 'lucide-react';
 import { useAppStore } from '../lib/store';
 
 export function CommandPalette() {
@@ -9,22 +9,16 @@ export function CommandPalette() {
   const navigate = useNavigate();
 
   const commands = [
-    { title: 'Chat avec JARVIS', path: '/', icon: MessageSquare },
-    { title: 'Audit & Optimisation Globale (Phase 15)', path: '/audit', icon: ShieldCheck },
-    { title: 'Messages & Notifications Android', path: '/communications', icon: MessageSquare },
-    { title: 'Automatisations Déclencheurs IF → THEN', path: '/automations', icon: Zap },
-    { title: 'Conscience Contextuelle & Capteurs (Context Engine)', path: '/context', icon: Compass },
-    { title: 'JARVIS Proactif & Anticipation', path: '/proactive', icon: Compass },
-    { title: 'Android Hub & Capteurs', path: '/android', icon: Smartphone },
-    { title: 'Contrôle Domotique & Équipements', path: '/smart-home', icon: Home },
-    { title: 'Automatisations & Routines Intelligentes', path: '/routines', icon: Zap },
-    { title: 'Vision Studio & Caméra', path: '/vision', icon: Eye },
-    { title: 'Recherche Web & Grounding Direct', path: '/search', icon: Globe },
-    { title: 'Tableau de Bord Télémesure', path: '/dashboard', icon: BarChart3 },
-    { title: 'Mémoire Personnelle & Knowledge Graph', path: '/memory', icon: Brain },
-    { title: 'Connecteurs & Sources de données', path: '/data-sources', icon: Database },
-    { title: 'Agents & Outils Connectés', path: '/agents', icon: Bot },
-    { title: 'Paramètres & Audio', path: '/settings', icon: Settings },
+    { title: 'Assistant', path: '/', icon: MessageSquare },
+    { title: 'Messages & Appels', path: '/communications', icon: MessageSquare },
+    { title: 'Screen Vision', path: '/screen-vision', icon: Eye },
+    { title: 'Routines & Tâches', path: '/automations', icon: Zap },
+    { title: 'Mémoire', path: '/memory', icon: Brain },
+    { title: 'Téléphone', path: '/android', icon: Smartphone },
+    { title: 'Domotique', path: '/smart-home', icon: Home },
+    { title: 'Caméra & Vision', path: '/vision', icon: Eye },
+    { title: 'Recherche Web', path: '/search', icon: Globe },
+    { title: 'Paramètres', path: '/settings', icon: Settings },
   ];
 
   const filtered = commands.filter((c) =>

@@ -695,6 +695,7 @@ export const ScreenVisionPage: React.FC = () => {
                     <option value="scroll">Défiler (scroll)</option>
                     <option value="back">Retour (back)</option>
                     <option value="home">Accueil (home)</option>
+                    <option value="recents">Récents (recents)</option>
                     <option value="open_app">Ouvrir app (open_app)</option>
                     <option value="select_option">Sélectionner option</option>
                     <option value="fill_field">Remplir champ</option>
@@ -720,7 +721,7 @@ export const ScreenVisionPage: React.FC = () => {
                       value={actionTarget}
                       onChange={(e) => setActionTarget(e.target.value)}
                       placeholder={actionType === 'open_app' ? 'com.android.settings' : 'Texte ou ID cible'}
-                      disabled={actionType === 'back' || actionType === 'home'}
+                      disabled={actionType === 'back' || actionType === 'home' || actionType === 'recents'}
                       className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 disabled:opacity-45 outline-none focus:border-cyan-500/60"
                     />
                   )}
@@ -778,7 +779,17 @@ export const ScreenVisionPage: React.FC = () => {
 
               {snap.actionFeedback && !snap.pendingConfirmation && (
                 <p className="text-xs text-slate-300">
-                  <span className="font-mono text-cyan-300">[{snap.actionFeedback.status}]</span>{' '}
+                  <span className="font-mono text-cyan-300">
+                    [{({
+                      requested: 'demandé',
+                      dispatched: 'envoyé',
+                      executed: 'exécuté',
+                      failed: 'échoué',
+                      expired: 'expiré',
+                      unsupported: 'non supporté',
+                      confirmation_required: 'confirmation requise',
+                    } as Record<string, string>)[snap.actionFeedback.status] || snap.actionFeedback.status}]
+                  </span>{' '}
                   {snap.actionFeedback.message}
                 </p>
               )}

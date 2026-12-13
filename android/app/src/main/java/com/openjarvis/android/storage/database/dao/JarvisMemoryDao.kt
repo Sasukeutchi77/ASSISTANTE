@@ -55,7 +55,7 @@ interface JarvisMemoryDao {
 
     @Query("""
         SELECT m.* FROM jarvis_memories m
-        JOIN jarvis_memories_fts fts ON m.id = fts.rowid
+        JOIN jarvis_memories_fts fts ON m.rowid = fts.rowid
         WHERE jarvis_memories_fts MATCH :searchQuery AND m.enabled = 1
         ORDER BY m.importance DESC, m.updatedAt DESC
         LIMIT :limit

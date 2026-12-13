@@ -1,6 +1,7 @@
 package com.openjarvis.android.services
 
 import android.app.Activity
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,22 +29,28 @@ import androidx.core.app.NotificationCompat
 import com.openjarvis.android.MainActivity
 import com.openjarvis.android.R
 import com.openjarvis.android.logging.JarvisLogger
+import com.openjarvis.android.vision.CaptureLifecycleMachine
+import com.openjarvis.android.vision.CaptureLifecycleState
 import com.openjarvis.android.vision.ScreenChangeDetector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /**
- * Android 14+ compliant foreground MediaProjection screen capture service.
- * - NEVER starts capturing without an explicit user-granted MediaProjection result Intent.
- * - Uses ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION inside onStartCommand().
- * - Decodes ImageReader frames off the main thread via a dedicated HandlerThread.
- * - Crops exact row-stride padding and downscales frames to limit CPU/RAM consumption.
- * - Reconfigures VirtualDisplay cleanly on orientation or resolution changes.
- * - Exposes Pause / Resume / Stop actions directly in the persistent notification.
- * - Holds frames strictly in volatile RAM and releases every buffer immediately on pause/stop/destroy.
+ * Android 8–15 (API 26–35) compliant foreground MediaProjection screen capture service.
+ *
+ * Stability & ownership guarantees:
+ * - Controlled lifecycle state machine: IDLE -> STARTING -> ACTIVE <-> PAUSED -> STOPPING -> STOPPED.
+ * - Rejects overlapping capture sessions and cleanly tears down stale sessions via generation tokens.
+ * - Exclusive bitmap ownership: `latestFrame.bitmap` stays private to the service; external callers
+ *   and frame callbacks receive independent immutable copies so concurrent recycling never happens.
+ * - Safe ImageReader + row-stride extraction with strict `try/finally { image.close() }`.
+ * - Reconfigures VirtualDisplay via `resize()` + `setSurface()` on rotation/resolution changes.
+ * - Enforces foreground service start & callback registration before MediaProjection capture (API 34+).
  */
 class JarvisScreenCaptureService : Service() {
 
@@ -53,26 +60,43 @@ class JarvisScreenCaptureService : Service() {
         val height: Int,
         val orientation: String,
         val capturedAtMs: Long,
-        val isFlagSecureSuspected: Boolean
+        val isFlagSecureSuspected: Boolean,
+        val sessionGeneration: Long = 0L,
+        val sequenceNumber: Long = 0L,
+        val lumaGrid: IntArray? = null,
+        val captureDurationMs: Long = 0L
     )
 
     data class ServiceState(
+        val lifecycleState: CaptureLifecycleState = CaptureLifecycleState.IDLE,
         val isRunning: Boolean = false,
         val isPaused: Boolean = false,
         val width: Int = 0,
         val height: Int = 0,
         val orientation: String = "portrait",
+        val sessionGeneration: Long = 0L,
         val errorMessage: String? = null
     )
 
-    private var mediaProjection: MediaProjection? = null
-    private var virtualDisplay: VirtualDisplay? = null
-    private var imageReader: ImageReader? = null
-    private var captureThread: HandlerThread? = null
-    private var captureHandler: Handler? = null
+    private val lifecycleLock = Any()
 
     @Volatile
-    private var isPaused: Boolean = false
+    private var mediaProjection: MediaProjection? = null
+
+    @Volatile
+    private var virtualDisplay: VirtualDisplay? = null
+
+    @Volatile
+    private var imageReader: ImageReader? = null
+
+    @Volatile
+    private var captureThread: HandlerThread? = null
+
+    @Volatile
+    private var captureHandler: Handler? = null
+
+    private val activeGeneration = AtomicLong(0L)
+    private val frameSequence = AtomicLong(0L)
 
     @Volatile
     private var maxWidthPx: Int = DEFAULT_MAX_WIDTH
@@ -83,23 +107,16 @@ class JarvisScreenCaptureService : Service() {
     @Volatile
     private var lastFrameAcceptedAtMs: Long = 0L
 
+    @Volatile
     private var currentWidth: Int = 0
+
+    @Volatile
     private var currentHeight: Int = 0
+
+    @Volatile
     private var currentDensity: Int = DisplayMetrics.DENSITY_DEFAULT
 
-    private val projectionCallback = object : MediaProjection.Callback() {
-        override fun onStop() {
-            JarvisLogger.i(TAG, "MediaProjection revoked or stopped by system/user.")
-            stopCaptureAndSelf("Partage d'écran arrêté par l'utilisateur ou le système.")
-        }
-
-        override fun onCapturedContentResize(width: Int, height: Int) {
-            if (width > 0 && height > 0) {
-                JarvisLogger.i(TAG, "Captured content resized: ${width}x${height}")
-                reconfigureVirtualDisplay(width, height)
-            }
-        }
-    }
+    private var activeProjectionCallback: MediaProjection.Callback? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -110,78 +127,170 @@ class JarvisScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
-                val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(EXTRA_RESULT_DATA)
-                }
-                maxWidthPx = intent.getIntExtra(EXTRA_MAX_WIDTH, DEFAULT_MAX_WIDTH).coerceIn(480, 1280)
-                minFrameIntervalMs = intent.getLongExtra(EXTRA_MIN_INTERVAL_MS, DEFAULT_MIN_INTERVAL_MS).coerceIn(1000L, 30_000L)
-
-                if (resultCode != Activity.RESULT_OK || resultData == null) {
-                    JarvisLogger.w(TAG, "Rejected screen capture start without valid MediaProjection consent.")
-                    _state.value = ServiceState(
-                        isRunning = false,
-                        errorMessage = "Autorisation MediaProjection absente ou refusée."
-                    )
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-
-                startMediaProjectionForeground(paused = false)
-                initializeProjection(resultCode, resultData)
-            }
-
-            ACTION_PAUSE -> {
-                isPaused = true
-                clearLatestFrame()
-                updateNotification(paused = true)
-                _state.value = _state.value.copy(isPaused = true)
-                onSessionStatusChanged?.invoke(true, false)
-            }
-
-            ACTION_RESUME -> {
-                if (mediaProjection != null) {
-                    isPaused = false
-                    lastFrameAcceptedAtMs = 0L
-                    updateNotification(paused = false)
-                    _state.value = _state.value.copy(isPaused = false)
-                    onSessionStatusChanged?.invoke(false, false)
-                }
-            }
-
-            ACTION_UPDATE_CONFIG -> {
-                maxWidthPx = intent.getIntExtra(EXTRA_MAX_WIDTH, maxWidthPx).coerceIn(480, 1280)
-                minFrameIntervalMs = intent.getLongExtra(EXTRA_MIN_INTERVAL_MS, minFrameIntervalMs).coerceIn(1000L, 30_000L)
-                if (mediaProjection != null) {
-                    val (w, h, _) = readDisplaySize()
-                    reconfigureVirtualDisplay(w, h)
-                }
-            }
-
-            ACTION_CAPTURE_NOW -> {
-                if (mediaProjection != null && !isPaused) {
-                    lastFrameAcceptedAtMs = 0L
-                }
-            }
-
-            ACTION_STOP -> {
-                stopCaptureAndSelf(null)
+            ACTION_START -> handleActionStart(intent)
+            ACTION_PAUSE -> handleActionPause()
+            ACTION_RESUME -> handleActionResume()
+            ACTION_UPDATE_CONFIG -> handleActionUpdateConfig(intent)
+            ACTION_CAPTURE_NOW -> handleActionCaptureNow()
+            ACTION_STOP -> stopCaptureAndSelf(reason = null, stopService = true)
+            null -> {
+                // Unexpected restart by system with null intent without MediaProjection consent
+                JarvisLogger.w(TAG, "Service restarted without MediaProjection intent; stopping cleanly.")
+                stopCaptureAndSelf("Session interrompue par le système.", stopService = true)
             }
         }
         return START_NOT_STICKY
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (mediaProjection != null) {
+    private fun handleActionStart(intent: Intent) {
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+        val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        maxWidthPx = intent.getIntExtra(EXTRA_MAX_WIDTH, DEFAULT_MAX_WIDTH).coerceIn(480, 1280)
+        minFrameIntervalMs = intent.getLongExtra(EXTRA_MIN_INTERVAL_MS, DEFAULT_MIN_INTERVAL_MS).coerceIn(1000L, 30_000L)
+
+        if (resultCode != Activity.RESULT_OK || resultData == null) {
+            JarvisLogger.w(TAG, "Rejected screen capture start without valid MediaProjection consent.")
+            synchronized(lifecycleLock) {
+                if (!lifecycleMachine.isSessionBusy()) {
+                    publishServiceState(
+                        ServiceState(
+                            lifecycleState = CaptureLifecycleState.IDLE,
+                            isRunning = false,
+                            errorMessage = "Autorisation MediaProjection absente ou refusée."
+                        )
+                    )
+                }
+            }
+            if (!lifecycleMachine.isSessionBusy()) {
+                stopForegroundCompat()
+                stopSelf()
+            }
+            return
+        }
+
+        val newGen: Long = synchronized(lifecycleLock) {
+            if (lifecycleMachine.isSessionBusy()) {
+                JarvisLogger.i(TAG, "Existing capture session detected (${lifecycleMachine.currentState}); tearing down before restart.")
+                teardownResourcesLocked(reason = "Remplacement par une nouvelle session.")
+            }
+            lifecycleMachine.tryStart("Démarrage MediaProjection") ?: return
+        }
+
+        activeGeneration.set(newGen)
+        frameSequence.set(0L)
+        lastFrameAcceptedAtMs = 0L
+
+        publishServiceState(
+            ServiceState(
+                lifecycleState = CaptureLifecycleState.STARTING,
+                isRunning = false,
+                isPaused = false,
+                sessionGeneration = newGen,
+                errorMessage = null
+            )
+        )
+        notifyLifecycleCallbacks(CaptureLifecycleState.STARTING, newGen, null)
+
+        // Android 14+ (API 34+) strictly requires calling startForeground(..., MEDIA_PROJECTION)
+        // BEFORE calling MediaProjectionManager.getMediaProjection().
+        try {
+            startMediaProjectionForeground(paused = false)
+        } catch (e: Exception) {
+            val msg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                "Service au premier plan refusé par Android (${e.javaClass.simpleName})."
+            } else {
+                "Impossible de démarrer le service de capture au premier plan : ${e.javaClass.simpleName}."
+            }
+            JarvisLogger.e(TAG, msg, e)
+            failStartupAndStop(newGen, msg)
+            return
+        }
+
+        initializeProjection(newGen, resultCode, resultData)
+    }
+
+    private fun handleActionPause() {
+        val gen: Long
+        synchronized(lifecycleLock) {
+            if (!lifecycleMachine.tryPause()) return
+            gen = lifecycleMachine.sessionGeneration
+        }
+        clearLatestFrame()
+        updateNotificationSafe(paused = true)
+        publishServiceState(
+            _state.value.copy(
+                lifecycleState = CaptureLifecycleState.PAUSED,
+                isRunning = true,
+                isPaused = true,
+                sessionGeneration = gen
+            )
+        )
+        onSessionStatusChanged?.invoke(true, false)
+        notifyLifecycleCallbacks(CaptureLifecycleState.PAUSED, gen, null)
+    }
+
+    private fun handleActionResume() {
+        val gen: Long
+        synchronized(lifecycleLock) {
+            if (mediaProjection == null || virtualDisplay == null) {
+                JarvisLogger.w(TAG, "Cannot resume capture: MediaProjection no longer active.")
+                return
+            }
+            if (!lifecycleMachine.tryResume()) return
+            gen = lifecycleMachine.sessionGeneration
+        }
+        lastFrameAcceptedAtMs = 0L
+        updateNotificationSafe(paused = false)
+        publishServiceState(
+            _state.value.copy(
+                lifecycleState = CaptureLifecycleState.ACTIVE,
+                isRunning = true,
+                isPaused = false,
+                sessionGeneration = gen,
+                errorMessage = null
+            )
+        )
+        onSessionStatusChanged?.invoke(false, false)
+        notifyLifecycleCallbacks(CaptureLifecycleState.ACTIVE, gen, null)
+    }
+
+    private fun handleActionUpdateConfig(intent: Intent) {
+        maxWidthPx = intent.getIntExtra(EXTRA_MAX_WIDTH, maxWidthPx).coerceIn(480, 1280)
+        minFrameIntervalMs = intent.getLongExtra(EXTRA_MIN_INTERVAL_MS, minFrameIntervalMs).coerceIn(1000L, 30_000L)
+        val gen = activeGeneration.get()
+        if (mediaProjection != null && (lifecycleMachine.currentState == CaptureLifecycleState.ACTIVE || lifecycleMachine.currentState == CaptureLifecycleState.PAUSED)) {
             val (w, h, density) = readDisplaySize()
             currentDensity = density
-            reconfigureVirtualDisplay(w, h)
+            reconfigureVirtualDisplay(w, h, gen)
         }
+    }
+
+    private fun handleActionCaptureNow() {
+        if (lifecycleMachine.canCaptureFrames() && mediaProjection != null) {
+            lastFrameAcceptedAtMs = 0L
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val state = lifecycleMachine.currentState
+        val gen = activeGeneration.get()
+        if (mediaProjection != null && (state == CaptureLifecycleState.ACTIVE || state == CaptureLifecycleState.PAUSED)) {
+            val (w, h, density) = readDisplaySize()
+            currentDensity = density
+            reconfigureVirtualDisplay(w, h, gen)
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        JarvisLogger.i(TAG, "App task removed; releasing screen capture session cleanly.")
+        stopCaptureAndSelf("Capture arrêtée suite à la fermeture de l'application.", stopService = true)
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun startMediaProjectionForeground(paused: Boolean) {
@@ -197,61 +306,186 @@ class JarvisScreenCaptureService : Service() {
         }
     }
 
-    private fun initializeProjection(resultCode: Int, resultData: Intent) {
+    private fun initializeProjection(expectedGen: Long, resultCode: Int, resultData: Intent) {
         try {
-            releaseProjectionResources()
             ensureCaptureThread()
+            val handler = captureHandler
+            if (handler == null) {
+                failStartupAndStop(expectedGen, "Thread de capture indisponible.")
+                return
+            }
+
+            if (lifecycleMachine.currentState != CaptureLifecycleState.STARTING || activeGeneration.get() != expectedGen) {
+                failStartupAndStop(expectedGen, "Démarrage annulé avant initialisation MediaProjection.")
+                return
+            }
 
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val projection = manager.getMediaProjection(resultCode, resultData)
             if (projection == null) {
-                stopCaptureAndSelf("Impossible d'obtenir la session MediaProjection.")
+                failStartupAndStop(expectedGen, "Impossible d'obtenir la session MediaProjection.")
                 return
             }
-            mediaProjection = projection
-            projection.registerCallback(projectionCallback, captureHandler)
+
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    if (activeGeneration.get() != expectedGen) return
+                    JarvisLogger.i(TAG, "MediaProjection revoked or stopped by system/user (gen=$expectedGen).")
+                    stopCaptureAndSelf("Partage d'écran interrompu par l'utilisateur ou le système.", stopService = true)
+                }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    if (activeGeneration.get() != expectedGen) return
+                    if (width > 0 && height > 0) {
+                        JarvisLogger.i(TAG, "Captured content resized: ${width}x${height}")
+                        reconfigureVirtualDisplay(width, height, expectedGen)
+                    }
+                }
+            }
+
+            // Mandatory on Android 14+ BEFORE createVirtualDisplay
+            projection.registerCallback(callback, handler)
 
             val (rawW, rawH, density) = readDisplaySize()
             currentDensity = density
-            isPaused = false
-            setupVirtualDisplay(rawW, rawH)
-            JarvisLogger.i(TAG, "Screen capture active (${currentWidth}x${currentHeight}, density=$currentDensity).")
+
+            synchronized(lifecycleLock) {
+                if (lifecycleMachine.currentState != CaptureLifecycleState.STARTING || activeGeneration.get() != expectedGen) {
+                    try {
+                        projection.unregisterCallback(callback)
+                        projection.stop()
+                    } catch (_: Exception) {
+                    }
+                    return
+                }
+                mediaProjection = projection
+                activeProjectionCallback = callback
+                setupVirtualDisplayLocked(rawW, rawH, expectedGen)
+                if (!lifecycleMachine.markActive(expectedGen)) {
+                    teardownResourcesLocked("Transition vers ACTIVE invalide.")
+                    return
+                }
+            }
+
+            val orientation = if (currentWidth > currentHeight) "landscape" else "portrait"
+            publishServiceState(
+                ServiceState(
+                    lifecycleState = CaptureLifecycleState.ACTIVE,
+                    isRunning = true,
+                    isPaused = false,
+                    width = currentWidth,
+                    height = currentHeight,
+                    orientation = orientation,
+                    sessionGeneration = expectedGen,
+                    errorMessage = null
+                )
+            )
+            onSessionStatusChanged?.invoke(false, false)
+            notifyLifecycleCallbacks(CaptureLifecycleState.ACTIVE, expectedGen, null)
+            JarvisLogger.i(TAG, "Screen capture active (${currentWidth}x${currentHeight}, density=$currentDensity, gen=$expectedGen).")
+        } catch (e: SecurityException) {
+            JarvisLogger.e(TAG, "MediaProjection security failure", e)
+            failStartupAndStop(expectedGen, "Permission MediaProjection refusée ou expirée.")
         } catch (e: Exception) {
             JarvisLogger.e(TAG, "Failed to initialize MediaProjection", e)
-            stopCaptureAndSelf("Erreur MediaProjection : ${e.message}")
+            failStartupAndStop(expectedGen, "Erreur MediaProjection : ${e.javaClass.simpleName}")
         }
     }
 
-    private fun reconfigureVirtualDisplay(rawWidth: Int, rawHeight: Int) {
-        val (targetW, targetH) = computeScaledSize(rawWidth, rawHeight, maxWidthPx)
-        if (targetW == currentWidth && targetH == currentHeight && virtualDisplay != null) {
-            return
+    private fun failStartupAndStop(expectedGen: Long, message: String) {
+        synchronized(lifecycleLock) {
+            if (activeGeneration.get() == expectedGen) {
+                teardownResourcesLocked(message)
+            }
         }
-        captureHandler?.post {
-            try {
-                virtualDisplay?.release()
-                virtualDisplay = null
-                imageReader?.setOnImageAvailableListener(null, null)
-                imageReader?.close()
-                imageReader = null
-                setupVirtualDisplay(rawWidth, rawHeight)
-            } catch (e: Exception) {
-                JarvisLogger.e(TAG, "Failed to resize VirtualDisplay", e)
+        publishServiceState(
+            ServiceState(
+                lifecycleState = CaptureLifecycleState.STOPPED,
+                isRunning = false,
+                isPaused = false,
+                sessionGeneration = expectedGen,
+                errorMessage = message
+            )
+        )
+        onSessionStatusChanged?.invoke(false, true)
+        notifyLifecycleCallbacks(CaptureLifecycleState.STOPPED, expectedGen, message)
+        stopForegroundCompat()
+        stopSelf()
+    }
+
+    private fun reconfigureVirtualDisplay(rawWidth: Int, rawHeight: Int, expectedGen: Long) {
+        val (targetW, targetH) = computeScaledSize(rawWidth, rawHeight, maxWidthPx)
+        val handler = captureHandler ?: return
+        handler.post {
+            synchronized(lifecycleLock) {
+                val state = lifecycleMachine.currentState
+                if (activeGeneration.get() != expectedGen ||
+                    (state != CaptureLifecycleState.ACTIVE && state != CaptureLifecycleState.PAUSED)
+                ) {
+                    return@post
+                }
+                if (targetW == currentWidth && targetH == currentHeight && virtualDisplay != null && imageReader != null) {
+                    return@post
+                }
+                try {
+                    clearLatestFrame()
+                    val oldReader = imageReader
+                    val newReader = createConfiguredImageReader(targetW, targetH, expectedGen, handler)
+                    imageReader = newReader
+                    currentWidth = targetW
+                    currentHeight = targetH
+
+                    val existingDisplay = virtualDisplay
+                    if (existingDisplay != null) {
+                        existingDisplay.resize(targetW, targetH, currentDensity)
+                        existingDisplay.setSurface(newReader.surface)
+                    } else {
+                        val projection = mediaProjection ?: run {
+                            newReader.close()
+                            imageReader = oldReader
+                            return@post
+                        }
+                        virtualDisplay = projection.createVirtualDisplay(
+                            VIRTUAL_DISPLAY_NAME,
+                            targetW,
+                            targetH,
+                            currentDensity,
+                            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                            newReader.surface,
+                            null,
+                            handler
+                        )
+                    }
+
+                    try {
+                        oldReader?.setOnImageAvailableListener(null, null)
+                        oldReader?.close()
+                    } catch (_: Exception) {
+                    }
+
+                    val orientation = if (targetW > targetH) "landscape" else "portrait"
+                    publishServiceState(
+                        _state.value.copy(
+                            width = targetW,
+                            height = targetH,
+                            orientation = orientation
+                        )
+                    )
+                } catch (e: Exception) {
+                    JarvisLogger.e(TAG, "Failed to resize VirtualDisplay", e)
+                }
             }
         }
     }
 
-    private fun setupVirtualDisplay(rawWidth: Int, rawHeight: Int) {
+    private fun setupVirtualDisplayLocked(rawWidth: Int, rawHeight: Int, expectedGen: Long) {
         val projection = mediaProjection ?: return
+        val handler = captureHandler ?: return
         val (targetW, targetH) = computeScaledSize(rawWidth, rawHeight, maxWidthPx)
         currentWidth = targetW
         currentHeight = targetH
-        val orientation = if (targetW > targetH) "landscape" else "portrait"
 
-        val reader = ImageReader.newInstance(targetW, targetH, PixelFormat.RGBA_8888, 2)
-        reader.setOnImageAvailableListener({ r ->
-            handleAvailableImage(r)
-        }, captureHandler)
+        val reader = createConfiguredImageReader(targetW, targetH, expectedGen, handler)
         imageReader = reader
 
         virtualDisplay = projection.createVirtualDisplay(
@@ -262,31 +496,46 @@ class JarvisScreenCaptureService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             reader.surface,
             null,
-            captureHandler
-        )
-
-        _state.value = ServiceState(
-            isRunning = true,
-            isPaused = isPaused,
-            width = targetW,
-            height = targetH,
-            orientation = orientation,
-            errorMessage = null
+            handler
         )
     }
 
-    private fun handleAvailableImage(reader: ImageReader) {
+    private fun createConfiguredImageReader(
+        width: Int,
+        height: Int,
+        expectedGen: Long,
+        handler: Handler
+    ): ImageReader {
+        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        reader.setOnImageAvailableListener({ r ->
+            handleAvailableImage(r, expectedGen)
+        }, handler)
+        return reader
+    }
+
+    private fun handleAvailableImage(reader: ImageReader, expectedGen: Long) {
         val image: Image = try {
             reader.acquireLatestImage() ?: return
+        } catch (_: IllegalStateException) {
+            return
         } catch (_: Exception) {
             return
         }
 
+        var localBitmap: Bitmap? = null
+        val startNs = System.nanoTime()
         try {
-            if (isPaused) return
+            if (activeGeneration.get() != expectedGen ||
+                !lifecycleMachine.canCaptureFrames() ||
+                reader !== imageReader
+            ) {
+                return
+            }
+
             val now = System.currentTimeMillis()
-            if (now - lastFrameAcceptedAtMs < minFrameIntervalMs) return
-            lastFrameAcceptedAtMs = now
+            if (now - lastFrameAcceptedAtMs < minFrameIntervalMs) {
+                return
+            }
 
             val plane = image.planes.firstOrNull() ?: return
             val buffer = plane.buffer
@@ -296,44 +545,134 @@ class JarvisScreenCaptureService : Service() {
             val imgHeight = image.height
             if (pixelStride <= 0 || imgWidth <= 0 || imgHeight <= 0) return
 
-            val rowPadding = rowStride - pixelStride * imgWidth
-            val paddedWidth = imgWidth + rowPadding / pixelStride
-            val paddedBitmap = Bitmap.createBitmap(paddedWidth, imgHeight, Bitmap.Config.ARGB_8888)
-            paddedBitmap.copyPixelsFromBuffer(buffer)
-
-            val cropped = if (paddedWidth != imgWidth) {
-                val clean = Bitmap.createBitmap(paddedBitmap, 0, 0, imgWidth, imgHeight)
-                paddedBitmap.recycle()
-                clean
-            } else {
-                paddedBitmap
+            buffer.rewind()
+            val expectedMinBytes = rowStride * (imgHeight - 1) + imgWidth * pixelStride
+            if (buffer.remaining() < expectedMinBytes) {
+                return
             }
 
-            val isBlack = ScreenChangeDetector.isUniformlyBlack(cropped)
+            localBitmap = extractCleanBitmapFromBuffer(buffer, imgWidth, imgHeight, pixelStride, rowStride)
+                ?: return
+
+            // Re-verify active session right before accepting/publishing the decoded bitmap
+            if (activeGeneration.get() != expectedGen || !lifecycleMachine.canCaptureFrames()) {
+                recycleQuietly(localBitmap)
+                localBitmap = null
+                return
+            }
+
+            lastFrameAcceptedAtMs = now
+            val seq = frameSequence.incrementAndGet()
+            val (lumaGrid, isBlack) = ScreenChangeDetector.computeLumaGridAndBlackCheck(localBitmap)
             val orientation = if (imgWidth > imgHeight) "landscape" else "portrait"
-            val frame = CapturedFrame(
-                bitmap = cropped,
+            val captureMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+
+            val serviceFrame = CapturedFrame(
+                bitmap = localBitmap,
                 width = imgWidth,
                 height = imgHeight,
                 orientation = orientation,
                 capturedAtMs = now,
-                isFlagSecureSuspected = isBlack
+                isFlagSecureSuspected = isBlack,
+                sessionGeneration = expectedGen,
+                sequenceNumber = seq,
+                lumaGrid = lumaGrid,
+                captureDurationMs = captureMs
             )
 
+            // Transfer ownership of `localBitmap` strictly into `latestFrame` inside `frameLock`
+            // and clone a separate immutable copy for `onFrameCaptured` so external code NEVER recycles `latestFrame`.
+            var listenerCopy: Bitmap? = null
             synchronized(frameLock) {
-                latestFrame?.bitmap?.let { old ->
-                    if (!old.isRecycled && old !== cropped) {
-                        old.recycle()
+                if (activeGeneration.get() != expectedGen || !lifecycleMachine.canCaptureFrames()) {
+                    recycleQuietly(localBitmap)
+                    localBitmap = null
+                    return
+                }
+                val old = latestFrame?.bitmap
+                if (old != null && old !== localBitmap && !old.isRecycled) {
+                    recycleQuietly(old)
+                }
+                latestFrame = serviceFrame
+                localBitmap = null // Ownership transferred to latestFrame
+
+                if (onFrameCaptured != null) {
+                    listenerCopy = try {
+                        serviceFrame.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    } catch (_: Exception) {
+                        null
                     }
                 }
-                latestFrame = frame
             }
-            onFrameCaptured?.invoke(frame)
+
+            val callback = onFrameCaptured
+            val copyBmp = listenerCopy
+            if (callback != null && copyBmp != null) {
+                try {
+                    callback.invoke(serviceFrame.copy(bitmap = copyBmp))
+                } catch (e: Exception) {
+                    recycleQuietly(copyBmp)
+                    JarvisLogger.w(TAG, "Frame listener threw exception: ${e.javaClass.simpleName}")
+                }
+            } else {
+                recycleQuietly(copyBmp)
+            }
+        } catch (oom: OutOfMemoryError) {
+            recycleQuietly(localBitmap)
+            clearLatestFrame()
+            JarvisLogger.w(TAG, "OOM during screen frame extraction; frame dropped safely.")
         } catch (e: Exception) {
-            JarvisLogger.w(TAG, "Frame capture skipped: ${e.message}")
+            recycleQuietly(localBitmap)
+            JarvisLogger.w(TAG, "Frame capture skipped: ${e.javaClass.simpleName}")
         } finally {
-            image.close()
+            try {
+                image.close()
+            } catch (_: Exception) {
+            }
         }
+    }
+
+    private fun extractCleanBitmapFromBuffer(
+        buffer: ByteBuffer,
+        imgWidth: Int,
+        imgHeight: Int,
+        pixelStride: Int,
+        rowStride: Int
+    ): Bitmap? {
+        val rowBytes = imgWidth * pixelStride
+        val rowPadding = rowStride - rowBytes
+        if (rowPadding == 0) {
+            val clean = Bitmap.createBitmap(imgWidth, imgHeight, Bitmap.Config.ARGB_8888)
+            clean.copyPixelsFromBuffer(buffer)
+            return clean
+        }
+
+        if (rowPadding > 0 && rowPadding % pixelStride == 0) {
+            val paddedWidth = imgWidth + rowPadding / pixelStride
+            var paddedBitmap: Bitmap? = null
+            return try {
+                paddedBitmap = Bitmap.createBitmap(paddedWidth, imgHeight, Bitmap.Config.ARGB_8888)
+                paddedBitmap.copyPixelsFromBuffer(buffer)
+                Bitmap.createBitmap(paddedBitmap, 0, 0, imgWidth, imgHeight)
+            } finally {
+                recycleQuietly(paddedBitmap)
+            }
+        }
+
+        // Unaligned rowStride fallback: compact row-by-row copy avoids BufferUnderflowException
+        val compact = ByteBuffer.allocateDirect(rowBytes * imgHeight)
+        val rowScratch = ByteArray(rowBytes)
+        for (row in 0 until imgHeight) {
+            buffer.position(row * rowStride)
+            buffer.get(rowScratch, 0, rowBytes)
+            compact.put(rowScratch)
+        }
+        compact.rewind()
+        val clean = Bitmap.createBitmap(imgWidth, imgHeight, Bitmap.Config.ARGB_8888)
+        clean.copyPixelsFromBuffer(compact)
+        return clean
     }
 
     private fun readDisplaySize(): Triple<Int, Int, Int> {
@@ -351,18 +690,27 @@ class JarvisScreenCaptureService : Service() {
     }
 
     private fun ensureCaptureThread() {
-        if (captureThread == null || captureThread?.isAlive == false) {
-            captureThread = HandlerThread("JarvisScreenCaptureThread").apply { start() }
-            captureHandler = Handler(captureThread!!.looper)
+        synchronized(lifecycleLock) {
+            if (captureThread == null || captureThread?.isAlive == false) {
+                val thread = HandlerThread("JarvisScreenCaptureThread").apply { start() }
+                captureThread = thread
+                captureHandler = Handler(thread.looper)
+            }
         }
     }
 
-    private fun releaseProjectionResources() {
-        try {
-            virtualDisplay?.release()
-        } catch (_: Exception) {
+    private fun teardownResourcesLocked(reason: String?) {
+        val wasBusy = lifecycleMachine.isSessionBusy()
+        if (wasBusy) {
+            lifecycleMachine.beginStop(reason)
         }
-        virtualDisplay = null
+
+        val genBefore = activeGeneration.get()
+        // Invalidate current generation immediately so queued ImageReader/Handler runnables exit immediately
+        activeGeneration.compareAndSet(genBefore, genBefore + 1L)
+        lastFrameAcceptedAtMs = 0L
+        currentWidth = 0
+        currentHeight = 0
 
         try {
             imageReader?.setOnImageAvailableListener(null, null)
@@ -372,34 +720,91 @@ class JarvisScreenCaptureService : Service() {
         imageReader = null
 
         try {
-            mediaProjection?.unregisterCallback(projectionCallback)
-            mediaProjection?.stop()
+            virtualDisplay?.setSurface(null)
+            virtualDisplay?.release()
         } catch (_: Exception) {
         }
+        virtualDisplay = null
+
+        val proj = mediaProjection
+        val cb = activeProjectionCallback
         mediaProjection = null
+        activeProjectionCallback = null
+        if (proj != null) {
+            if (cb != null) {
+                try {
+                    proj.unregisterCallback(cb)
+                } catch (_: Exception) {
+                }
+            }
+            try {
+                proj.stop()
+            } catch (_: Exception) {
+            }
+        }
 
         clearLatestFrame()
-    }
+        lifecycleMachine.completeStop(reason)
 
-    private fun stopCaptureAndSelf(reason: String?) {
-        releaseProjectionResources()
-        captureThread?.quitSafely()
+        val threadToQuit = captureThread
         captureThread = null
         captureHandler = null
-        isPaused = false
-        _state.value = ServiceState(isRunning = false, isPaused = false, errorMessage = reason)
-        onSessionStatusChanged?.invoke(false, true)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (threadToQuit != null) {
+            try {
+                threadToQuit.quitSafely()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun stopCaptureAndSelf(reason: String?, stopService: Boolean) {
+        val genSnapshot: Long
+        val shouldNotify: Boolean
+        synchronized(lifecycleLock) {
+            val prevState = lifecycleMachine.currentState
+            shouldNotify = prevState != CaptureLifecycleState.STOPPED && prevState != CaptureLifecycleState.IDLE
+            genSnapshot = lifecycleMachine.sessionGeneration
+            teardownResourcesLocked(reason)
+        }
+
+        publishServiceState(
+            ServiceState(
+                lifecycleState = CaptureLifecycleState.STOPPED,
+                isRunning = false,
+                isPaused = false,
+                width = 0,
+                height = 0,
+                sessionGeneration = genSnapshot,
+                errorMessage = reason
+            )
+        )
+
+        if (shouldNotify) {
+            onSessionStatusChanged?.invoke(false, true)
+            notifyLifecycleCallbacks(CaptureLifecycleState.STOPPED, genSnapshot, reason)
+        }
+
+        stopForegroundCompat()
+        if (stopService) {
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
-        releaseProjectionResources()
-        captureThread?.quitSafely()
-        captureThread = null
-        captureHandler = null
-        _state.value = ServiceState(isRunning = false, isPaused = false)
+        stopCaptureAndSelf("Service de capture arrêté.", stopService = false)
         super.onDestroy()
+    }
+
+    private fun stopForegroundCompat() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun createNotificationChannel() {
@@ -413,13 +818,16 @@ class JarvisScreenCaptureService : Service() {
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            manager?.createNotificationChannel(channel)
         }
     }
 
-    private fun updateNotification(paused: Boolean) {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(paused))
+    private fun updateNotificationSafe(paused: Boolean) {
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.notify(NOTIFICATION_ID, buildNotification(paused))
+        } catch (_: Exception) {
+        }
     }
 
     private fun buildNotification(paused: Boolean): Notification {
@@ -490,6 +898,7 @@ class JarvisScreenCaptureService : Service() {
         const val EXTRA_MIN_INTERVAL_MS = "extra_min_interval_ms"
 
         private val frameLock = Any()
+        private val lifecycleMachine = CaptureLifecycleMachine()
 
         @Volatile
         private var latestFrame: CapturedFrame? = null
@@ -500,8 +909,22 @@ class JarvisScreenCaptureService : Service() {
         @Volatile
         var onSessionStatusChanged: ((paused: Boolean, stopped: Boolean) -> Unit)? = null
 
+        @Volatile
+        var onLifecycleChanged: ((CaptureLifecycleState, Long, String?) -> Unit)? = null
+
         private val _state = MutableStateFlow(ServiceState())
         val state: StateFlow<ServiceState> = _state.asStateFlow()
+
+        private fun publishServiceState(newState: ServiceState) {
+            _state.value = newState
+        }
+
+        private fun notifyLifecycleCallbacks(state: CaptureLifecycleState, gen: Long, reason: String?) {
+            try {
+                onLifecycleChanged?.invoke(state, gen, reason)
+            } catch (_: Exception) {
+            }
+        }
 
         fun start(context: Context, resultCode: Int, data: Intent, maxWidthPx: Int, minIntervalMs: Long) {
             val intent = Intent(context, JarvisScreenCaptureService::class.java).apply {
@@ -519,38 +942,85 @@ class JarvisScreenCaptureService : Service() {
         }
 
         fun sendAction(context: Context, action: String) {
+            if (!_state.value.isRunning && action != ACTION_START) {
+                return
+            }
             val intent = Intent(context, JarvisScreenCaptureService::class.java).apply {
                 this.action = action
             }
-            context.startService(intent)
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                JarvisLogger.w(TAG, "sendAction($action) ignored: ${e.javaClass.simpleName}")
+            }
         }
 
         fun updateConfig(context: Context, maxWidthPx: Int, minIntervalMs: Long) {
+            if (!_state.value.isRunning) return
             val intent = Intent(context, JarvisScreenCaptureService::class.java).apply {
                 action = ACTION_UPDATE_CONFIG
                 putExtra(EXTRA_MAX_WIDTH, maxWidthPx)
                 putExtra(EXTRA_MIN_INTERVAL_MS, minIntervalMs)
             }
-            context.startService(intent)
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                JarvisLogger.w(TAG, "updateConfig ignored: ${e.javaClass.simpleName}")
+            }
         }
 
-        fun copyLatestBitmap(): CapturedFrame? = synchronized(frameLock) {
+        /**
+         * Returns an independent, non-recycled Bitmap copy exclusively owned by the caller.
+         * Returns null when the service is paused, stopping, stopped, or holds no valid frame.
+         */
+        fun copyLatestBitmap(expectedGeneration: Long? = null): CapturedFrame? = synchronized(frameLock) {
+            if (!lifecycleMachine.canCaptureFrames()) return null
             val frame = latestFrame ?: return null
+            if (expectedGeneration != null && frame.sessionGeneration != expectedGeneration) return null
             if (frame.bitmap.isRecycled) return null
             val config = frame.bitmap.config ?: Bitmap.Config.ARGB_8888
-            frame.copy(bitmap = frame.bitmap.copy(config, false))
+            return try {
+                val cloned = frame.bitmap.copy(config, false) ?: return null
+                frame.copy(bitmap = cloned)
+            } catch (_: OutOfMemoryError) {
+                null
+            } catch (_: Exception) {
+                null
+            }
         }
 
         fun clearLatestFrame() = synchronized(frameLock) {
             latestFrame?.bitmap?.let { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
+                recycleQuietly(bmp)
             }
             latestFrame = null
         }
 
+        private fun recycleQuietly(bitmap: Bitmap?) {
+            if (bitmap != null && !bitmap.isRecycled) {
+                try {
+                    bitmap.recycle()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        fun latestFrameSequence(): Long = synchronized(frameLock) {
+            latestFrame?.sequenceNumber ?: 0L
+        }
+
         fun encodeBitmapToJpegBase64(bitmap: Bitmap, quality: Int = 68): String {
-            val stream = ByteArrayOutputStream()
+            if (bitmap.isRecycled) return ""
+            val stream = ByteArrayOutputStream(32 * 1024)
             bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 88), stream)
+            val bytes = stream.toByteArray()
+            return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        }
+
+        fun encodeBitmapToPngBase64(bitmap: Bitmap): String {
+            if (bitmap.isRecycled) return ""
+            val stream = ByteArrayOutputStream(48 * 1024)
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             val bytes = stream.toByteArray()
             return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         }

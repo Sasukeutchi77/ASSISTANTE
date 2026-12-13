@@ -1,38 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import {
   MessageSquare,
   MessageCircle,
   Plus,
-  BarChart3,
   Brain,
   Settings,
   Search,
   PanelLeftClose,
   PanelLeft,
-  Cpu,
-  Rocket,
-  Bot,
+  Monitor,
+  Smartphone,
+  Zap,
   Sun,
   Moon,
-  Monitor,
-  Loader2,
-  ScrollText,
-  Database,
-  Eye,
-  Smartphone,
-  Home,
-  Zap,
-  Globe,
-  Sparkles,
-  Compass,
-  BrainCircuit,
-  CalendarClock,
-  Activity,
-  Shield,
-  ShieldCheck,
-  ChevronDown,
-  ChevronRight,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
@@ -47,10 +28,6 @@ export function Sidebar() {
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const createConversation = useAppStore((s) => s.createConversation);
   const selectedModel = useAppStore((s) => s.selectedModel);
-  const serverInfo = useAppStore((s) => s.serverInfo);
-  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
-  const modelLoading = useAppStore((s) => s.modelLoading);
-  const deepResearch = useAppStore((s) => s.deepResearch);
 
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -58,59 +35,40 @@ export function Sidebar() {
   const ThemeIcon = settings.theme === 'light' ? Sun : settings.theme === 'dark' ? Moon : Monitor;
   const nextTheme = settings.theme === 'light' ? 'dark' : settings.theme === 'dark' ? 'system' : 'light';
 
-  const messages = useAppStore((s) => s.messages);
-  const handleNewChat = () => {
-    if (messages.length === 0) {
-      navigate('/');
-      return;
+  const closeIfMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && sidebarOpen) {
+      toggleSidebar();
     }
-    createConversation(selectedModel);
-    navigate('/');
   };
 
-  const primaryNavItems = [
+  const messages = useAppStore((s) => s.messages);
+  const handleNewChat = () => {
+    if (messages.length > 0) {
+      createConversation(selectedModel);
+    }
+    navigate('/');
+    closeIfMobile();
+  };
+
+  const navItems = [
     { path: '/', icon: MessageSquare, label: 'Assistant' },
+    { path: '/communications', icon: MessageCircle, label: 'Messages & Appels' },
     { path: '/screen-vision', icon: Monitor, label: 'Screen Vision' },
-    { path: '/vision', icon: Eye, label: 'Vision & Caméra' },
+    { path: '/automations', icon: Zap, label: 'Routines & Tâches' },
     { path: '/memory', icon: Brain, label: 'Mémoire' },
-    { path: '/automations', icon: Zap, label: 'Automatisations' },
-    { path: '/android', icon: Smartphone, label: 'Appareil & Domotique' },
+    { path: '/android', icon: Smartphone, label: 'Téléphone' },
     { path: '/settings', icon: Settings, label: 'Paramètres' },
   ];
-
-  const secondaryNavItems = [
-    { path: '/communications', icon: MessageCircle, label: 'Messages & Notifs' },
-    { path: '/search', icon: Globe, label: 'Recherche Web' },
-    { path: '/smart-home', icon: Home, label: 'Domotique' },
-    { path: '/routines', icon: Zap, label: 'Routines' },
-    { path: '/tasks', icon: CalendarClock, label: 'Tâches & Superviseur' },
-    { path: '/macros', icon: Sparkles, label: 'Mots-Clés Vocaux' },
-    { path: '/shortcuts', icon: BrainCircuit, label: 'Raccourcis & Habitudes' },
-    { path: '/proactive', icon: Compass, label: 'JARVIS Proactif' },
-    { path: '/context', icon: Compass, label: 'Contexte' },
-    { path: '/security', icon: Shield, label: 'Sécurité' },
-    { path: '/agents', icon: Bot, label: 'Agents' },
-    { path: '/data-sources', icon: Database, label: 'Sources de données' },
-    { path: '/dashboard', icon: BarChart3, label: 'Tableau de bord' },
-    { path: '/diagnostics', icon: Activity, label: 'Diagnostics' },
-    { path: '/audit', icon: ShieldCheck, label: 'Audit système' },
-    { path: '/logs', icon: ScrollText, label: 'Journaux' },
-    { path: '/get-started', icon: Rocket, label: 'Guide' },
-  ];
-
-  const isSecondaryActive = secondaryNavItems.some((item) => item.path === location.pathname);
-  const [moreToolsOpen, setMoreToolsOpen] = useState(isSecondaryActive);
-
-  useEffect(() => {
-    if (isSecondaryActive) setMoreToolsOpen(true);
-  }, [isSecondaryActive]);
 
   const renderNavButton = (item: { path: string; icon: any; label: string }) => {
     const isActive = location.pathname === item.path;
     return (
       <button
         key={item.path}
-        onClick={() => navigate(item.path)}
+        onClick={() => {
+          navigate(item.path);
+          closeIfMobile();
+        }}
         className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer whitespace-nowrap"
         style={{
           background: isActive ? 'var(--color-accent-subtle)' : 'transparent',
@@ -145,14 +103,23 @@ export function Sidebar() {
       {!sidebarOpen && (
         <button
           onClick={toggleSidebar}
-          className="fixed top-3 left-3 z-30 p-2 rounded-lg transition-colors cursor-pointer"
+          className="fixed top-2 left-3 z-40 p-1.5 rounded-lg transition-colors cursor-pointer border border-slate-800/80"
           style={{ color: 'var(--color-text-secondary)', background: 'var(--color-bg-secondary)' }}
           onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
           title="Ouvrir le menu"
+          aria-label="Ouvrir le menu"
         >
           <PanelLeft size={18} />
         </button>
+      )}
+
+      {sidebarOpen && (
+        <div
+          onClick={toggleSidebar}
+          className="fixed inset-0 bg-black/50 z-20 md:hidden"
+          aria-hidden="true"
+        />
       )}
 
       <aside
@@ -172,7 +139,10 @@ export function Sidebar() {
           {/* Header */}
           <div className="flex items-center justify-between px-3 pt-3 pb-2">
             <div
-              onClick={() => navigate('/')}
+              onClick={() => {
+                navigate('/');
+                closeIfMobile();
+              }}
               className="flex items-center gap-2 cursor-pointer select-none group"
             >
               <img
@@ -219,37 +189,6 @@ export function Sidebar() {
             </div>
           </div>
 
-          {/* Quick Jump / Command Palette */}
-          <button
-            onClick={() => setCommandPaletteOpen(true)}
-            className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer"
-            style={{
-              background: 'var(--color-bg-secondary)',
-              color: 'var(--color-text-secondary)',
-              border: '1px solid var(--color-border)',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
-          >
-            {modelLoading ? (
-              <Loader2 size={14} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
-            ) : (
-              <Cpu size={14} />
-            )}
-            <span
-              className="flex-1 truncate text-left"
-              style={{ color: deepResearch ? 'var(--color-accent)' : 'var(--color-text)' }}
-            >
-              {deepResearch ? 'Recherche approfondie' : selectedModel || serverInfo?.model || 'Accès rapide'}
-            </span>
-            <kbd
-              className="text-[10px] px-1.5 py-0.5 rounded font-mono"
-              style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text-tertiary)' }}
-            >
-              ⌘K
-            </kbd>
-          </button>
-
           {/* Search chats */}
           <div className="px-3 mb-2">
             <div
@@ -273,30 +212,12 @@ export function Sidebar() {
             <ConversationList searchQuery={searchQuery} />
           </div>
 
-          {/* Clean Primary Navigation + Collapsible More Tools */}
+          {/* Essential Navigation */}
           <nav
-            className="px-2 pb-3 pt-2 flex flex-col gap-0.5 max-h-[55%] overflow-y-auto"
+            className="px-2 pb-3 pt-2 flex flex-col gap-0.5"
             style={{ borderTop: '1px solid var(--color-border)' }}
           >
-            {primaryNavItems.map(renderNavButton)}
-
-            <button
-              type="button"
-              onClick={() => setMoreToolsOpen((v) => !v)}
-              className="flex items-center justify-between px-3 py-2 mt-1 rounded-lg text-xs transition-colors w-full text-left cursor-pointer"
-              style={{ color: 'var(--color-text-tertiary)' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
-              <span>Plus d'outils</span>
-              {moreToolsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
-
-            {moreToolsOpen && (
-              <div className="flex flex-col gap-0.5 pl-1 pt-0.5">
-                {secondaryNavItems.map(renderNavButton)}
-              </div>
-            )}
+            {navItems.map(renderNavButton)}
           </nav>
         </div>
       </aside>

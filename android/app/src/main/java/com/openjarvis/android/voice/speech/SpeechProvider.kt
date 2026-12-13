@@ -29,6 +29,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import kotlin.math.log10
@@ -488,6 +489,11 @@ class DeepgramSpeechProvider(
             return
         }
 
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            onError(SpeechErrorCodes.ERROR_PERMISSION_DENIED, "Permission microphone (RECORD_AUDIO) requise.")
+            return
+        }
+
         val bufferSize = minBuf * 2
         try {
             audioRecord = AudioRecord(
@@ -524,7 +530,7 @@ class DeepgramSpeechProvider(
                         onRmsDbChanged(rmsDb)
 
                         // Send audio chunk over WebSocket
-                        val byteString = ByteString.of(rawBuffer, 0, bytesRead)
+                        val byteString = rawBuffer.toByteString(0, bytesRead)
                         ws.send(byteString)
                     } else if (bytesRead < 0) {
                         JarvisLogger.w("DeepgramSpeechProvider", "AudioRecord read error code: $bytesRead")

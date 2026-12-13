@@ -36,9 +36,15 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Secrets
+# Secrets & Signing Keys
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
 # ...but keep checked-in example/templates (never contain real secrets)
 !.env.example
 !**/.env.example

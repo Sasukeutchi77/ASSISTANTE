@@ -11,7 +11,6 @@ import { AudioPlayer } from './AudioPlayer';
 import { ToolCallCard } from './ToolCallCard';
 import { ResearchTimeline } from './ResearchTimeline';
 import { rehypeCitations } from '../../lib/rehype-citations';
-import { XRayFooter } from './XRayFooter';
 import { useJarvisVoice } from '../../hooks/useJarvisVoice';
 import { authorizeJarvisAction, cancelJarvisAuthorization } from '../../lib/api';
 import { useAppStore } from '../../lib/store';
@@ -22,6 +21,33 @@ function stripThinkTags(text: string): string {
   let cleaned = text.replace(/<think>[\s\S]*?<\/think>\s*/gi, '');
   cleaned = cleaned.replace(/^[\s\S]*?<\/think>\s*/i, '');
   return cleaned.trim();
+}
+
+function safeUrlTransform(url: string): string {
+  const trimmed = (url || '').replace(/[\u0000-\u0020\u007F]/g, '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') || trimmed.startsWith('#')) {
+    return trimmed.startsWith('//') ? '' : trimmed;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('mailto:')) {
+    return trimmed;
+  }
+  return '';
+}
+
+function isSafeImageSrc(src: string): boolean {
+  const trimmed = (src || '').trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('blob:')) {
+    return true;
+  }
+  if (lower.startsWith('/') && !lower.startsWith('//')) {
+    return true;
+  }
+  // Allow raster data URLs only; block SVG / scriptable data URLs
+  return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(trimmed);
 }
 
 interface Props {
@@ -126,7 +152,10 @@ export function MessageBubble({ message, isLive = false }: Props) {
   }, [message.researchSources]);
 
   const rehypePlugins = useMemo(() => {
-    const base: any[] = [[rehypeHighlight, { detect: true }], rehypeKatex];
+    const base: any[] = [
+      [rehypeHighlight, { detect: true }],
+      [rehypeKatex, { strict: false, trust: false }],
+    ];
     if (sourcesMap.size > 0) base.push([rehypeCitations, { sources: sourcesMap }]);
     return base;
   }, [sourcesMap]);
@@ -150,7 +179,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
         {/* User Attached Images */}
         {message.images && message.images.length > 0 && (
           <div className="flex flex-wrap gap-2 justify-end mb-2 max-w-[85%]">
-            {message.images.map((img, i) => (
+            {message.images.filter(isSafeImageSrc).map((img, i) => (
               <img
                 key={i}
                 src={img}
@@ -216,8 +245,18 @@ export function MessageBubble({ message, isLive = false }: Props) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkMath]}
             rehypePlugins={rehypePlugins}
+            urlTransform={safeUrlTransform}
             components={{
               pre: CodeBlockPre,
+              a: ({ href, children, ...props }) => {
+                const safeHref = safeUrlTransform(href || '');
+                if (!safeHref) return <span>{children}</span>;
+                return (
+                  <a href={safeHref} target="_blank" rel="noopener noreferrer" {...props}>
+                    {children}
+                  </a>
+                );
+              },
             }}
           >
             {cleanContent}
@@ -343,18 +382,13 @@ export function MessageBubble({ message, isLive = false }: Props) {
           <button
             onClick={handleSpeakToggle}
             className="p-1 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-800 transition-colors flex items-center gap-1 text-xs"
-            title="Écouter la réponse vocalement avec JARVIS"
+            title="Écouter la réponse"
           >
             <Volume2 size={14} className={isPlayingThis && isSpeaking ? 'text-cyan-400 animate-pulse' : ''} />
             <span className="text-[11px]">{isPlayingThis && isSpeaking ? 'Arrêter' : 'Écouter'}</span>
           </button>
         )}
       </div>
-      <XRayFooter
-        usage={message.usage}
-        telemetry={message.telemetry}
-        isResearch={message.isResearch}
-      />
     </div>
   );
 }

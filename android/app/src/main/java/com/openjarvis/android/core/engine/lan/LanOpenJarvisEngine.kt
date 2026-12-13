@@ -20,6 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
@@ -39,9 +40,28 @@ class LanOpenJarvisEngine(
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
 
+    private fun isAllowedTransportUrl(rawUrl: String): Boolean {
+        return try {
+            val uri = URI(rawUrl)
+            val scheme = uri.scheme?.lowercase() ?: return false
+            val host = uri.host?.lowercase() ?: return false
+            if (scheme == "https") return true
+            if (scheme != "http") return false
+            host == "localhost" ||
+                host == "127.0.0.1" ||
+                host == "10.0.2.2" ||
+                host.endsWith(".local") ||
+                host.startsWith("192.168.") ||
+                host.startsWith("10.") ||
+                Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\.").containsMatchIn(host)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     override suspend fun isAvailable(): Boolean {
-        val baseUrl = configManager.getLanServerUrl()
-        if (baseUrl.isBlank()) return false
+        val baseUrl = configManager.getLanServerUrl().trim().trimEnd('/')
+        if (baseUrl.isBlank() || !isAllowedTransportUrl(baseUrl)) return false
         return try {
             val req = Request.Builder().url("$baseUrl/health").get().build()
             client.newCall(req).execute().use { resp ->
@@ -57,9 +77,13 @@ class LanOpenJarvisEngine(
         contextMemory: List<DocumentEntity>,
         tools: List<String>
     ): Flow<StreamChunk> = flow {
-        val baseUrl = configManager.getLanServerUrl().trimEnd('/')
+        val baseUrl = configManager.getLanServerUrl().trim().trimEnd('/')
         if (baseUrl.isBlank()) {
             emit(StreamChunk.Error("Adresse du serveur OpenJarvis LAN non configurée."))
+            return@flow
+        }
+        if (!isAllowedTransportUrl(baseUrl)) {
+            emit(StreamChunk.Error("Connexion refusée : HTTPS requis pour un serveur distant."))
             return@flow
         }
 

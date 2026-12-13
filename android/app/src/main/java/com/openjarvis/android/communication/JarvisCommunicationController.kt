@@ -298,6 +298,18 @@ class JarvisCommunicationController(private val context: Context) {
         JarvisEventBus.emit(JarvisEvent.ToolExecutionEvent(result.actionType.name, eventStatus, result.spokenMessage))
     }
 
+    suspend fun replyToLastNotification(replyText: String): Boolean {
+        val prep = notificationController.prepareNotificationReply(targetSender = null, replyContent = replyText)
+        if (prep.status == CommunicationResultStatus.REQUIRES_CONFIRMATION) {
+            val pending = communicationContext.getPendingNotificationReply() ?: return false
+            val res = notificationController.executeConfirmedReply(pending)
+            recordAndEmit(res)
+            return res.isSuccess
+        }
+        recordAndEmit(prep)
+        return prep.isSuccess
+    }
+
     fun clearPendingConfirmation() {
         _pendingConfirmation.value = null
     }

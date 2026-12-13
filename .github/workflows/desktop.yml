@@ -3,7 +3,6 @@ name: Desktop Build & Release
 on:
   push:
     tags:
-      - 'v*'
       - 'desktop-v*'
   pull_request:
     branches: [main]
@@ -29,7 +28,14 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+
+      - name: Verify Tauri desktop project structure
+        run: |
+          if [[ ! -f frontend/src-tauri/tauri.conf.json || ! -f frontend/package.json ]]; then
+            echo "::error::Missing frontend/src-tauri/tauri.conf.json or frontend/package.json; Desktop release cannot run on this repository layout."
+            exit 1
+          fi
 
       - name: Install system dependencies
         run: |
@@ -44,7 +50,7 @@ jobs:
             libdbus-1-dev
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
 
@@ -114,7 +120,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           # Full history + tags so the workflow_dispatch fallback in
           # "Determine release info" can derive the dev version from the
@@ -243,7 +249,7 @@ jobs:
           workspaces: 'frontend/src-tauri -> target'
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
 

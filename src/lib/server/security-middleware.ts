@@ -131,6 +131,29 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+export function getKeyFingerprint(rawKey: string): string {
+  const token = rawKey.replace(/^Bearer\s+/i, '').trim();
+  return crypto.createHash('sha256').update(token).digest('hex').slice(0, 12);
+}
+
+const revokedTokenIds = new Map<string, number>(); // jti -> expiresAt
+const revokedSessionIds = new Map<string, number>(); // sessionId -> expiresAt
+const revokedKeyFingerprints = new Set<string>();
+
+function isKeyFingerprintRevoked(fingerprint: string): boolean {
+  if (revokedKeyFingerprints.has(fingerprint)) return true;
+  const envRevoked = (process.env.OPENJARVIS_REVOKED_KEY_FINGERPRINTS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return envRevoked.includes(fingerprint);
+}
+
+export function revokeApiKeyFingerprint(fingerprint: string): void {
+  const clean = fingerprint.trim();
+  if (clean) revokedKeyFingerprints.add(clean);
+}
+
 /**
  * Verifies an API key against server configuration in constant time.
  * NEVER authenticates a connection solely because OPENJARVIS_API_KEY is unset.
@@ -145,15 +168,22 @@ export function verifyJarvisApiKey(providedKey: string | undefined | null): bool
     // Fail-closed in production when OPENJARVIS_API_KEY is not configured
     return false;
   }
-  return constantTimeEqual(token, master);
+  if (!constantTimeEqual(token, master)) {
+    return false;
+  }
+  if (isKeyFingerprintRevoked(getKeyFingerprint(token))) {
+    return false;
+  }
+  return true;
 }
 
 // ============================================================================
-// HMAC-Signed Ephemeral Session & Dev Browser Bootstrap Tokens
+// HMAC-Signed Ephemeral Session & Dev Browser Bootstrap Tokens (with Revocation)
 // ============================================================================
 
 interface TokenPayload {
   sid: string;
+  jti?: string;
   kind: 'session' | 'dev_bootstrap';
   iat: number;
   exp: number;
@@ -172,7 +202,7 @@ function signPayload(payload: TokenPayload): string {
 export function verifySignedToken(
   rawToken: string | undefined | null,
   expectedKind?: TokenPayload['kind'],
-): { valid: boolean; expired?: boolean; payload?: TokenPayload } {
+): { valid: boolean; expired?: boolean; revoked?: boolean; payload?: TokenPayload } {
   if (!rawToken || typeof rawToken !== 'string') {
     return { valid: false };
   }
@@ -205,25 +235,76 @@ export function verifySignedToken(
     if (Date.now() > decoded.exp) {
       return { valid: false, expired: true };
     }
+    const sidRevokeExp = revokedSessionIds.get(decoded.sid);
+    if (sidRevokeExp && Date.now() <= sidRevokeExp) {
+      return { valid: false, revoked: true };
+    }
+    if (decoded.jti) {
+      const jtiRevokeExp = revokedTokenIds.get(decoded.jti);
+      if (jtiRevokeExp && Date.now() <= jtiRevokeExp) {
+        return { valid: false, revoked: true };
+      }
+    }
     return { valid: true, payload: decoded };
   } catch {
     return { valid: false };
   }
 }
 
-export function issueUserSessionToken(sessionId?: string, ttlMs = 4 * 60 * 60 * 1000): { token: string; sessionId: string; expiresAt: number } {
+export function revokeSessionToken(
+  rawToken: string | undefined | null,
+  revokeEntireSession = false,
+): { revoked: boolean; sessionId?: string; jti?: string } {
+  const check = verifySignedToken(rawToken, 'session');
+  if (!check.valid || !check.payload) {
+    return { revoked: Boolean(check.revoked) };
+  }
+  const expiresAt = Math.max(Date.now() + 60_000, check.payload.exp);
+  if (check.payload.jti) {
+    revokedTokenIds.set(check.payload.jti, expiresAt);
+  }
+  if (revokeEntireSession) {
+    revokedSessionIds.set(check.payload.sid, expiresAt);
+    sessionStore.delete(check.payload.sid);
+  }
+  return {
+    revoked: true,
+    sessionId: check.payload.sid,
+    jti: check.payload.jti,
+  };
+}
+
+export function revokeSessionById(sessionId: string, ttlMs = 24 * 60 * 60 * 1000): void {
+  if (!sessionId || typeof sessionId !== 'string') return;
+  revokedSessionIds.set(sessionId, Date.now() + ttlMs);
+  sessionStore.delete(sessionId);
+}
+
+export function isSessionRevoked(sessionId: string): boolean {
+  const exp = revokedSessionIds.get(sessionId);
+  if (!exp) return false;
+  if (Date.now() > exp) {
+    revokedSessionIds.delete(sessionId);
+    return false;
+  }
+  return true;
+}
+
+export function issueUserSessionToken(sessionId?: string, ttlMs = 4 * 60 * 60 * 1000): { token: string; sessionId: string; jti: string; expiresAt: number } {
   const sid = sessionId && /^[a-zA-Z0-9_-]{8,64}$/.test(sessionId)
     ? sessionId
     : `sess_${crypto.randomBytes(16).toString('hex')}`;
+  const jti = `jti_${crypto.randomBytes(12).toString('hex')}`;
   const now = Date.now();
   const expiresAt = now + ttlMs;
   const token = signPayload({
     sid,
+    jti,
     kind: 'session',
     iat: now,
     exp: expiresAt,
   });
-  return { token, sessionId: sid, expiresAt };
+  return { token, sessionId: sid, jti, expiresAt };
 }
 
 /**
@@ -236,6 +317,7 @@ export function issueDevBrowserBootstrapToken(): string | null {
   const now = Date.now();
   return signPayload({
     sid: `ui_${crypto.randomBytes(12).toString('hex')}`,
+    jti: `dev_${crypto.randomBytes(8).toString('hex')}`,
     kind: 'dev_bootstrap',
     iat: now,
     exp: now + 5 * 60 * 1000, // 5 min bootstrap exchange window
@@ -353,11 +435,11 @@ export function createRateLimiter(options: {
   cleanupTimer.unref?.();
 
   return (req: Request, res: Response, next: NextFunction) => {
-    const clientIp =
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
-      req.ip ||
-      req.socket.remoteAddress ||
-      'unknown';
+    const forwardedIp =
+      process.env.TRUST_PROXY === 'true'
+        ? (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
+        : undefined;
+    const clientIp = forwardedIp || req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${options.name}:${clientIp}`;
     const now = Date.now();
     const cutoff = now - options.windowMs;
@@ -613,7 +695,13 @@ export function requireJarvisAuth(req: Request, res: Response, next: NextFunctio
     return res.status(403).json({
       success: false,
       error: 'Forbidden',
-      message: check.expired ? 'Session expirée. Veuillez vous réauthentifier.' : 'Jeton de session invalide.',
+      revoked: Boolean(check.revoked),
+      expired: Boolean(check.expired),
+      message: check.revoked
+        ? 'Session révoquée. Veuillez vous réauthentifier.'
+        : check.expired
+          ? 'Session expirée. Veuillez vous réauthentifier.'
+          : 'Jeton de session invalide.',
     });
   }
 
@@ -625,7 +713,117 @@ export function requireJarvisAuth(req: Request, res: Response, next: NextFunctio
   });
 }
 
-// Cleanup inactive in-memory sessions every 15 minutes
+// ============================================================================
+// Input Validation & Safe Evaluators (SSRF / Scheme / Arithmetic)
+// ============================================================================
+
+const PRIVATE_HOST_RE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0|\[::1\]|::1|.*\.local$)/i;
+
+export function isPrivateOrInternalHost(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase();
+  if (!clean) return true;
+  if (PRIVATE_HOST_RE.test(clean)) return true;
+  // 172.16.0.0 - 172.31.255.255
+  const m = clean.match(/^172\.(\d+)\./);
+  if (m) {
+    const second = Number(m[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+
+export function validatePublicHttpUrl(rawUrl: unknown): { ok: true; url: URL } | { ok: false; reason: string } {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim() || rawUrl.length > 2048) {
+    return { ok: false, reason: 'URL invalide ou trop longue.' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return { ok: false, reason: 'Format d’URL invalide.' };
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { ok: false, reason: 'Seuls les protocoles http et https sont autorisés.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, reason: 'Les identifiants intégrés dans l’URL ne sont pas autorisés.' };
+  }
+  if (isPrivateOrInternalHost(parsed.hostname)) {
+    return { ok: false, reason: 'Les adresses réseau internes ou privées ne sont pas autorisées.' };
+  }
+  return { ok: true, url: parsed };
+}
+
+/**
+ * Deterministic recursive-descent arithmetic evaluator (replaces dynamic Function/eval).
+ * Supports +, -, *, /, parentheses, unary +/-, and decimal numbers.
+ */
+export function evaluateSafeArithmetic(rawExpr: string): number {
+  const expr = String(rawExpr || '').replace(/\s+/g, '');
+  if (!expr || expr.length > 200 || !/^[0-9+\-*/().]+$/.test(expr)) {
+    throw new Error('Expression arithmétique invalide');
+  }
+  let pos = 0;
+
+  function parseExpression(): number {
+    let left = parseTerm();
+    while (pos < expr.length && (expr[pos] === '+' || expr[pos] === '-')) {
+      const op = expr[pos++];
+      const right = parseTerm();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm(): number {
+    let left = parseFactor();
+    while (pos < expr.length && (expr[pos] === '*' || expr[pos] === '/')) {
+      const op = expr[pos++];
+      const right = parseFactor();
+      if (op === '*') {
+        left *= right;
+      } else {
+        if (right === 0) throw new Error('Division par zéro');
+        left /= right;
+      }
+    }
+    return left;
+  }
+
+  function parseFactor(): number {
+    if (pos < expr.length && (expr[pos] === '+' || expr[pos] === '-')) {
+      const sign = expr[pos++] === '-' ? -1 : 1;
+      return sign * parseFactor();
+    }
+    if (expr[pos] === '(') {
+      pos++;
+      const inner = parseExpression();
+      if (expr[pos] !== ')') throw new Error('Parenthèse fermante manquante');
+      pos++;
+      return inner;
+    }
+    const start = pos;
+    let seenDot = false;
+    while (pos < expr.length && ((expr[pos] >= '0' && expr[pos] <= '9') || (expr[pos] === '.' && !seenDot))) {
+      if (expr[pos] === '.') seenDot = true;
+      pos++;
+    }
+    if (start === pos) {
+      throw new Error('Nombre attendu');
+    }
+    const num = Number(expr.slice(start, pos));
+    if (!Number.isFinite(num)) throw new Error('Nombre invalide');
+    return num;
+  }
+
+  const value = parseExpression();
+  if (pos !== expr.length || !Number.isFinite(value)) {
+    throw new Error('Expression arithmétique incomplète');
+  }
+  return value;
+}
+
+// Cleanup inactive in-memory sessions & expired revocation entries every 15 minutes
 const sessionGcTimer = setInterval(() => {
   const maxIdleMs = 6 * 60 * 60 * 1000;
   const now = Date.now();
@@ -633,6 +831,12 @@ const sessionGcTimer = setInterval(() => {
     if (now - st.lastAccessAt > maxIdleMs) {
       sessionStore.delete(sid);
     }
+  }
+  for (const [jti, exp] of revokedTokenIds.entries()) {
+    if (now > exp) revokedTokenIds.delete(jti);
+  }
+  for (const [sid, exp] of revokedSessionIds.entries()) {
+    if (now > exp) revokedSessionIds.delete(sid);
   }
 }, 15 * 60 * 1000);
 sessionGcTimer.unref?.();

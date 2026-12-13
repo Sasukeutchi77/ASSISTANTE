@@ -27,14 +27,14 @@ class AutomationEngineTest {
             ),
             conditions = listOf(
                 AutomationCondition(
-                    type = ConditionType.BATTERY_LEVEL,
+                    field = "battery_level",
                     operator = ConditionOperator.GREATER_THAN,
-                    expectedNumber = 20.0
+                    value = "20"
                 ),
                 AutomationCondition(
-                    type = ConditionType.IS_CHARGING,
+                    field = "is_charging",
                     operator = ConditionOperator.EQUALS,
-                    expectedBoolean = true
+                    value = "true"
                 )
             ),
             actions = listOf(
@@ -51,19 +51,19 @@ class AutomationEngineTest {
         )
 
         val triggerJson = AutomationJsonAdapter.triggerToJson(original.trigger)
-        val parsedTrigger = AutomationJsonAdapter.triggerFromJson(triggerJson)
+        val parsedTrigger = AutomationJsonAdapter.jsonToTrigger(triggerJson)
         assertEquals(original.trigger.type, parsedTrigger.type)
         assertEquals("07:30", parsedTrigger.timeOfDay)
         assertEquals(RepeatPattern.WEEKDAYS, parsedTrigger.repeatPattern)
 
         val conditionsJson = AutomationJsonAdapter.conditionsToJson(original.conditions)
-        val parsedConditions = AutomationJsonAdapter.conditionsFromJson(conditionsJson)
+        val parsedConditions = AutomationJsonAdapter.jsonToConditions(conditionsJson)
         assertEquals(2, parsedConditions.size)
-        assertEquals(ConditionType.BATTERY_LEVEL, parsedConditions[0].type)
-        assertEquals(20.0, parsedConditions[0].expectedNumber ?: 0.0, 0.01)
+        assertEquals("battery_level", parsedConditions[0].field)
+        assertEquals("20", parsedConditions[0].value)
 
         val actionsJson = AutomationJsonAdapter.actionsToJson(original.actions)
-        val parsedActions = AutomationJsonAdapter.actionsFromJson(actionsJson)
+        val parsedActions = AutomationJsonAdapter.jsonToActions(actionsJson)
         assertEquals(2, parsedActions.size)
         assertEquals(ActionType.SPEAK, parsedActions[0].type)
         assertEquals("Bonjour Monsieur.", parsedActions[0].message)
@@ -122,25 +122,23 @@ class AutomationEngineTest {
         val evalCtx = AutomationConditionEngine.EvaluationContext(
             batteryLevel = 80,
             isCharging = true,
-            wifiSsid = "HomeNetwork",
             notificationSender = "Thomas",
             notificationContent = "Bonjour JARVIS"
         )
 
-        // Battery condition: batteryLevel > 50
         val condBattery = AutomationCondition(
-            type = ConditionType.BATTERY_LEVEL,
+            field = "battery_level",
             operator = ConditionOperator.GREATER_THAN,
-            expectedNumber = 50.0
+            value = "50"
         )
         val condCharging = AutomationCondition(
-            type = ConditionType.IS_CHARGING,
+            field = "is_charging",
             operator = ConditionOperator.EQUALS,
-            expectedBoolean = true
+            value = "true"
         )
 
         val actualBattery = evalCtx.batteryLevel?.toDouble() ?: 0.0
-        assertTrue(actualBattery > (condBattery.expectedNumber ?: 0.0))
-        assertEquals(true, evalCtx.isCharging)
+        assertTrue(actualBattery > condBattery.value.toDouble())
+        assertEquals(condCharging.value.toBoolean(), evalCtx.isCharging)
     }
 }
