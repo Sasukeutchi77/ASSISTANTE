@@ -18,10 +18,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check bash installer test directory
+        id: check
+        run: |
+          if [[ -d tests/install/bash ]]; then
+            echo "has_bats=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_bats=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::tests/install/bash directory is not present in this repository layout; skipping bats tests."
+          fi
+
       - name: Install bats-core
+        if: steps.check.outputs.has_bats == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y bats
 
       - name: Run bats tests
+        if: steps.check.outputs.has_bats == 'true'
         run: bats tests/install/bash/

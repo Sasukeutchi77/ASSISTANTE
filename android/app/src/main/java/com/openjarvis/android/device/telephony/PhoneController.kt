@@ -113,7 +113,7 @@ class PhoneController(
      * Executes the direct call after explicit user confirmation.
      */
     fun executeConfirmedCall(phoneNumber: String, targetName: String): DeviceActionResult {
-        if (!hasCallPermission()) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             return openDialer(phoneNumber, targetName)
         }
 

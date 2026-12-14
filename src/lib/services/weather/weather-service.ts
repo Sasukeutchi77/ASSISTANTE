@@ -179,7 +179,7 @@ export class WeatherService {
 
     let res: Response;
     try {
-      res = await fetch(url);
+      res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     } catch (networkErr: any) {
       throw new Error(`NETWORK_ERROR: Impossible de joindre le serveur météo (${networkErr?.message || 'hors-ligne'}).`);
     }
@@ -318,7 +318,7 @@ export class WeatherService {
 
     let res: Response;
     try {
-      res = await fetch(url);
+      res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     } catch (networkErr: any) {
       throw new Error(`NETWORK_ERROR: Impossible de joindre le serveur météo (${networkErr?.message || 'hors-ligne'}).`);
     }
@@ -500,7 +500,7 @@ export class WeatherService {
     const cityName = query.city || (this.lastKnownLocation ? this.lastKnownLocation.city : 'Paris');
     try {
       const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=1&language=fr&format=json`;
-      const geoRes = await fetch(geoUrl);
+      const geoRes = await fetch(geoUrl, { signal: AbortSignal.timeout(6000) });
       if (geoRes.ok) {
         const geoData = await geoRes.json();
         if (geoData && Array.isArray(geoData.results) && geoData.results.length > 0) {
@@ -552,7 +552,7 @@ export class WeatherService {
     const coords = await this.resolveCoordinates(query);
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&timezone=auto`;
 
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) {
       throw new Error(`Open-Meteo API a répondu avec le statut ${res.status}`);
     }
@@ -625,7 +625,7 @@ export class WeatherService {
     const coords = await this.resolveCoordinates(query);
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=auto`;
 
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) {
       throw new Error(`Open-Meteo Forecast a répondu avec le statut ${res.status}`);
     }

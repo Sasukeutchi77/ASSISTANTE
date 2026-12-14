@@ -176,7 +176,7 @@ class SmsController(
      * Send SMS directly after explicit user confirmation.
      */
     fun sendConfirmedSms(phoneNumber: String, recipientName: String, messageBody: String): DeviceActionResult {
-        if (!hasSendSmsPermission()) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             return openSmsComposer(phoneNumber, recipientName, messageBody)
         }
 

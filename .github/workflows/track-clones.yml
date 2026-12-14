@@ -13,30 +13,49 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check TRAFFIC_TOKEN availability
+        id: auth
+        env:
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: |
+          if [[ -n "$TRAFFIC_TOKEN" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::TRAFFIC_TOKEN secret is not configured; GitHub /traffic/clones API requires a PAT with repository push/admin access. Skipping clone traffic update."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.auth.outputs.enabled == 'true'
         with:
           token: ${{ secrets.TRAFFIC_TOKEN }}
 
       - name: Fetch clone traffic
+        if: steps.auth.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
         run: |
-          gh api repos/${{ github.repository }}/traffic/clones > /tmp/traffic.json
+          gh api "repos/${{ github.repository }}/traffic/clones" > /tmp/traffic.json
 
       - name: Update accumulated data
+        if: steps.auth.outputs.enabled == 'true'
         run: |
           python3 - <<'PYEOF'
-          import json
+          import json, os
           from datetime import datetime, timezone
 
           # Load current traffic data from API
           with open("/tmp/traffic.json") as f:
               traffic = json.load(f)
 
-          # Load accumulated data
+          # Load accumulated data (or initialize if missing)
           data_path = ".github/clone-stats/clone-data.json"
-          with open(data_path) as f:
-              accumulated = json.load(f)
+          os.makedirs(os.path.dirname(data_path), exist_ok=True)
+          if os.path.exists(data_path):
+              with open(data_path) as f:
+                  accumulated = json.load(f)
+          else:
+              accumulated = {"daily": {}, "total_clones": 0}
 
           daily = accumulated.get("daily", {})
 
@@ -74,6 +93,7 @@ jobs:
           PYEOF
 
       - name: Commit and push
+        if: steps.auth.outputs.enabled == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

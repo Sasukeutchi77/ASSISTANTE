@@ -282,7 +282,7 @@ class SmsController(
      * Execute confirmed direct SMS transmission.
      */
     fun sendConfirmedSms(draft: PendingSmsDraft): CommunicationActionResult {
-        if (!hasSendSmsPermission()) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             JarvisLogger.w("SmsController", "SEND_SMS permission missing, opening SMS composer as fallback")
             return openSmsComposer(draft.phoneNumber, draft.targetName, draft.messageBody)
         }

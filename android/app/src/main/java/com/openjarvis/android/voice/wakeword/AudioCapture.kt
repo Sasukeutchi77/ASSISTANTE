@@ -82,7 +82,7 @@ class AudioCapture(
             return true
         }
 
-        if (!hasRecordPermission()) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             JarvisLogger.w("AudioCapture", "MICROPHONE_UNAVAILABLE: RECORD_AUDIO permission not granted.")
             onErrorListener?.invoke("Permission RECORD_AUDIO non accordée.")
             return false

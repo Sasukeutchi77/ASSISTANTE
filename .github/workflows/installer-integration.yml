@@ -10,7 +10,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  check-layout:
+    runs-on: ubuntu-latest
+    outputs:
+      has_installer: ${{ steps.check.outputs.has_installer }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/install
+            tests/install
+          sparse-checkout-cone-mode: true
+      - name: Check legacy installer layout
+        id: check
+        run: |
+          if [[ -f scripts/install/install.sh && -f tests/install/bash/stubs/ollama-mock ]]; then
+            echo "has_installer=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_installer=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Legacy scripts/install/install.sh not present in this repository layout; skipping installer integration matrix."
+          fi
+
   container-matrix:
+    needs: check-layout
+    if: needs.check-layout.outputs.has_installer == 'true'
     name: ${{ matrix.image }}
     runs-on: ubuntu-latest
     strategy:
@@ -79,6 +102,8 @@ jobs:
           '
 
   macos:
+    needs: check-layout
+    if: needs.check-layout.outputs.has_installer == 'true'
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:

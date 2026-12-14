@@ -40,7 +40,12 @@ class AppLifecycleManager(private val context: Context) : DefaultLifecycleObserv
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val initialStatus = context.registerReceiver(batteryReceiver, filter)
+        val initialStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(batteryReceiver, filter)
+        }
         initialStatus?.let { updateBatteryState(it) }
 
         JarvisLogger.i("AppLifecycleManager", "Lifecycle and hardware telemetry initialized.")

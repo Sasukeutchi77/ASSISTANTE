@@ -111,12 +111,21 @@ class DeviceStateManager(private val context: Context) {
         val isCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
 
         var wifiSsid: String? = null
-        if (isWifi) {
-            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            val connectionInfo = wm?.connectionInfo
-            val rawSsid = connectionInfo?.ssid
-            if (rawSsid != null && rawSsid != "<unknown ssid>" && rawSsid.isNotBlank()) {
-                wifiSsid = rawSsid.replace("\"", "")
+        if (isWifi && androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.ACCESS_WIFI_STATE
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                @Suppress("DEPRECATION")
+                val connectionInfo = wm?.connectionInfo
+                val rawSsid = connectionInfo?.ssid
+                if (rawSsid != null && rawSsid != "<unknown ssid>" && rawSsid.isNotBlank()) {
+                    wifiSsid = rawSsid.replace("\"", "")
+                }
+            } catch (_: SecurityException) {
+                wifiSsid = null
             }
         }
 

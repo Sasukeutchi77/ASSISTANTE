@@ -52,7 +52,7 @@ object VoiceDiagnostics {
         var audioRecordDetails = "Échec du test matériel"
         try {
             val minBuf = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            if (minBuf > 0 && audioGranted) {
+            if (minBuf > 0 && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 val ar = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2)
                 if (ar.state == AudioRecord.STATE_INITIALIZED) {
                     audioRecordOk = true

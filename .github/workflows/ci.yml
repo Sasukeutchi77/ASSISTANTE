@@ -110,7 +110,7 @@ jobs:
           CORS_ALLOWED_ORIGINS: 'http://localhost:3000'
         run: |
           set -euo pipefail
-          bun run start > /tmp/jarvis-ci.log 2>&1 &
+          node dist/server.cjs > /tmp/jarvis-ci.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true' EXIT
 
