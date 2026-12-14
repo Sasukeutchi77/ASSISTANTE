@@ -3,7 +3,7 @@ package com.openjarvis.android.config
 enum class ExecutionMode {
     LOCAL_ONLY,     // Modèles GGUF légers sur l'appareil
     HYBRID,         // Arbitrage intelligent (Local pour petites requêtes, Cloud pour le reste)
-    CLOUD_ONLY,     // Modèles Cloud distants (Gemini, Claude, GPT)
+    CLOUD_ONLY,     // Modèle Cloud xAI Grok
     LAN_ONLY        // Serveur Ollama / vLLM local sur le réseau Wi-Fi
 }
 
@@ -11,7 +11,7 @@ data class JarvisConfig(
     val executionMode: ExecutionMode = ExecutionMode.HYBRID,
     val localModelPath: String = "",
     val lanServerUrl: String = "http://192.168.1.100:11434",
-    val defaultCloudModel: String = "gemini-2.5-flash",
+    val defaultCloudModel: String = "grok-3",
     val wakeWordEnabled: Boolean = true,
     val wakeWordPhrase: String = "Hey JARVIS",
     val wakeWordSensitivity: Float = 0.5f,

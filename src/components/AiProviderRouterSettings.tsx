@@ -25,9 +25,9 @@ export function AiProviderRouterSettings() {
   const [savedMessage, setSavedMessage] = useState('');
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [activeConfig, setActiveConfig] = useState<RouterConfig>({
-    primaryProvider: 'groq',
-    secondaryProvider: 'gemini',
-    fallbackProvider: 'anthropic',
+    primaryProvider: 'grok',
+    secondaryProvider: 'local',
+    fallbackProvider: 'local',
     timeoutMs: 20000,
     maxRetries: 2,
   });
@@ -72,11 +72,7 @@ export function AiProviderRouterSettings() {
   };
 
   const providerOptions = [
-    { id: 'groq', name: 'Groq AI (LPU Ultra-Rapide)' },
-    { id: 'gemini', name: 'Google Gemini Neural Core' },
-    { id: 'anthropic', name: 'Anthropic Claude (Sonnet / Haiku)' },
-    { id: 'openrouter', name: 'OpenRouter (Passerelle Multi-Modèles)' },
-    { id: 'openai', name: 'OpenAI GPT' },
+    { id: 'grok', name: 'xAI Grok (Recommandé)' },
     { id: 'local', name: 'Moteur Neuronal On-Device' },
   ];
 
@@ -223,24 +219,24 @@ export function AiProviderRouterSettings() {
           </select>
         </div>
 
-        {/* Preferred Groq Model */}
+        {/* Preferred xAI Grok Model */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
           <div>
             <div className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
-              Modèle Groq configuré (GROQ_MODEL)
+              Modèle xAI Grok configuré (GROK_MODEL)
             </div>
             <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              LPU haute performance pour inférence ultra-rapide (~500 t/s).
+              Moteur principal JARVIS (raisonnement avancé 131k & vision).
             </div>
           </div>
           <select
-            value={activeConfig.preferredModels?.groq || 'llama-3.3-70b-versatile'}
+            value={activeConfig.preferredModels?.grok || 'grok-3'}
             onChange={(e) =>
               setActiveConfig({
                 ...activeConfig,
                 preferredModels: {
                   ...(activeConfig.preferredModels || {}),
-                  groq: e.target.value,
+                  grok: e.target.value,
                 },
               })
             }
@@ -251,119 +247,10 @@ export function AiProviderRouterSettings() {
               border: '1px solid var(--color-border)',
             }}
           >
-            <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (Recommandé)</option>
-            <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (Ultra-Rapide)</option>
-            <option value="mixtral-8x7b-32768">mixtral-8x7b-32768 (32k Contexte)</option>
-            <option value="gemma2-9b-it">gemma2-9b-it (Google Gemma 2)</option>
+            <option value="grok-3">grok-3 (Recommandé)</option>
+            <option value="grok-3-mini">grok-3-mini (Ultra-Rapide)</option>
+            <option value="grok-2-vision-1212">grok-2-vision-1212 (Vision Multimodale)</option>
           </select>
-        </div>
-
-        {/* Preferred Gemini Model */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div>
-            <div className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
-              Modèle Gemini configuré (GEMINI_MODEL)
-            </div>
-            <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              Raisonnement multimodal, vision et contexte étendu 1M+ tokens.
-            </div>
-          </div>
-          <select
-            value={activeConfig.preferredModels?.gemini || 'gemini-4-hydrogen'}
-            onChange={(e) =>
-              setActiveConfig({
-                ...activeConfig,
-                preferredModels: {
-                  ...(activeConfig.preferredModels || {}),
-                  gemini: e.target.value,
-                },
-              })
-            }
-            className="text-xs px-2.5 py-1.5 rounded-lg outline-none cursor-pointer font-mono"
-            style={{
-              background: 'var(--color-bg-tertiary)',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            <option value="gemini-4-hydrogen">gemini-4-hydrogen (Recommandé)</option>
-            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Ultra-Rapide)</option>
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Multimodal)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (Raisonnement Complexe & Vision)</option>
-          </select>
-        </div>
-
-        {/* Preferred Anthropic Model */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div>
-            <div className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
-              Modèle Anthropic configuré (ANTHROPIC_MODEL)
-            </div>
-            <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              Raisonnement logique structuré, analyse de code et vision.
-            </div>
-          </div>
-          <select
-            value={activeConfig.preferredModels?.anthropic || 'claude-3-7-sonnet-20250219'}
-            onChange={(e) =>
-              setActiveConfig({
-                ...activeConfig,
-                preferredModels: {
-                  ...(activeConfig.preferredModels || {}),
-                  anthropic: e.target.value,
-                },
-              })
-            }
-            className="text-xs px-2.5 py-1.5 rounded-lg outline-none cursor-pointer font-mono"
-            style={{
-              background: 'var(--color-bg-tertiary)',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            <option value="claude-3-7-sonnet-20250219">claude-3-7-sonnet (Hybrid Reasoning)</option>
-            <option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet (Code & Vision)</option>
-            <option value="claude-3-5-haiku-20241022">claude-3-5-haiku (Rapide & Précis)</option>
-          </select>
-        </div>
-
-        {/* Preferred OpenRouter Model */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div>
-            <div className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
-              Modèle OpenRouter configuré (OPENROUTER_MODEL)
-            </div>
-            <div className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              Passerelle universelle multi-modèles (DeepSeek R1, Llama 3.3, Claude, Mistral).
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <select
-              value={activeConfig.preferredModels?.openrouter || 'anthropic/claude-3.5-sonnet'}
-              onChange={(e) =>
-                setActiveConfig({
-                  ...activeConfig,
-                  preferredModels: {
-                    ...(activeConfig.preferredModels || {}),
-                    openrouter: e.target.value,
-                  },
-                })
-              }
-              className="text-xs px-2.5 py-1.5 rounded-lg outline-none cursor-pointer font-mono"
-              style={{
-                background: 'var(--color-bg-tertiary)',
-                color: 'var(--color-text)',
-                border: '1px solid var(--color-border)',
-              }}
-            >
-              <option value="anthropic/claude-3.5-sonnet">anthropic/claude-3.5-sonnet</option>
-              <option value="meta-llama/llama-3.3-70b-instruct">meta-llama/llama-3.3-70b-instruct</option>
-              <option value="deepseek/deepseek-r1">deepseek/deepseek-r1</option>
-              <option value="google/gemini-2.5-flash">google/gemini-2.5-flash</option>
-              <option value="mistralai/mistral-large-2411">mistralai/mistral-large-2411</option>
-              <option value="openai/gpt-4o">openai/gpt-4o</option>
-            </select>
-          </div>
         </div>
 
         {/* Tavily Web Search Status */}

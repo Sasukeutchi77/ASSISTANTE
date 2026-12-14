@@ -11,9 +11,9 @@ export function getModelCapabilities(modelId: string): ModelCapabilities {
   return {
     supportsTools: true,
     supportsVision: lower.includes('vision') || lower.includes('gemini') || lower.includes('qwen'),
-    supportsReasoning: lower.includes('r1') || lower.includes('deepseek') || lower.includes('qwen'),
+    supportsReasoning: lower.includes('grok-3') || lower.includes('r1') || lower.includes('deepseek') || lower.includes('qwen'),
     supportsStreaming: true,
-    contextWindow: lower.includes('llama') ? 131072 : 32768,
+    contextWindow: lower.includes('grok-3') || lower.includes('llama') ? 131072 : 32768,
   };
 }
 

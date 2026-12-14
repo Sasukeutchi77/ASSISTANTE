@@ -274,26 +274,6 @@ export function SettingsPage() {
               </select>
             </SettingRow>
 
-            <SettingRow label="Voix de l'assistant">
-              <select
-                value={settings.voicePersona || 'jarvis_classic'}
-                onChange={(e) => {
-                  updateSettings({ voicePersona: e.target.value as any });
-                  showSaved();
-                }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer w-48"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <option value="jarvis_classic">JARVIS Classique</option>
-                <option value="friday_executive">FRIDAY Précise</option>
-                <option value="ultracore_sentinel">Sentinel Synthétique</option>
-              </select>
-            </SettingRow>
-
             <SettingRow label="Lecture vocale automatique" description="Lire les réponses à voix haute">
               <ToggleSwitch
                 checked={!!settings.autoVocalize}

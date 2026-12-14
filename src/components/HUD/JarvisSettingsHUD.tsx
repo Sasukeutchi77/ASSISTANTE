@@ -219,9 +219,9 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
                 ))
               ) : (
                 <>
-                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
-                  <option value="qwen2.5:7b">Qwen 2.5 7B (Local)</option>
-                  <option value="deepseek-r1:8b">DeepSeek R1 8B</option>
+                  <option value="grok-3">xAI Grok 3 (Principal)</option>
+                  <option value="grok-3-mini">xAI Grok 3 Mini (Rapide)</option>
+                  <option value="grok-2-vision-1212">xAI Grok 2 Vision</option>
                 </>
               )}
             </select>

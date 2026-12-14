@@ -80,6 +80,7 @@ export class AIEngine implements IAIEngine {
   public getAvailableProviders(): Array<{ id: string; name: string; available: boolean }> {
     const env = typeof process !== 'undefined' && process.env ? process.env : {};
     const knownProviders = [
+      { id: 'grok', name: 'xAI Grok', available: Boolean(env.XAI_API_KEY || env.GROK_API_KEY) },
       { id: 'groq', name: 'Groq LPU', available: Boolean(env.GROQ_API_KEY) },
       { id: 'gemini', name: 'Google Gemini', available: Boolean(env.GEMINI_API_KEY) },
       { id: 'anthropic', name: 'Anthropic Claude', available: Boolean(env.ANTHROPIC_API_KEY) },

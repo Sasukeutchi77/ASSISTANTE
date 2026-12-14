@@ -556,7 +556,7 @@ export const AuditPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-white">2. Si un fournisseur IA tombe</h3>
-                    <p className="text-xs text-slate-400">Cascading automatique (Groq → Gemini → Claude → Local)</p>
+                    <p className="text-xs text-slate-400">Cascading automatique (xAI Grok → Local On-Device)</p>
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">

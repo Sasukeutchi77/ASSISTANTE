@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
@@ -69,8 +70,12 @@ fun SettingsScreen() {
     var wakeWordSensitivity by remember { mutableStateOf(config.wakeWordSensitivity) }
     var wakeWordCooldownSec by remember { mutableStateOf(config.wakeWordCooldownSec) }
     var lanUrl by remember { mutableStateOf(config.lanServerUrl) }
-    var geminiKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_GEMINI)) }
-    var openaiKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_OPENAI)) }
+    var grokKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_GROK)) }
+    var selectedGrokModel by remember {
+        mutableStateOf(
+            config.defaultCloudModel.takeIf { it.startsWith("grok", ignoreCase = true) } ?: "grok-3"
+        )
+    }
     var deepgramKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_DEEPGRAM)) }
     var savedSuccess by remember { mutableStateOf(false) }
 
@@ -301,69 +306,49 @@ fun SettingsScreen() {
                         )
                     }
 
-                    // Theme Selection
-                    Column {
-                        Text("Thème Visuel Holographique", color = JarvisTextSecondary, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                com.openjarvis.android.hologram.HologramThemeColor.CYBER_CYAN to "Cyan",
-                                com.openjarvis.android.hologram.HologramThemeColor.ARC_BLUE to "Arc Blue",
-                                com.openjarvis.android.hologram.HologramThemeColor.STARK_GOLD to "Gold",
-                                com.openjarvis.android.hologram.HologramThemeColor.QUANTUM_EMERALD to "Emerald",
-                                com.openjarvis.android.hologram.HologramThemeColor.TACTICAL_CRIMSON to "Crimson"
-                            ).forEach { (thm, lbl) ->
-                                val isSelected = hologramConfig.themeColor == thm
-                                Button(
-                                    onClick = {
-                                        configManager.updateConfig(config.copy(hologramTheme = thm.name))
-                                        hologramController.updateConfig(hologramConfig.copy(themeColor = thm))
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 6.dp)
-                                ) {
-                                    Text(lbl, fontSize = 10.sp, color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary)
-                                }
-                            }
+                    // Eco Mode (1:1 parity with Web JarvisSettingsHUD — unified Cyan hologram)
+                    val isEcoMode = hologramConfig.quality == com.openjarvis.android.hologram.HologramQuality.LOW
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mode économie d'énergie",
+                                color = JarvisTextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Allège les animations visuelles de l'hologramme",
+                                color = JarvisTextSecondary,
+                                fontSize = 12.sp
+                            )
                         }
-                    }
-
-                    // Quality Selection
-                    Column {
-                        Text("Qualité de Rendu & Rendu 60 FPS", color = JarvisTextSecondary, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                com.openjarvis.android.hologram.HologramQuality.HIGH to "Haute (60 FPS + Particules)",
-                                com.openjarvis.android.hologram.HologramQuality.MEDIUM to "Moyenne",
-                                com.openjarvis.android.hologram.HologramQuality.LOW to "Économie Batterie"
-                            ).forEach { (qual, lbl) ->
-                                val isSelected = hologramConfig.quality == qual
-                                Button(
-                                    onClick = {
-                                        configManager.updateConfig(config.copy(hologramQuality = qual.name))
-                                        hologramController.updateConfig(hologramConfig.copy(quality = qual))
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(lbl, fontSize = 11.sp, color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary)
+                        Switch(
+                            checked = isEcoMode,
+                            onCheckedChange = { eco ->
+                                val nextQual = if (eco) {
+                                    com.openjarvis.android.hologram.HologramQuality.LOW
+                                } else {
+                                    com.openjarvis.android.hologram.HologramQuality.HIGH
                                 }
-                            }
-                        }
+                                configManager.updateConfig(
+                                    config.copy(
+                                        hologramTheme = "CYBER_CYAN",
+                                        hologramQuality = nextQual.name
+                                    )
+                                )
+                                hologramController.updateConfig(
+                                    hologramConfig.copy(
+                                        themeColor = com.openjarvis.android.hologram.HologramThemeColor.CYBER_CYAN,
+                                        quality = nextQual
+                                    )
+                                )
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = JarvisTextPrimary, checkedTrackColor = JarvisCyan)
+                        )
                     }
 
                     // Auto-Hide Delay Slider
@@ -542,7 +527,7 @@ fun SettingsScreen() {
             )
         }
 
-        // Execution Mode Selection
+        // Execution Mode & xAI Grok Model Selection
         item {
             Box(
                 modifier = Modifier
@@ -552,38 +537,79 @@ fun SettingsScreen() {
                     .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
                     .padding(16.dp)
             ) {
-                Column {
-                    Text(
-                        text = "Mode d'Inférence Actif",
-                        color = JarvisTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            ExecutionMode.HYBRID to "Hybride",
-                            ExecutionMode.LOCAL_ONLY to "Local",
-                            ExecutionMode.CLOUD_ONLY to "Cloud",
-                            ExecutionMode.LAN_ONLY to "LAN"
-                        ).forEach { (mode, label) ->
-                            val isSelected = config.executionMode == mode
-                            Button(
-                                onClick = { configManager.updateConfig(config.copy(executionMode = mode)) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
-                                ),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary
-                                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column {
+                        Text(
+                            text = "Mode d'Inférence Actif",
+                            color = JarvisTextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                ExecutionMode.HYBRID to "Hybride",
+                                ExecutionMode.CLOUD_ONLY to "Grok Cloud",
+                                ExecutionMode.LAN_ONLY to "Serveur LAN"
+                            ).forEach { (mode, label) ->
+                                val isSelected = config.executionMode == mode
+                                Button(
+                                    onClick = { configManager.updateConfig(config.copy(executionMode = mode)) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column {
+                        Text(
+                            text = "Modèle xAI Grok",
+                            color = JarvisTextSecondary,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "grok-3" to "Grok 3",
+                                "grok-3-mini" to "Grok 3 Mini"
+                            ).forEach { (modelId, label) ->
+                                val isSelected = selectedGrokModel == modelId
+                                Button(
+                                    onClick = {
+                                        selectedGrokModel = modelId
+                                        configManager.updateConfig(config.copy(defaultCloudModel = modelId))
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary
+                                    )
+                                }
                             }
                         }
                     }
@@ -604,9 +630,12 @@ fun SettingsScreen() {
 
         item {
             OutlinedTextField(
-                value = geminiKey,
-                onValueChange = { geminiKey = it },
-                label = { Text("Google Gemini API Key") },
+                value = grokKey,
+                onValueChange = { grokKey = it },
+                label = { Text("xAI Grok API Key (XAI_API_KEY)") },
+                placeholder = { Text("xai-...") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -621,20 +650,8 @@ fun SettingsScreen() {
                 value = deepgramKey,
                 onValueChange = { deepgramKey = it },
                 label = { Text("Deepgram API Key (STT & TTS HD)") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = JarvisCyanLight,
-                    unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
-                )
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = openaiKey,
-                onValueChange = { openaiKey = it },
-                label = { Text("OpenAI API Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -648,7 +665,8 @@ fun SettingsScreen() {
             OutlinedTextField(
                 value = lanUrl,
                 onValueChange = { lanUrl = it },
-                label = { Text("URL Serveur LAN (Ollama / vLLM)") },
+                label = { Text("URL Serveur LAN (Optionnel)") },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -661,12 +679,13 @@ fun SettingsScreen() {
         item {
             Button(
                 onClick = {
-                    secureVault.putSecret(SecureVault.KEY_GEMINI, geminiKey)
-                    secureVault.putSecret(SecureVault.KEY_OPENAI, openaiKey)
-                    secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey)
+                    secureVault.putSecret(SecureVault.KEY_GROK, grokKey.trim())
+                    secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey.trim())
                     configManager.updateConfig(
                         config.copy(
-                            lanServerUrl = lanUrl,
+                            defaultCloudModel = selectedGrokModel,
+                            hologramTheme = "CYBER_CYAN",
+                            lanServerUrl = lanUrl.trim(),
                             wakeWordPhrase = wakeWordPhrase,
                             wakeWordSensitivity = wakeWordSensitivity,
                             wakeWordThreshold = 0.90f - wakeWordSensitivity * 0.30f,

@@ -160,26 +160,28 @@ object VoiceDiagnostics {
             )
         )
 
-        // 8. AI Inference Providers (Gemini, OpenAI, Anthropic, LAN Ollama)
+        // 8. AI Inference Providers (xAI Grok + LAN Ollama)
+        val grokKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_GROK)
         val geminiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_GEMINI)
         val openAiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENAI)
         val anthropicKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_ANTHROPIC)
         val lanUrl = JarvisApplication.instance.configManager.getLanServerUrl()
-        val hasAnyAi = geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank() || lanUrl.isNotBlank()
+        val hasAnyAi = grokKey.isNotBlank() || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank() || lanUrl.isNotBlank()
 
         val aiDetails = buildList {
+            if (grokKey.isNotBlank()) add("xAI Grok: configuré")
             if (geminiKey.isNotBlank()) add("Gemini: configuré")
             if (openAiKey.isNotBlank()) add("OpenAI: configuré")
             if (anthropicKey.isNotBlank()) add("Anthropic: configuré")
             if (lanUrl.isNotBlank()) add("LAN/Ollama: $lanUrl")
-        }.joinToString(" | ").ifEmpty { "Aucun moteur configuré (ajoutez une clé dans le coffre sécurisé)." }
+        }.joinToString(" | ").ifEmpty { "Aucun moteur configuré (ajoutez votre clé xAI Grok dans les paramètres)." }
 
         items.add(
             DiagnosticItem(
-                title = "Moteurs d'Inférence IA (Cerveau JARVIS)",
+                title = "Moteurs d'Inférence IA (xAI Grok & LAN)",
                 isOk = hasAnyAi,
                 details = aiDetails,
-                recommendation = if (!hasAnyAi) "Configurez au moins une clé API (Gemini, OpenAI ou Anthropic) ou une URL LAN Ollama." else null
+                recommendation = if (!hasAnyAi) "Configurez votre clé API xAI Grok ou une URL LAN Ollama." else null
             )
         )
 

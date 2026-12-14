@@ -15,13 +15,14 @@
  */
 
 import { AIProvider, ChatMessage } from './services/provider-interface.js';
+import { grokProvider } from './services/grok-provider.js';
 import { groqProvider } from './services/groq-provider.js';
 import { geminiProvider } from './services/gemini-provider.js';
 import { anthropicProvider } from './services/anthropic-provider.js';
 import { openRouterProvider, openAiProvider } from './services/openrouter-provider.js';
 import { redactSecrets } from './services/security-redactor.js';
 
-export type AIProviderId = 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'local';
+export type AIProviderId = 'grok' | 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'local';
 
 export interface AIProviderConfig {
   primaryProvider: AIProviderId;
@@ -59,6 +60,7 @@ export interface RouterHealthStatus {
 
 // Registry of all AIProvider instances
 const providerRegistry: Record<string, AIProvider> = {
+  grok: grokProvider,
   groq: groqProvider,
   gemini: geminiProvider,
   anthropic: anthropicProvider,
@@ -72,23 +74,25 @@ const safeEnv: Record<string, string | undefined> =
 // In-memory runtime configuration that can be updated via API or env vars
 const defaultPrimaryProvider: AIProviderId =
   (safeEnv.AI_PROVIDER as AIProviderId) ||
-  (safeEnv.OPENROUTER_API_KEY ? 'openrouter' :
+  (safeEnv.XAI_API_KEY || safeEnv.GROK_API_KEY ? 'grok' :
+   safeEnv.OPENROUTER_API_KEY ? 'openrouter' :
    safeEnv.GROQ_API_KEY ? 'groq' :
    safeEnv.GEMINI_API_KEY ? 'gemini' :
    safeEnv.ANTHROPIC_API_KEY ? 'anthropic' :
-   safeEnv.OPENAI_API_KEY ? 'openai' : 'openrouter');
+   safeEnv.OPENAI_API_KEY ? 'openai' : 'grok');
 
 let runtimeConfig: AIProviderConfig = {
   primaryProvider: defaultPrimaryProvider,
   secondaryProvider: (safeEnv.AI_SECONDARY_PROVIDER as AIProviderId) || 'gemini',
-  fallbackProvider: (safeEnv.AI_FALLBACK_PROVIDER as AIProviderId) || 'anthropic',
+  fallbackProvider: (safeEnv.AI_FALLBACK_PROVIDER as AIProviderId) || 'local',
   timeoutMs: parseInt(safeEnv.AI_TIMEOUT_MS || '20000', 10),
   maxRetries: parseInt(safeEnv.AI_MAX_RETRIES || '2', 10),
   temperature: 0.7,
   preferredModels: {
+    grok: safeEnv.GROK_MODEL || safeEnv.XAI_MODEL || 'grok-3',
     openrouter: safeEnv.OPENROUTER_MODEL || 'anthropic/claude-3.5-sonnet',
     groq: safeEnv.GROQ_MODEL || 'llama-3.3-70b-versatile',
-    gemini: safeEnv.GEMINI_MODEL || 'gemini-4-hydrogen',
+    gemini: safeEnv.GEMINI_MODEL || 'gemini-2.5-flash',
     anthropic: safeEnv.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219',
     openai: safeEnv.OPENAI_MODEL || 'gpt-4o',
     local: 'jarvis-ondevice-core',
@@ -110,6 +114,15 @@ export class JarvisAiRouter {
     return {
       activeConfig: { ...runtimeConfig },
       providers: {
+        grok: {
+          name: grokProvider.name,
+          configured: grokProvider.isConfigured(),
+          available: grokProvider.isConfigured(),
+          supportsVision: grokProvider.supportsVision(),
+          defaultModel: runtimeConfig.preferredModels?.grok || grokProvider.getDefaultModel(),
+          supportedModels: grokProvider.getSupportedModels(),
+          description: 'xAI Grok 3 & Grok 2 Vision (Moteur principal JARVIS)',
+        },
         groq: {
           name: groqProvider.name,
           configured: groqProvider.isConfigured(),
@@ -208,7 +221,9 @@ export class JarvisAiRouter {
     // If explicit model requested
     if (requestedModel) {
       const m = requestedModel.toLowerCase();
-      if (m.includes('groq') || m.includes('llama') || m.includes('mixtral') || m.includes('gemma')) {
+      if (m.includes('grok') || m.includes('xai') || m.includes('x-ai')) {
+        chain.push('grok');
+      } else if (m.includes('groq') || m.includes('llama') || m.includes('mixtral') || m.includes('gemma')) {
         chain.push('groq');
       } else if (m.includes('gemini') || m.includes('google')) {
         chain.push('gemini');
@@ -221,8 +236,9 @@ export class JarvisAiRouter {
       }
     }
 
-    // If vision is required, prioritize vision-capable engines (Gemini & Anthropic)
+    // If vision is required, prioritize Grok Vision & multimodal engines
     if (requiresVision) {
+      if (!chain.includes('grok')) chain.push('grok');
       if (!chain.includes('gemini')) chain.push('gemini');
       if (!chain.includes('anthropic')) chain.push('anthropic');
       if (!chain.includes('openai')) chain.push('openai');
@@ -234,11 +250,12 @@ export class JarvisAiRouter {
       runtimeConfig.primaryProvider,
       runtimeConfig.secondaryProvider,
       runtimeConfig.fallbackProvider,
-      'groq',
+      'grok',
       'gemini',
       'anthropic',
       'openrouter',
       'openai',
+      'groq',
     ];
 
     for (const p of orderedDefaults) {

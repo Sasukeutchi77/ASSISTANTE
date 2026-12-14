@@ -9,6 +9,7 @@
 
 // Common secret patterns & API key prefixes
 const SECRET_PATTERNS = [
+  /xai-[a-zA-Z0-9_-]{20,}/g, // xAI Grok API Key
   /gsk_[a-zA-Z0-9_-]{20,}/g, // Groq API Key
   /AIza[a-zA-Z0-9_-]{35}/g,  // Google Gemini API Key
   /sk-ant-[a-zA-Z0-9_-]{20,}/g, // Anthropic API Key
@@ -42,6 +43,8 @@ export function redactSecrets(text: string | null | undefined): string {
   // Also mask if exact env vars match
   const env = typeof process !== 'undefined' && process.env ? process.env : {};
   const serverKeys = [
+    env.XAI_API_KEY,
+    env.GROK_API_KEY,
     env.GROQ_API_KEY,
     env.GEMINI_API_KEY,
     env.ANTHROPIC_API_KEY,
@@ -91,6 +94,8 @@ export function validateEnvironmentSecurity(): {
   auditTimestamp: string;
 } {
   const monitoredKeys = [
+    'XAI_API_KEY',
+    'GROK_API_KEY',
     'OPENROUTER_API_KEY',
     'OPENJARVIS_API_KEY',
     'GROQ_API_KEY',

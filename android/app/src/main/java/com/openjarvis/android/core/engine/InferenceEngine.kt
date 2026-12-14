@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 enum class ProviderType {
     LOCAL_LLAMA,
     LAN_OLLAMA,
+    CLOUD_GROK,
     CLOUD_GEMINI,
     CLOUD_OPENAI,
     CLOUD_ANTHROPIC,

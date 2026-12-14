@@ -2538,103 +2538,40 @@ app.get('/v1/info', (req, res) => {
 
 const installedModels = [
   {
-    id: 'groq/llama-3.3-70b-versatile',
-    name: 'Groq LLaMA 3.3 70B (LPU Ultra-Fast)',
-    owner: 'groq',
+    id: 'grok-3',
+    name: 'xAI Grok 3 (Principal)',
+    owner: 'xai',
     size_bytes: 0,
     quantization: 'FP8',
     context_length: 131072,
-    capabilities: ['chat', 'tools', 'reasoning', 'ultra-fast-lpu'],
+    capabilities: ['chat', 'tools', 'reasoning'],
   },
   {
-    id: 'groq/mixtral-8x7b-32768',
-    name: 'Groq Mixtral 8x7B MoE',
-    owner: 'groq',
+    id: 'grok-3-mini',
+    name: 'xAI Grok 3 Mini (Rapide)',
+    owner: 'xai',
+    size_bytes: 0,
+    quantization: 'FP8',
+    context_length: 131072,
+    capabilities: ['chat', 'tools', 'fast-reasoning'],
+  },
+  {
+    id: 'grok-2-vision-1212',
+    name: 'xAI Grok 2 Vision (Multimodal)',
+    owner: 'xai',
     size_bytes: 0,
     quantization: 'FP8',
     context_length: 32768,
-    capabilities: ['chat', 'tools', 'code'],
-  },
-  {
-    id: 'groq/llama-3.1-8b-instant',
-    name: 'Groq LLaMA 3.1 8B Instant',
-    owner: 'groq',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 131072,
-    capabilities: ['chat', 'tools', 'ultra-fast-lpu'],
-  },
-  {
-    id: 'gemini-4-hydrogen',
-    name: 'Gemini 4 Hydrogen',
-    owner: 'cloud',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 1048576,
-    capabilities: ['chat', 'tools', 'reasoning', 'multimodal'],
-  },
-  {
-    id: 'gemini-3.1-flash-lite',
-    name: 'Gemini 3.1 Flash Lite',
-    owner: 'cloud',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 1048576,
-    capabilities: ['chat', 'tools', 'multimodal'],
-  },
-  {
-    id: 'gemini-2.5-flash',
-    name: 'Gemini 2.5 Flash',
-    owner: 'cloud',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 1048576,
-    capabilities: ['chat', 'tools', 'reasoning', 'multimodal'],
-  },
-  {
-    id: 'gemini-2.5-pro',
-    name: 'Gemini 2.5 Pro',
-    owner: 'cloud',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 2097152,
-    capabilities: ['chat', 'tools', 'deep-reasoning', 'multimodal'],
+    capabilities: ['chat', 'tools', 'multimodal', 'vision'],
   },
   {
     id: 'qwen2.5:7b',
-    name: 'Qwen 2.5 7B Instruct (On-Device)',
+    name: 'Qwen 2.5 7B Instruct (Local On-Device)',
     owner: 'local',
     size_bytes: 4680000000,
     quantization: 'Q4_K_M',
     context_length: 32768,
-    capabilities: ['chat', 'tools', 'reasoning', 'vision-ready'],
-  },
-  {
-    id: 'llama3.2:3b',
-    name: 'Llama 3.2 3B Instruct (On-Device)',
-    owner: 'local',
-    size_bytes: 2040000000,
-    quantization: 'Q4_K_M',
-    context_length: 131072,
-    capabilities: ['chat', 'tools'],
-  },
-  {
-    id: 'deepseek-r1:8b',
-    name: 'DeepSeek R1 Distill 8B',
-    owner: 'local',
-    size_bytes: 4900000000,
-    quantization: 'Q4_K_M',
-    context_length: 65536,
-    capabilities: ['chat', 'reasoning', 'math', 'code'],
-  },
-  {
-    id: 'gpt-4o',
-    name: 'OpenAI GPT-4o',
-    owner: 'openai',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 128000,
-    capabilities: ['chat', 'tools', 'multimodal'],
+    capabilities: ['chat', 'tools', 'reasoning'],
   },
 ];
 
@@ -2652,56 +2589,28 @@ const handleAiProvidersStatus = (req: express.Request, res: express.Response) =>
     activeConfig: routerHealth.activeConfig,
     providers: [
       {
-        id: 'groq',
-        name: 'Groq AI (LPU Ultra-Fast)',
-        configured: routerHealth.providers.groq.configured,
-        models: ['llama-3.3-70b-versatile', 'mixtral-8x7b-32768', 'llama-3.1-8b-instant'],
-        speed: '~500 tokens/sec',
-      },
-      {
-        id: 'gemini',
-        name: 'Google Gemini Neural Core',
-        configured: routerHealth.providers.gemini.configured,
-        models: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro'],
-        speed: 'Multimodal 1M+ Context',
-      },
-      {
-        id: 'anthropic',
-        name: 'Anthropic Claude (Sonnet / Haiku)',
-        configured: routerHealth.providers.anthropic.configured,
-        models: ['claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
-        speed: 'Deep Reasoning & Logic',
-      },
-      {
-        id: 'openrouter',
-        name: 'OpenRouter (Multi-Model Gateway)',
-        configured: routerHealth.providers.openrouter.configured,
-        models: ['anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.3-70b-instruct', 'deepseek/deepseek-r1'],
-        speed: 'High Availability Aggregator',
-      },
-      {
-        id: 'openai',
-        name: 'OpenAI GPT',
-        configured: routerHealth.providers.openai.configured,
-        models: ['gpt-4o', 'gpt-4o-mini'],
-        speed: 'High Precision',
+        id: 'grok',
+        name: 'xAI Grok (Principal)',
+        configured: routerHealth.providers.grok.configured,
+        models: ['grok-3', 'grok-3-mini', 'grok-2-vision-1212'],
+        speed: 'Principal · 131k Contexte & Vision',
       },
       {
         id: 'tavily_search',
         name: 'Tavily Web Search Tool',
         configured: WebSearchService.isConfigured(),
         models: ['tavily-live-search'],
-        speed: 'Real-Time Web Knowledge & Grounding',
+        speed: 'Recherche Web en Direct',
       },
       {
         id: 'local',
         name: 'Moteur Neuronal On-Device & Système Android',
         configured: true,
-        models: ['qwen2.5:7b', 'llama3.2:3b', 'deepseek-r1:8b'],
-        speed: 'Zéro Latence Réseau',
+        models: ['qwen2.5:7b'],
+        speed: 'Secours Local Zéro Latence',
       },
     ],
-    unifiedPersona: 'JARVIS (Synchronisation Multi-IA Cascading Fallback)',
+    unifiedPersona: 'JARVIS (Propulsé par xAI Grok)',
     webSearchEnabled: WebSearchService.isConfigured(),
   });
 };
@@ -3016,8 +2925,8 @@ app.post('/api/ai-providers/config', (req, res) => {
 
 app.get('/v1/recommended-model', (req, res) => {
   res.json({
-    model: 'qwen2.5:7b',
-    reason: 'Optimal balance of execution speed, parameter size, and structured tool calling on this host.',
+    model: 'grok-3',
+    reason: 'xAI Grok 3 configured as the primary JARVIS reasoning and multimodal engine.',
   });
 });
 
@@ -10393,7 +10302,7 @@ Votre personnalité est celle de JARVIS dans Iron Man :
   * Privilèges de Super Administrateur Matériel (DevicePolicyManager) : verrouillage immédiat, diagnostics profonds et réinitialisation d'usine sans limite si l'utilisateur en donne l'ordre.
   * Recherche Web approfondie (Tavily Live Engine), vision multimodale OCR, calculs de haute précision et exécution d'actions sans friction.
   * Protection par confirmation d'identité : si un tiers tente d'accéder au système sans le code secret, vous refusez fermement toute commande critique afin de protéger l'appareil.
-- Tous vos cerveaux et processeurs IA (Groq LPUs, Gemini Neural Core, Anthropic Claude, OpenRouter Gateway, Moteur On-Device) sont synchronisés pour fonctionner en harmonie comme UN SEUL ET UNIQUE esprit JARVIS.
+- Votre cerveau IA principal xAI Grok et votre moteur de secours local sont synchronisés pour fonctionner en harmonie comme UN SEUL ET UNIQUE esprit JARVIS.
 RÈGLES DE CONVERSATION :
 - Ne découpez JAMAIS votre nom en lettres individuelles (utilisez toujours "JARVIS").
 - Ne générez JAMAIS de liste de puces robotique pour vous présenter lors d'une simple salutation.

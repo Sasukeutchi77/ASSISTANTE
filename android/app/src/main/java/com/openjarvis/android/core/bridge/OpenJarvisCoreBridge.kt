@@ -10,6 +10,7 @@ import com.openjarvis.android.core.engine.InferenceEngine
 import com.openjarvis.android.core.engine.StreamChunk
 import com.openjarvis.android.core.engine.cloud.AnthropicCloudEngine
 import com.openjarvis.android.core.engine.cloud.GeminiCloudEngine
+import com.openjarvis.android.core.engine.cloud.GrokCloudEngine
 import com.openjarvis.android.core.engine.cloud.OpenAICloudEngine
 import com.openjarvis.android.core.engine.lan.LanOpenJarvisEngine
 import com.openjarvis.android.core.events.AgentState
@@ -58,6 +59,7 @@ class OpenJarvisCoreBridge(
     val memoryCore = JarvisMemoryCore(context, secureVault)
 
     // Engines
+    private val grokEngine = GrokCloudEngine(secureVault, configManager)
     private val geminiEngine = GeminiCloudEngine(secureVault)
     private val openAiEngine = OpenAICloudEngine(secureVault)
     private val anthropicEngine = AnthropicCloudEngine(secureVault)
@@ -258,14 +260,23 @@ class OpenJarvisCoreBridge(
                 val configuredModel = config.defaultCloudModel.lowercase()
 
                 val preferredCloudEngine: InferenceEngine = when {
+                    configuredModel.contains("grok") || configuredModel.contains("xai") -> {
+                        if (grokEngine.isAvailable()) grokEngine
+                        else if (geminiEngine.isAvailable()) geminiEngine
+                        else if (openAiEngine.isAvailable()) openAiEngine
+                        else anthropicEngine
+                    }
                     configuredModel.contains("gpt") || configuredModel.contains("openai") -> {
-                        if (openAiEngine.isAvailable()) openAiEngine else if (geminiEngine.isAvailable()) geminiEngine else anthropicEngine
+                        if (openAiEngine.isAvailable()) openAiEngine else if (grokEngine.isAvailable()) grokEngine else if (geminiEngine.isAvailable()) geminiEngine else anthropicEngine
                     }
                     configuredModel.contains("claude") || configuredModel.contains("anthropic") -> {
-                        if (anthropicEngine.isAvailable()) anthropicEngine else if (geminiEngine.isAvailable()) geminiEngine else openAiEngine
+                        if (anthropicEngine.isAvailable()) anthropicEngine else if (grokEngine.isAvailable()) grokEngine else if (geminiEngine.isAvailable()) geminiEngine else openAiEngine
                     }
                     else -> {
-                        if (geminiEngine.isAvailable()) geminiEngine else if (openAiEngine.isAvailable()) openAiEngine else anthropicEngine
+                        if (grokEngine.isAvailable()) grokEngine
+                        else if (geminiEngine.isAvailable()) geminiEngine
+                        else if (openAiEngine.isAvailable()) openAiEngine
+                        else anthropicEngine
                     }
                 }
 

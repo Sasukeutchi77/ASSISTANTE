@@ -112,6 +112,7 @@ class SecureVault(context: Context) {
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
         private const val ENC_PREFIX = "enc_v1:"
 
+        const val KEY_GROK = "api_key_grok"
         const val KEY_OPENAI = "api_key_openai"
         const val KEY_ANTHROPIC = "api_key_anthropic"
         const val KEY_GEMINI = "api_key_gemini"
