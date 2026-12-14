@@ -26,6 +26,21 @@ android {
         }
     }
 
+    signingConfigs {
+        val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+        val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        val alias = System.getenv("ANDROID_KEY_ALIAS")
+        val aliasPass = System.getenv("ANDROID_KEY_PASSWORD")
+        if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !alias.isNullOrBlank() && !aliasPass.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = alias
+                keyPassword = aliasPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -33,6 +48,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         debug {
             applicationIdSuffix = ".debug"

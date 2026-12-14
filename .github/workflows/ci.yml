@@ -207,6 +207,15 @@ jobs:
           ./gradlew --version --no-daemon --console=plain
           ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon --console=plain 2>&1 | tee /tmp/android-gradle.log
 
+      - name: Upload Android installable APK (Debug)
+        if: success() && hashFiles('android/app/build/outputs/apk/debug/*.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenJarvis-Android-Debug-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Android logs & reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
