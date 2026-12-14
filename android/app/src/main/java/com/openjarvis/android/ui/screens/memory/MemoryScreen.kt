@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,8 +60,10 @@ import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.storage.database.entity.DocumentEntity
 import com.openjarvis.android.storage.database.entity.MemoryCategory
+import com.openjarvis.android.ui.components.jarvisHudBackdrop
 import com.openjarvis.android.ui.theme.JarvisCyan
 import com.openjarvis.android.ui.theme.JarvisCyanLight
+import com.openjarvis.android.ui.theme.JarvisSlate950
 import com.openjarvis.android.ui.theme.JarvisTextPrimary
 import com.openjarvis.android.ui.theme.JarvisTextSecondary
 import kotlinx.coroutines.launch
@@ -99,7 +102,12 @@ fun MemoryScreen() {
         matchesCategory && matchesSearch
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .jarvisHudBackdrop(JarvisSlate950)
+            .navigationBarsPadding()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

@@ -43,15 +43,15 @@ fun AutomationCenterCard(
     var selectedFilter by remember { mutableStateOf("TOUS") }
     var testResultBanner by remember { mutableStateOf<String?>(null) }
 
-    // Cyberpunk/HUD Theme Colors
-    val cardBg = Color(0xFF0D1520)
-    val cardBorder = Color(0xFF1E3A5F)
-    val cyanAccent = Color(0xFF00E5FF)
-    val textPrimary = Color(0xFFE2F1FF)
-    val textSecondary = Color(0xFF8FA7C4)
-    val successColor = Color(0xFF00E676)
-    val warningColor = Color(0xFFFFB300)
-    val errorColor = Color(0xFFFF5252)
+    // Preview HUD Theme Colors
+    val cardBg = Color(0xFF0F172A)
+    val cardBorder = Color(0xFF1E293B)
+    val cyanAccent = Color(0xFF22D3EE)
+    val textPrimary = Color(0xFFF8FAFC)
+    val textSecondary = Color(0xFF94A3B8)
+    val successColor = Color(0xFF34D399)
+    val warningColor = Color(0xFFFBBF24)
+    val errorColor = Color(0xFFFB7185)
 
     val filteredAutomations = remember(automations, selectedFilter) {
         when (selectedFilter) {
@@ -314,11 +314,11 @@ fun AutomationItemRow(
     onTest: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val cyanAccent = Color(0xFF00E5FF)
-    val textPrimary = Color(0xFFE2F1FF)
-    val textSecondary = Color(0xFF8FA7C4)
-    val itemBg = Color(0xFF131F2E)
-    val itemBorder = Color(0xFF1E334D)
+    val cyanAccent = Color(0xFF22D3EE)
+    val textPrimary = Color(0xFFF8FAFC)
+    val textSecondary = Color(0xFF94A3B8)
+    val itemBg = Color(0xFF020617)
+    val itemBorder = Color(0xFF1E293B)
 
     val triggerIcon = when (automation.trigger.type) {
         TriggerType.TIME_TRIGGER, TriggerType.DATE_TRIGGER -> Icons.Default.AccessTime
@@ -433,9 +433,9 @@ fun CreateAutomationDialog(
     var spokenMessage by remember { mutableStateOf("") }
     var notificationTitle by remember { mutableStateOf("JARVIS") }
 
-    val cyanAccent = Color(0xFF00E5FF)
-    val textPrimary = Color(0xFFE2F1FF)
-    val cardBg = Color(0xFF0E1724)
+    val cyanAccent = Color(0xFF22D3EE)
+    val textPrimary = Color(0xFFF8FAFC)
+    val cardBg = Color(0xFF0F172A)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -596,10 +596,10 @@ fun AutomationHistoryDialog(
     onDismiss: () -> Unit,
     onClear: () -> Unit
 ) {
-    val cyanAccent = Color(0xFF00E5FF)
-    val textPrimary = Color(0xFFE2F1FF)
-    val textSecondary = Color(0xFF8FA7C4)
-    val cardBg = Color(0xFF0E1724)
+    val cyanAccent = Color(0xFF22D3EE)
+    val textPrimary = Color(0xFFF8FAFC)
+    val textSecondary = Color(0xFF94A3B8)
+    val cardBg = Color(0xFF0F172A)
     val sdf = remember { SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()) }
 
     AlertDialog(

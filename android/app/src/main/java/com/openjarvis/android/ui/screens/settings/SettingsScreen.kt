@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,11 +46,13 @@ import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.config.ExecutionMode
 import com.openjarvis.android.storage.SecureVault
+import com.openjarvis.android.ui.components.jarvisHudBackdrop
 import com.openjarvis.android.ui.theme.JarvisAmber
 import com.openjarvis.android.ui.theme.JarvisCyan
 import com.openjarvis.android.ui.theme.JarvisCyanLight
 import com.openjarvis.android.ui.theme.JarvisGreen
 import com.openjarvis.android.ui.theme.JarvisRed
+import com.openjarvis.android.ui.theme.JarvisSlate950
 import com.openjarvis.android.ui.theme.JarvisTextPrimary
 import com.openjarvis.android.ui.theme.JarvisTextSecondary
 import com.openjarvis.android.voice.diagnostics.VoiceDiagnosticReport
@@ -76,6 +79,8 @@ fun SettingsScreen() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .jarvisHudBackdrop(JarvisSlate950)
+            .navigationBarsPadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
