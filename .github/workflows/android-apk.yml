@@ -144,6 +144,7 @@ jobs:
           path: |
             dist-apk/*.apk
             dist-apk/*.sha256
+          compression-level: 0
           if-no-files-found: error
           retention-days: 30
 
