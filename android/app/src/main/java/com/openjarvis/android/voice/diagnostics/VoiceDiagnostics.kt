@@ -160,28 +160,29 @@ object VoiceDiagnostics {
             )
         )
 
-        // 8. AI Inference Providers (xAI Grok + LAN Ollama)
-        val grokKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_GROK)
+        // 8. AI Inference Providers (Backend Hybride xAI Grok + LAN)
+        val serverKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)
         val geminiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_GEMINI)
         val openAiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENAI)
         val anthropicKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_ANTHROPIC)
         val lanUrl = JarvisApplication.instance.configManager.getLanServerUrl()
-        val hasAnyAi = grokKey.isNotBlank() || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank() || lanUrl.isNotBlank()
+        val hasHybridBackend = serverKey.isNotBlank() && lanUrl.isNotBlank()
+        val hasAnyAi = hasHybridBackend || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank() || lanUrl.isNotBlank()
 
         val aiDetails = buildList {
-            if (grokKey.isNotBlank()) add("xAI Grok: configuré")
+            if (hasHybridBackend) add("Backend Hybride xAI Grok: configuré ($lanUrl)")
             if (geminiKey.isNotBlank()) add("Gemini: configuré")
             if (openAiKey.isNotBlank()) add("OpenAI: configuré")
             if (anthropicKey.isNotBlank()) add("Anthropic: configuré")
-            if (lanUrl.isNotBlank()) add("LAN/Ollama: $lanUrl")
-        }.joinToString(" | ").ifEmpty { "Aucun moteur configuré (ajoutez votre clé xAI Grok dans les paramètres)." }
+            if (!hasHybridBackend && lanUrl.isNotBlank()) add("Serveur LAN: $lanUrl (clé d'appairage manquante)")
+        }.joinToString(" | ").ifEmpty { "Aucun backend configuré (configurez l'URL et la clé d'appairage backend dans les paramètres)." }
 
         items.add(
             DiagnosticItem(
-                title = "Moteurs d'Inférence IA (xAI Grok & LAN)",
+                title = "Moteurs d'Inférence IA (Backend Hybride xAI Grok & LAN)",
                 isOk = hasAnyAi,
                 details = aiDetails,
-                recommendation = if (!hasAnyAi) "Configurez votre clé API xAI Grok ou une URL LAN Ollama." else null
+                recommendation = if (!hasHybridBackend) "Configurez l'URL du backend ASSISTANTE et sa clé d'appairage (XAI_API_KEY reste côté serveur)." else null
             )
         )
 

@@ -22,7 +22,7 @@ class ConfigManager(context: Context) {
             executionMode = mode,
             localModelPath = prefs.getString("local_model_path", "") ?: "",
             lanServerUrl = prefs.getString("lan_server_url", "http://192.168.1.100:11434") ?: "http://192.168.1.100:11434",
-            defaultCloudModel = prefs.getString("default_cloud_model", "grok-3") ?: "grok-3",
+            defaultCloudModel = prefs.getString("default_cloud_model", "grok-4.7") ?: "grok-4.7",
             wakeWordEnabled = prefs.getBoolean("wake_word_enabled", true),
             wakeWordPhrase = prefs.getString("wake_word_phrase", "Hey JARVIS") ?: "Hey JARVIS",
             wakeWordSensitivity = prefs.getFloat("wake_word_sensitivity", 0.5f),

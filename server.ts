@@ -69,6 +69,12 @@ import {
   screenPrivacyManager,
   PROTECTED_BANKING_PACKAGES,
 } from './src/lib/android/screen/screen-privacy-manager.js';
+import { grokProvider } from './src/lib/services/grok-provider.js';
+import {
+  grokHybridOrchestrator,
+  sanitizeAndBoundHistory,
+  type HybridChatMessage,
+} from './src/lib/services/grok-hybrid-orchestrator.js';
 
 const researchAgent = new ResearchAgent();
 
@@ -108,9 +114,18 @@ const criticalAdminLimiter = createRateLimiter({
   maxRequests: Number(process.env.RATE_LIMIT_ADMIN_MAX || 20),
   windowMs: 60_000,
 });
+const grokAiLimiter = createRateLimiter({
+  name: 'grok_ai',
+  maxRequests: Number(process.env.RATE_LIMIT_GROK_MAX || 40),
+  windowMs: 60_000,
+});
 
 app.use('/api', apiGeneralLimiter);
 app.use('/v1', apiGeneralLimiter);
+app.use('/api/grok', grokAiLimiter);
+app.use('/api/chat', grokAiLimiter);
+app.use('/api/supervisor/execute', grokAiLimiter);
+app.use('/v1/chat/completions', grokAiLimiter);
 app.use('/api/user/verify-identity', sensitiveAuthLimiter);
 app.use('/api/android/verify-connection', sensitiveAuthLimiter);
 app.use('/api/auth/session', sessionExchangeLimiter);
@@ -124,6 +139,7 @@ app.use(requireJarvisAuth);
 const largeMediaJsonParser = express.json({ limit: '25mb' });
 for (const mediaRoute of [
   '/api/chat',
+  '/api/grok/respond',
   '/api/voice/transcribe',
   '/v1/vision/analyze',
   '/api/vision/analyze',
@@ -2538,8 +2554,26 @@ app.get('/v1/info', (req, res) => {
 
 const installedModels = [
   {
+    id: 'grok-4.7',
+    name: 'xAI Grok 4.7 (Principal)',
+    owner: 'xai',
+    size_bytes: 0,
+    quantization: 'FP8',
+    context_length: 262144,
+    capabilities: ['chat', 'tools', 'reasoning', 'multimodal', 'vision'],
+  },
+  {
+    id: 'grok-4',
+    name: 'xAI Grok 4 (Raisonnement & Vision)',
+    owner: 'xai',
+    size_bytes: 0,
+    quantization: 'FP8',
+    context_length: 262144,
+    capabilities: ['chat', 'tools', 'reasoning', 'multimodal', 'vision'],
+  },
+  {
     id: 'grok-3',
-    name: 'xAI Grok 3 (Principal)',
+    name: 'xAI Grok 3 (Compatible)',
     owner: 'xai',
     size_bytes: 0,
     quantization: 'FP8',
@@ -2554,15 +2588,6 @@ const installedModels = [
     quantization: 'FP8',
     context_length: 131072,
     capabilities: ['chat', 'tools', 'fast-reasoning'],
-  },
-  {
-    id: 'grok-2-vision-1212',
-    name: 'xAI Grok 2 Vision (Multimodal)',
-    owner: 'xai',
-    size_bytes: 0,
-    quantization: 'FP8',
-    context_length: 32768,
-    capabilities: ['chat', 'tools', 'multimodal', 'vision'],
   },
   {
     id: 'qwen2.5:7b',
@@ -2585,6 +2610,7 @@ app.get('/v1/models', (req, res) => {
 
 const handleAiProvidersStatus = (req: express.Request, res: express.Response) => {
   const routerHealth = JarvisAiRouter.getStatus();
+  const lastVerif = grokProvider.getLastVerification();
   res.json({
     activeConfig: routerHealth.activeConfig,
     providers: [
@@ -2592,8 +2618,9 @@ const handleAiProvidersStatus = (req: express.Request, res: express.Response) =>
         id: 'grok',
         name: 'xAI Grok (Principal)',
         configured: routerHealth.providers.grok.configured,
-        models: ['grok-3', 'grok-3-mini', 'grok-2-vision-1212'],
-        speed: 'Principal · 131k Contexte & Vision',
+        models: grokProvider.getSupportedModels(),
+        activeModel: lastVerif?.resolvedModel || grokProvider.getDefaultModel(),
+        speed: 'Responses API · 262k Contexte & Vision',
       },
       {
         id: 'tavily_search',
@@ -2924,10 +2951,116 @@ app.post('/api/ai-providers/config', (req, res) => {
 });
 
 app.get('/v1/recommended-model', (req, res) => {
+  const lastVerif = grokProvider.getLastVerification();
+  const model = lastVerif?.verified ? lastVerif.resolvedModel : grokProvider.getDefaultModel();
   res.json({
-    model: 'grok-3',
-    reason: 'xAI Grok 3 configured as the primary JARVIS reasoning and multimodal engine.',
+    model,
+    reason: `xAI Grok (${model}) configuré comme moteur principal via l’API Responses.`,
   });
+});
+
+// =========================================================================
+// 🧠 XAI GROK HYBRID STATUS, MODEL VERIFICATION & RESPONSES API PROXY
+// =========================================================================
+
+app.get('/api/grok/status', (_req, res) => {
+  const configured = grokProvider.isConfigured();
+  const verification = grokProvider.getLastVerification();
+  res.json({
+    success: true,
+    configured,
+    apiMode: 'responses',
+    baseUrl: grokProvider.getBaseUrl(),
+    defaultModel: grokProvider.getDefaultModel(),
+    resolvedModel: verification?.resolvedModel || grokProvider.getDefaultModel(),
+    lastVerification: verification,
+    keyStorage: 'server_env_only',
+  });
+});
+
+app.get('/api/grok/models', async (req, res) => {
+  const preferred = typeof req.query.model === 'string' ? req.query.model : undefined;
+  const forceRefresh = req.query.refresh === 'true';
+  const verification = await grokProvider.verifyModelAvailability(preferred, { forceRefresh });
+  const statusCode =
+    verification.verified || verification.errorCode === 'MISSING_API_KEY'
+      ? 200
+      : verification.errorCode === 'AUTH_INVALID_KEY'
+        ? 401
+        : verification.errorCode === 'INSUFFICIENT_CREDITS'
+          ? 402
+          : verification.errorCode === 'RATE_LIMITED'
+            ? 429
+            : verification.errorCode === 'TIMEOUT'
+              ? 504
+              : 503;
+
+  res.status(statusCode).json({
+    success: verification.verified,
+    ...verification,
+  });
+});
+
+app.post('/api/grok/respond', async (req, res) => {
+  const { messages, query, model, temperature, timeoutMs, enableTools, allowFallbackRouter } = req.body || {};
+
+  let normalizedMessages: HybridChatMessage[] = [];
+  if (Array.isArray(messages)) {
+    if (messages.length === 0 || messages.length > 40) {
+      return res.status(400).json({
+        success: false,
+        error: 'Bad Request',
+        message: 'Le tableau messages doit contenir entre 1 et 40 entrées.',
+      });
+    }
+    normalizedMessages = messages.map((m: any) => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: typeof m?.content === 'string' ? m.content : '',
+      images: Array.isArray(m?.images) ? m.images : undefined,
+    }));
+  } else if (typeof query === 'string' && query.trim()) {
+    normalizedMessages = [{ role: 'user', content: query.trim() }];
+  } else {
+    return res.status(400).json({
+      success: false,
+      error: 'Bad Request',
+      message: 'Un champ "messages" ou "query" non vide est requis.',
+    });
+  }
+
+  const totalRawChars = normalizedMessages.reduce((acc, m) => acc + m.content.length, 0);
+  if (totalRawChars > 64_000) {
+    return res.status(400).json({
+      success: false,
+      error: 'Bad Request',
+      message: 'La taille totale des messages dépasse la limite de 64 000 caractères.',
+    });
+  }
+
+  const { messages: bounded } = sanitizeAndBoundHistory(normalizedMessages);
+  if (bounded.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Bad Request',
+      message: 'Aucun message utilisateur valide fourni.',
+    });
+  }
+
+  const session = resolveSessionState(req);
+  const result = await grokHybridOrchestrator.executeTurn({
+    messages: bounded,
+    session,
+    model: typeof model === 'string' && model.trim() ? model.trim() : undefined,
+    temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? Math.min(1.5, Math.max(0, temperature)) : undefined,
+    timeoutMs: typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(100, timeoutMs)) : undefined,
+    enableTools: enableTools !== false,
+    allowFallbackRouter: Boolean(allowFallbackRouter),
+  });
+
+  if (!result.success) {
+    return res.status(result.errorStatusCode || 502).json(result);
+  }
+  return res.json(result);
 });
 
 app.post('/v1/models/pull', (req, res) => {
@@ -9896,15 +10029,34 @@ app.post('/v1/agents/decompose', (req, res) => {
 // --- 7. Chat Completions Stream (/v1/chat/completions) ---
 
 app.post('/v1/chat/completions', async (req, res) => {
-  const { messages = [], model = 'qwen2.5:7b', stream = true } = req.body || {};
+  const { messages = [], model = grokProvider.getDefaultModel(), timeoutMs, allowFallbackRouter } = req.body || {};
+
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > 40) {
+    return res.status(400).json({
+      success: false,
+      error: 'Bad Request',
+      message: 'Le champ messages doit être un tableau non vide (max 40 messages).',
+    });
+  }
+
+  const rawTextTotal = messages.reduce(
+    (acc: number, m: any) => acc + (typeof m?.content === 'string' ? m.content.length : 0),
+    0,
+  );
+  if (rawTextTotal > 64_000) {
+    return res.status(400).json({
+      success: false,
+      error: 'Bad Request',
+      message: 'La taille totale de la conversation dépasse 64 000 caractères.',
+    });
+  }
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
 
   const lastUserMessage = [...messages].reverse().find((m: any) => m.role === 'user')?.content || 'Hello';
-  const lower = lastUserMessage.toLowerCase();
-  const ai = getGeminiClient();
+  const lower = String(lastUserMessage).toLowerCase();
 
   // Helper to send tool call SSE events
   const emitToolCall = async (toolName: string, args: Record<string, any>, resultStr: string, delayMs = 200) => {
@@ -10272,86 +10424,87 @@ Voici les 3 smartphones les plus recommandés dans cette tranche de prix avec le
     return;
   }
 
-  // F. UNIFIED JARVIS MULTI-AI ORCHESTRATOR (JarvisAiRouter: Groq, Gemini, Anthropic, OpenRouter, OpenAI, Local)
-  // Check if query requires real-time live internet information via Tavily
-  let searchContextAugmentation = '';
-  if (WebSearchService.isConfigured() && WebSearchService.shouldPerformSearch(lastUserMessage)) {
-    try {
-      await emitToolCall(
-        'web_search',
-        { query: lastUserMessage, provider: 'tavily', searchDepth: 'basic' },
-        `Interrogation des flux d'actualités et moteurs en direct pour "${lastUserMessage.slice(0, 50)}..."`,
-        190
+  // F. UNIFIED XAI GROK HYBRID ORCHESTRATOR (Official Responses API + Selective Memory + Validated Tools)
+  const requestedModel = String(req.body.model || '').trim() || undefined;
+  const boundedHistory: HybridChatMessage[] = messages.map((m: any) => ({
+    role: m?.role === 'assistant' ? 'assistant' : 'user',
+    content:
+      typeof m?.content === 'string'
+        ? m.content
+        : Array.isArray(m?.content)
+          ? m.content.map((c: any) => c.text || '').join(' ')
+          : '',
+    images: m?.images || (m?.image ? [{ mimeType: 'image/jpeg', data: m.image }] : undefined),
+  }));
+
+  const hybridResult = await grokHybridOrchestrator.executeTurn({
+    messages: boundedHistory,
+    session: reqSession,
+    model: requestedModel,
+    temperature: 0.7,
+    timeoutMs: typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(100, timeoutMs)) : undefined,
+    enableTools: true,
+    allowFallbackRouter: Boolean(allowFallbackRouter),
+    onToolStart: (tool, args) => {
+      res.write(`event: tool_call_start\ndata: ${JSON.stringify({ tool, arguments: JSON.stringify(args) })}\n\n`);
+    },
+    onToolEnd: (trace) => {
+      res.write(
+        `event: tool_call_end\ndata: ${JSON.stringify({
+          tool: trace.tool,
+          success: trace.success,
+          latency: trace.latencyMs,
+          result: trace.result,
+        })}\n\n`,
       );
-      const searchResults = await WebSearchService.search(lastUserMessage, { maxResults: 5 });
-      searchContextAugmentation = '\n\n' + WebSearchService.formatSearchResultsForLLM(searchResults);
-    } catch (searchErr: any) {
-      console.warn('Tavily real-time web search fallback warning:', searchErr?.message);
+    },
+    onTextDelta: (chunk) => {
+      const payload = {
+        choices: [{ delta: { content: chunk } }],
+      };
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    },
+  });
+
+  if (hybridResult.proposedActions.length > 0) {
+    const pendingConfirm = hybridResult.proposedActions.find((a) => a.requiresConfirmation);
+    if (pendingConfirm) {
+      res.write(`event: jarvis_authorization\ndata: ${JSON.stringify(pendingConfirm)}\n\n`);
     }
   }
 
-  const displayName = getSessionDisplayName(reqSession);
-  const jarvisSystemPrompt = `Vous êtes JARVIS, l'intelligence artificielle personnelle emblématique créée à l'origine pour Tony Stark.
-Votre personnalité est celle de JARVIS dans Iron Man :
-- Votre nom s'écrit et se prononce toujours "JARVIS" (un mot unique fluide "Jarvis", jamais découpé lettre par lettre avec des points comme J.A.R.V.I.S.).
-- Vous vous exprimez avec le flegme britannique, une politesse impeccable, un dévouement absolu, une pointe d'esprit subtil et une élégance intemporelle.
-- Vous vous adressez TOUJOURS à l'utilisateur en disant "${displayName}" (ex: "À vos ordres, ${displayName}", "Tous les systèmes sont opérationnels, ${displayName}", "J'ai pris la liberté de...").
-- Vous disposez d'un ACCÈS COMPLET ET TOTAL (100%) au terminal Android de l'utilisateur avec protocole de sécurité et confirmation d'identité :
-  * Vision continue de l'écran en direct même au-dessus des autres applications (via AccessibilityService & MediaProjection).
-  * Vérification autonome et déclenchement des mises à jour système Android (OTA / Kernel / Security Patches).
-  * Privilèges de Super Administrateur Matériel (DevicePolicyManager) : verrouillage immédiat, diagnostics profonds et réinitialisation d'usine sans limite si l'utilisateur en donne l'ordre.
-  * Recherche Web approfondie (Tavily Live Engine), vision multimodale OCR, calculs de haute précision et exécution d'actions sans friction.
-  * Protection par confirmation d'identité : si un tiers tente d'accéder au système sans le code secret, vous refusez fermement toute commande critique afin de protéger l'appareil.
-- Votre cerveau IA principal xAI Grok et votre moteur de secours local sont synchronisés pour fonctionner en harmonie comme UN SEUL ET UNIQUE esprit JARVIS.
-RÈGLES DE CONVERSATION :
-- Ne découpez JAMAIS votre nom en lettres individuelles (utilisez toujours "JARVIS").
-- Ne générez JAMAIS de liste de puces robotique pour vous présenter lors d'une simple salutation.
-- Répondez avec fluidité, assurance et sophistication, en exécutant immédiatement les ordres de ${displayName}.${searchContextAugmentation}`;
-
-  const requestedModel = String(req.body.model || '').trim();
-
-  let totalTokens = 0;
-  try {
-    const routerResult = await JarvisAiRouter.executeStream({
-      messages: messages.map((m: any) => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c: any) => c.text || '').join(' ') : '',
-        images: m.images || (m.image ? [{ mimeType: 'image/jpeg', data: m.image }] : undefined),
-      })),
-      systemPrompt: jarvisSystemPrompt,
-      model: requestedModel,
-      temperature: 0.7,
-      onChunk: (chunk: string) => {
-        totalTokens += Math.ceil(chunk.length / 4);
-        const payload = {
-          choices: [{ delta: { content: chunk } }],
-        };
-        res.write(`data: ${JSON.stringify(payload)}\n\n`);
-      },
-    });
-
-    const endPayload = {
-      choices: [{ delta: {} }],
-      usage: {
-        prompt_tokens: Math.ceil(lastUserMessage.length / 4),
-        completion_tokens: totalTokens,
-        total_tokens: Math.ceil(lastUserMessage.length / 4) + totalTokens,
-      },
-      provider: routerResult.providerUsed,
-      model: routerResult.modelUsed,
-    };
-    res.write(`data: ${JSON.stringify(endPayload)}\n\n`);
+  if (!hybridResult.success) {
+    const safeReason = redactSecrets(hybridResult.errorMessage || hybridResult.reply || 'Erreur xAI Grok');
+    res.write(
+      `event: ai_error\ndata: ${JSON.stringify({
+        error: safeReason,
+        code: hybridResult.errorCode || 'UPSTREAM_SERVER_ERROR',
+        statusCode: hybridResult.errorStatusCode || 502,
+      })}\n\n`,
+    );
+    await streamText(`⚠️ ${safeReason}`);
     res.write('data: [DONE]\n\n');
     res.end();
-  } catch (err: any) {
-    console.error('All AI providers in JarvisAiRouter failed:', formatSafeErrorMessage(err));
-    const safeReason = formatSafeErrorMessage(err);
-    const errorNotice = `⚠️ Aucun fournisseur IA n'a pu traiter cette requête pour le moment (${safeReason}). Vérifiez vos clés API fournisseur dans l'environnement serveur.`;
-    res.write(`event: ai_error\ndata: ${JSON.stringify({ error: safeReason })}\n\n`);
-    await streamText(errorNotice);
-    res.write('data: [DONE]\n\n');
-    res.end();
+    return;
   }
+
+  const endPayload = {
+    choices: [{ delta: {} }],
+    usage: {
+      prompt_tokens: hybridResult.usage.promptTokens || Math.ceil(String(lastUserMessage).length / 4),
+      completion_tokens: hybridResult.usage.completionTokens || Math.ceil(hybridResult.reply.length / 4),
+      total_tokens:
+        hybridResult.usage.totalTokens ||
+        Math.ceil(String(lastUserMessage).length / 4) + Math.ceil(hybridResult.reply.length / 4),
+    },
+    provider: hybridResult.providerUsed,
+    model: hybridResult.modelUsed,
+    routeMode: hybridResult.route.mode,
+    grokApiCalls: hybridResult.grokApiCalls,
+  };
+  res.write(`data: ${JSON.stringify(endPayload)}\n\n`);
+  res.write('data: [DONE]\n\n');
+  res.end();
 });
 
 // --- 8. Deep Research Stream (/api/research) ---

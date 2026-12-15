@@ -62,6 +62,7 @@ import com.openjarvis.android.ui.screens.settings.CommunicationCenterCard
 import com.openjarvis.android.ui.screens.settings.DeviceControlDiagnosticsCard
 import com.openjarvis.android.ui.screens.settings.SettingsScreen
 import com.openjarvis.android.ui.screens.vision.ScreenVisionScreen
+import com.openjarvis.android.ui.screens.voice.VoiceHudScreen
 import com.openjarvis.android.ui.theme.JarvisBlack
 import com.openjarvis.android.ui.theme.JarvisCyan300
 import com.openjarvis.android.ui.theme.JarvisCyan400

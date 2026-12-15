@@ -48,7 +48,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            val releaseSigning = signingConfigs.findByName("release")
+                ?: if (System.getenv("ANDROID_RELEASE_USE_DEBUG_KEYSTORE") == "true") {
+                    signingConfigs.getByName("debug")
+                } else {
+                    null
+                }
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

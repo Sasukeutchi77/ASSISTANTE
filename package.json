@@ -10,9 +10,10 @@
     "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit",
-    "test": "bun run test:unit && bun run test:privacy && bun run test:integration && bun run test:screen-vision",
+    "test": "tsx tests/unit-security-lifecycle.test.ts && tsx tests/screen-vision-privacy.test.ts && tsx tests/grok-hybrid.test.ts && tsx scripts/comprehensive-test.ts && tsx tests/screen-vision.test.ts",
     "test:unit": "tsx tests/unit-security-lifecycle.test.ts",
     "test:privacy": "tsx tests/screen-vision-privacy.test.ts",
+    "test:grok": "tsx tests/grok-hybrid.test.ts",
     "test:integration": "tsx scripts/comprehensive-test.ts",
     "test:screen-vision": "tsx tests/screen-vision.test.ts",
     "preview": "vite preview --host 0.0.0.0 --port 3000"

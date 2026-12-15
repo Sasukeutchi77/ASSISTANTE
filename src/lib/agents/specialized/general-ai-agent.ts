@@ -17,6 +17,9 @@ import {
 } from '../agent-protocol.js';
 import { JarvisAiRouter } from '../../ai-router.js';
 import { redactSecrets } from '../../services/security-redactor.js';
+import { memoryRetriever } from '../../memory/memory-retriever.js';
+import { grokProvider } from '../../services/grok-provider.js';
+import { grokHybridOrchestrator } from '../../services/grok-hybrid-orchestrator.js';
 
 export class GeneralAiAgent implements SpecializedAgent {
   public readonly id: AgentId = 'general_ai';
@@ -67,22 +70,78 @@ export class GeneralAiAgent implements SpecializedAgent {
   public async execute(input: AgentInput): Promise<AgentOutput> {
     const startTime = Date.now();
     try {
-      const systemPrompt = `Tu es JARVIS, l'assistant IA personnel intelligent, concis, élégant et serviable.
-Réponds en français avec précision et courtoisie.
-Si la réponse nécessite des puces ou une structure, sois clair et aéré.`;
-
-      const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-        { role: 'system', content: systemPrompt },
-      ];
-
-      // Add conversation history if present
+      const historyMessages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
       if (input.context?.history && input.context.history.length > 0) {
-        for (const h of input.context.history.slice(-6)) {
-          messages.push({ role: h.role, content: h.content });
+        for (const h of input.context.history.slice(-10)) {
+          if (h.role === 'user' || h.role === 'assistant') {
+            historyMessages.push({ role: h.role, content: h.content });
+          }
+        }
+      }
+      historyMessages.push({ role: 'user', content: input.query });
+
+      // Prefer Grok Hybrid Orchestrator when Grok is configured and not explicitly overridden
+      if (
+        grokProvider.isConfigured() &&
+        (!input.preferredProvider || input.preferredProvider === 'grok')
+      ) {
+        const hybridRes = await grokHybridOrchestrator.executeTurn({
+          messages: historyMessages,
+          model: input.modelOverride,
+          timeoutMs: input.timeoutMs || 25000,
+          enableTools: true,
+          allowFallbackRouter: true,
+          onTextDelta: input.onChunk,
+        });
+
+        const latencyMs = Date.now() - startTime;
+        if (hybridRes.success) {
+          return {
+            id: `out_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            agentId: this.id,
+            agentName: this.name,
+            success: true,
+            reply: redactSecrets(hybridRes.reply),
+            spokenSummary: redactSecrets(hybridRes.spokenSummary),
+            actionTaken: hybridRes.proposedActions.some((a) => a.executed),
+            actionsExecuted: hybridRes.toolTraces.map((t) => ({
+              tool: t.tool,
+              arguments: t.arguments,
+              result: t.result,
+              latencyMs: t.latencyMs,
+              success: t.success,
+            })),
+            telemetry: {
+              providerUsed: hybridRes.providerUsed,
+              modelUsed: hybridRes.modelUsed,
+              fallbackOccurred: hybridRes.fallbackOccurred,
+              providerChainAttempted: [hybridRes.providerUsed],
+              executionTimeMs: latencyMs,
+            },
+            structuredData:
+              hybridRes.proposedActions.length > 0
+                ? { proposedActions: hybridRes.proposedActions }
+                : undefined,
+            nextSuggestions: [
+              'Peux-tu approfondir ce point ?',
+              'Résume en 3 points clés',
+              'Vérifie les détails associés',
+            ],
+          };
         }
       }
 
-      messages.push({ role: 'user', content: input.query });
+      // Selective memory injection (top-K relevant snippets only, never full memory dump)
+      const selectiveMem = await memoryRetriever.getRelevantContextForPrompt(input.query, 400);
+      const systemPrompt = `Tu es JARVIS, l'assistant IA personnel intelligent, concis, élégant et serviable.
+Réponds en français avec précision et courtoisie.
+Si la réponse nécessite des puces ou une structure, sois clair et aéré.
+N'invente jamais de mémoire distante inexistante.${selectiveMem ? `\n\n${selectiveMem}` : ''}`;
+
+      const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+        { role: 'system', content: systemPrompt },
+        ...historyMessages,
+      ];
 
       let reply = '';
       const onChunk = (chunk: string) => {
@@ -100,8 +159,6 @@ Si la réponse nécessite des puces ou une structure, sois clair et aéré.`;
       });
 
       const latencyMs = Date.now() - startTime;
-
-      // Extract spoken summary (concise 1-2 sentence version)
       const spokenSummary = reply.length > 180 ? reply.split('.')[0] + '.' : reply;
 
       return {

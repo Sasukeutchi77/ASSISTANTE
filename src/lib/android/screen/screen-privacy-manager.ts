@@ -29,6 +29,7 @@ import {
   isReliableActiveApp,
   maskPngRegions,
   scaleBoundsToImage,
+  verifyPngRegionsMasked,
 } from './screen-pixel-masker.js';
 import { redactSecrets } from '../../services/security-redactor.js';
 
@@ -473,38 +474,54 @@ export class ScreenPrivacyManager {
     const hasSensitiveVisualRegions = localized.length > 0 || maskedRegionsCount > 0 || passwordDetected || otpDetected;
 
     if (params.rawBase64) {
-      if (!activeAppReliable || unlocalizedSensitive) {
+      const rawBytes = base64ToUint8Array(params.rawBase64);
+      const isValidPng = isPngBytes(rawBytes);
+
+      if (!isValidPng && hasSensitiveVisualRegions) {
+        // Non-PNG (e.g. JPEG/WebP): client boolean claims (`pixelRedactionApplied: true`) are NEVER trusted.
+        // Fail closed whenever sensitive content is present and pixels cannot be verified server-side.
+        sanitizedBase64 = undefined;
+        pixelRedactionApplied = false;
+        violations.push({
+          code: 'UNVERIFIED_NON_PNG_SENSITIVE_BLOCKED',
+          severity: 'warning',
+          description:
+            'Image non-PNG contenant des zones sensibles : le masquage pixel ne pouvant être vérifié côté serveur, la transmission et l’aperçu sont bloqués.',
+        });
+      } else if (!activeAppReliable || unlocalizedSensitive) {
         // Strict rule: never expose raw unmasked pixels when app is unknown/accessibility disabled or sensitive region is unlocalized
         sanitizedBase64 = undefined;
       } else if (localized.length > 0) {
-        const rawBytes = base64ToUint8Array(params.rawBase64);
-        if (isPngBytes(rawBytes)) {
-          const maskRes = await maskPngRegions(params.rawBase64, localized);
-          if (maskRes.success && maskRes.maskedBase64) {
-            sanitizedBase64 = maskRes.maskedBase64;
+        if (isValidPng) {
+          const alreadyMaskedOnClient = await verifyPngRegionsMasked(params.rawBase64, localized);
+          if (alreadyMaskedOnClient) {
+            sanitizedBase64 = params.rawBase64;
             sanitizedMimeType = 'image/png';
             pixelRedactionApplied = true;
           } else {
-            sanitizedBase64 = undefined;
-            pixelRedactionApplied = false;
+            const maskRes = await maskPngRegions(params.rawBase64, localized);
+            const verified =
+              maskRes.success && maskRes.maskedBase64
+                ? await verifyPngRegionsMasked(maskRes.maskedBase64, localized)
+                : false;
+            if (verified && maskRes.maskedBase64) {
+              sanitizedBase64 = maskRes.maskedBase64;
+              sanitizedMimeType = 'image/png';
+              pixelRedactionApplied = true;
+            } else {
+              sanitizedBase64 = undefined;
+              pixelRedactionApplied = false;
+            }
           }
         } else {
-          // Non-PNG (e.g. JPEG): fail closed unless native pre-redaction occurred AND no raw unmasked tokens remain
-          const hasUnmaskedTokensInText =
-            REGEX_IBAN.test(combinedText) ||
-            this.hasOtpMatch(combinedText) ||
-            REGEX_API_SECRET.test(combinedText) ||
-            REGEX_JWT_OR_BEARER.test(combinedText) ||
-            REGEX_CVV.test(combinedText) ||
-            (params.uiHierarchy || []).some(
-              (n) => this.isPasswordNode(n) && n.text && n.text !== '[MASQUÉ]' && !n.text.includes('*'),
-            );
-          if (params.pixelRedactionApplied === true && !hasUnmaskedTokensInText) {
-            pixelRedactionApplied = true;
-          } else {
-            sanitizedBase64 = undefined;
-            pixelRedactionApplied = false;
-          }
+          sanitizedBase64 = undefined;
+          pixelRedactionApplied = false;
+          violations.push({
+            code: 'UNVERIFIED_NON_PNG_SENSITIVE_BLOCKED',
+            severity: 'warning',
+            description:
+              'Image non-PNG contenant des zones sensibles : le masquage pixel ne pouvant être vérifié côté serveur, la transmission et l’aperçu sont bloqués.',
+          });
         }
       } else if (hasSensitiveVisualRegions) {
         sanitizedBase64 = undefined;

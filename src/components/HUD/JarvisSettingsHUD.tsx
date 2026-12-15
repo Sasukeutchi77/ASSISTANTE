@@ -219,9 +219,10 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
                 ))
               ) : (
                 <>
-                  <option value="grok-3">xAI Grok 3 (Principal)</option>
+                  <option value="grok-4.7">xAI Grok 4.7 (Principal)</option>
+                  <option value="grok-4">xAI Grok 4</option>
+                  <option value="grok-3">xAI Grok 3</option>
                   <option value="grok-3-mini">xAI Grok 3 Mini (Rapide)</option>
-                  <option value="grok-2-vision-1212">xAI Grok 2 Vision</option>
                 </>
               )}
             </select>

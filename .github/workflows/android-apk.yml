@@ -11,12 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: 'APK variant (auto uses release if keystore secrets exist, else signed debug)'
+        description: 'APK variant to build (debug, release, or all)'
         required: false
-        default: 'auto'
+        default: 'all'
         type: choice
         options:
-          - auto
+          - all
           - debug
           - release
 
@@ -28,9 +28,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-apk:
-    name: Build & Publish Installable Android APK
+  build-debug:
+    name: Build & Verify Debug APK
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.variant == 'debug' || inputs.variant == 'all' }}
     runs-on: ubuntu-latest
+    outputs:
+      verified: ${{ steps.pkg.outputs.verified }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,41 +64,132 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle*') }}
-          restore-keys: gradle-${{ runner.os }}-
+          key: gradle-debug-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle*') }}
+          restore-keys: |
+            gradle-debug-${{ runner.os }}-
+            gradle-${{ runner.os }}-
 
-      - name: Resolve APK variant and signing configuration
+      - name: Run Debug unit tests & assembleDebug
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew --version --no-daemon --console=plain
+          ./gradlew clean testDebugUnitTest assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/android-debug-build.log
+
+      - name: Verify Debug APK & Signature
+        id: pkg
+        run: |
+          set -euo pipefail
+          APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [[ ! -s "$APK_SRC" ]]; then
+            echo "::error::Missing Debug APK at ${APK_SRC}"
+            exit 1
+          fi
+
+          mkdir -p dist-apk-debug
+          APK_NAME="OpenJarvis-android-debug.apk"
+          cp "$APK_SRC" "dist-apk-debug/${APK_NAME}"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          APKSIGNER="${SDK_ROOT}/build-tools/35.0.0/apksigner"
+          if [[ -z "$SDK_ROOT" || ! -x "$APKSIGNER" ]]; then
+            echo "::error::apksigner not found at ${APKSIGNER}"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "dist-apk-debug/${APK_NAME}"
+
+          sha256sum "dist-apk-debug/${APK_NAME}" > "dist-apk-debug/${APK_NAME}.sha256"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+          ls -lh "dist-apk-debug/${APK_NAME}"
+
+      - name: Upload verified Debug APK artifact
+        if: steps.pkg.outputs.verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenJarvis-Android-APK-debug
+          path: |
+            dist-apk-debug/OpenJarvis-android-debug.apk
+            dist-apk-debug/OpenJarvis-android-debug.apk.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload detailed Debug logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-debug-logs
+          path: |
+            /tmp/android-debug-build.log
+            android/app/build/reports/
+            android/app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build-release:
+    name: Build & Verify Release APK
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.variant == 'release' || inputs.variant == 'all' }}
+    runs-on: ubuntu-latest
+    outputs:
+      verified: ${{ steps.pkg.outputs.verified }}
+      production_signed: ${{ steps.config.outputs.production_signed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Android XML resources & manifest references
+        run: |
+          set -euo pipefail
+          if ! command -v xmllint >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y libxml2-utils
+          fi
+          xmllint --noout android/app/src/main/AndroidManifest.xml
+          find android/app/src/main/res -type f -name '*.xml' -print0 | xargs -0 -r xmllint --noout
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-release-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle*') }}
+          restore-keys: |
+            gradle-release-${{ runner.os }}-
+            gradle-${{ runner.os }}-
+
+      - name: Resolve Release signing configuration
         id: config
         env:
-          REQ_VARIANT: ${{ inputs.variant || 'auto' }}
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          HAS_KEYSTORE=false
           if [[ -n "$KS_B64" && -n "$KS_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASS" ]]; then
-            HAS_KEYSTORE=true
-          fi
-
-          if [[ "$REQ_VARIANT" == "release" && "$HAS_KEYSTORE" != "true" ]]; then
-            echo "::error::Release variant selected, but ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD secrets are missing."
-            exit 1
-          fi
-
-          if [[ "$REQ_VARIANT" == "release" || ( "$REQ_VARIANT" == "auto" && "$HAS_KEYSTORE" == "true" ) ]]; then
             echo "$KS_B64" | base64 --decode > /tmp/jarvis-release.jks
-            echo "variant=release" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=assembleRelease" >> "$GITHUB_OUTPUT"
             echo "ANDROID_KEYSTORE_PATH=/tmp/jarvis-release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_RELEASE_USE_DEBUG_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "production_signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "variant=debug" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=assembleDebug" >> "$GITHUB_OUTPUT"
-            echo "::notice::No release keystore secrets configured; building installable signed debug APK (OpenJarvis-android-debug.apk)."
+            echo "::warning::Release keystore secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are not set. Running Release build with test-only debug keystore verification; Release APK will NOT be published to GitHub Releases."
+            echo "ANDROID_RELEASE_USE_DEBUG_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "production_signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run unit tests and build APK
+      - name: Run Release unit tests & assembleRelease
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -104,61 +198,105 @@ jobs:
           set -euo pipefail
           cd android
           chmod +x gradlew
-          ./gradlew testDebugUnitTest ${{ steps.config.outputs.gradle_task }} --no-daemon --console=plain 2>&1 | tee /tmp/android-apk-build.log
+          ./gradlew --version --no-daemon --console=plain
+          ./gradlew clean testReleaseUnitTest assembleRelease --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/android-release-build.log
 
-      - name: Package and verify APK signature
+      - name: Verify Release APK & Signature
         id: pkg
         run: |
           set -euo pipefail
-          VARIANT="${{ steps.config.outputs.variant }}"
-          mkdir -p dist-apk
-          APK_SRC=$(find "android/app/build/outputs/apk/${VARIANT}" -maxdepth 1 -type f -name '*.apk' ! -name '*-unsigned.apk' | head -n 1)
-          if [[ -z "$APK_SRC" || ! -s "$APK_SRC" ]]; then
-            echo "::error::No signed installable APK found under android/app/build/outputs/apk/${VARIANT}"
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -s "$APK_SRC" ]]; then
+            echo "::error::Missing signed Release APK at ${APK_SRC}"
             exit 1
           fi
 
-          APK_NAME="OpenJarvis-android-${VARIANT}.apk"
-          cp "$APK_SRC" "dist-apk/${APK_NAME}"
+          mkdir -p dist-apk-release
+          if [[ "${{ steps.config.outputs.production_signed }}" == "true" ]]; then
+            APK_NAME="OpenJarvis-android-release.apk"
+          else
+            APK_NAME="OpenJarvis-android-release-test-signed.apk"
+          fi
+          cp "$APK_SRC" "dist-apk-release/${APK_NAME}"
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           APKSIGNER="${SDK_ROOT}/build-tools/35.0.0/apksigner"
-          if [[ -n "$SDK_ROOT" && -x "$APKSIGNER" ]]; then
-            "$APKSIGNER" verify --print-certs "dist-apk/${APK_NAME}"
+          if [[ -z "$SDK_ROOT" || ! -x "$APKSIGNER" ]]; then
+            echo "::error::apksigner not found at ${APKSIGNER}"
+            exit 1
           fi
+          "$APKSIGNER" verify --verbose --print-certs "dist-apk-release/${APK_NAME}"
 
-          sha256sum "dist-apk/${APK_NAME}" > "dist-apk/${APK_NAME}.sha256"
+          sha256sum "dist-apk-release/${APK_NAME}" > "dist-apk-release/${APK_NAME}.sha256"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "apk_path=dist-apk/${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "sha_path=dist-apk/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
-          ls -lh "dist-apk/${APK_NAME}"
+          ls -lh "dist-apk-release/${APK_NAME}"
 
       - name: Clean temporary keystore
         if: always()
         run: rm -f /tmp/jarvis-release.jks
 
-      - name: Upload APK artifact to Workflow Run
+      - name: Upload verified Release APK artifact
+        if: steps.pkg.outputs.verified == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: OpenJarvis-Android-APK-${{ steps.config.outputs.variant }}
+          name: OpenJarvis-Android-APK-release
           path: |
-            dist-apk/*.apk
-            dist-apk/*.sha256
+            dist-apk-release/*.apk
+            dist-apk-release/*.sha256
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish direct-download APK to GitHub Release
-        if: github.event_name != 'release' || github.event.release.tag_name != 'android-latest'
+      - name: Upload detailed Release logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-release-logs
+          path: |
+            /tmp/android-release-build.log
+            android/app/build/reports/
+            android/app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish-release:
+    name: Publish Verified APKs to GitHub Release
+    needs: [build-debug, build-release]
+    if: |
+      !cancelled() &&
+      (github.event_name != 'release' || github.event.release.tag_name != 'android-latest') &&
+      ((needs.build-debug.result == 'success' && needs.build-debug.outputs.verified == 'true') ||
+       (needs.build-release.result == 'success' && needs.build-release.outputs.verified == 'true' && needs.build-release.outputs.production_signed == 'true'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Debug APK
+        if: needs.build-debug.result == 'success' && needs.build-debug.outputs.verified == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenJarvis-Android-APK-debug
+          path: publish-apks
+
+      - name: Download verified production-signed Release APK
+        if: needs.build-release.result == 'success' && needs.build-release.outputs.verified == 'true' && needs.build-release.outputs.production_signed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: OpenJarvis-Android-APK-release
+          path: publish-apks
+
+      - name: Upload verified APKs to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          APK_PATH: ${{ steps.pkg.outputs.apk_path }}
-          SHA_PATH: ${{ steps.pkg.outputs.sha_path }}
-          APK_NAME: ${{ steps.pkg.outputs.apk_name }}
-          VARIANT: ${{ steps.config.outputs.variant }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          FILES=(publish-apks/*.apk publish-apks/*.sha256)
+          if [[ ${#FILES[@]} -eq 0 ]]; then
+            echo "::warning::No verified production-eligible APK to publish."
+            exit 0
+          fi
+
           if [[ "${{ github.event_name }}" == "release" ]]; then
             REL_TAG="${{ github.event.release.tag_name }}"
             TITLE="${{ github.event.release.name || github.event.release.tag_name }}"
@@ -173,20 +311,8 @@ jobs:
             gh release create "$REL_TAG" --repo "$REPO" \
               $PRERELEASE_FLAG \
               --title "$TITLE" \
-              --notes "Application Android OpenJarvis prête à installer (${VARIANT}). Téléchargez \`${APK_NAME}\` directement sur votre téléphone Android et ouvrez le fichier pour l'installer."
+              --notes "APK Android OpenJarvis vérifiés (signature apksigner contrôlée)."
           fi
 
-          gh release upload "$REL_TAG" "$APK_PATH" "$SHA_PATH" --repo "$REPO" --clobber
-          echo "Direct Android APK published to GitHub Release tag '${REL_TAG}'."
-
-      - name: Upload build logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-apk-build-logs
-          path: |
-            /tmp/android-apk-build.log
-            android/app/build/reports/
-            android/app/build/test-results/
-          if-no-files-found: ignore
-          retention-days: 7
+          gh release upload "$REL_TAG" "${FILES[@]}" --repo "$REPO" --clobber
+          echo "Verified APKs published to GitHub Release tag '${REL_TAG}'."

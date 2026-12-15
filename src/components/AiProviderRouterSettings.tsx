@@ -230,7 +230,7 @@ export function AiProviderRouterSettings() {
             </div>
           </div>
           <select
-            value={activeConfig.preferredModels?.grok || 'grok-3'}
+            value={activeConfig.preferredModels?.grok || 'grok-4.7'}
             onChange={(e) =>
               setActiveConfig({
                 ...activeConfig,
@@ -247,9 +247,10 @@ export function AiProviderRouterSettings() {
               border: '1px solid var(--color-border)',
             }}
           >
-            <option value="grok-3">grok-3 (Recommandé)</option>
+            <option value="grok-4.7">grok-4.7 (Recommandé)</option>
+            <option value="grok-4">grok-4 (Fallback Principal)</option>
+            <option value="grok-3">grok-3</option>
             <option value="grok-3-mini">grok-3-mini (Ultra-Rapide)</option>
-            <option value="grok-2-vision-1212">grok-2-vision-1212 (Vision Multimodale)</option>
           </select>
         </div>
 

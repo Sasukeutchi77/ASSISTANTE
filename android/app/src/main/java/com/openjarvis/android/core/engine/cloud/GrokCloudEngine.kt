@@ -20,10 +20,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
- * Cloud Engine implementation for xAI Grok Chat Completions API with SSE streaming.
+ * Cloud Engine implementation proxying xAI Grok requests through the
+ * ASSISTANTE backend (/v1/chat/completions) so XAI_API_KEY remains strictly server-side.
  */
 class GrokCloudEngine(
     private val secureVault: SecureVault,
@@ -36,15 +38,50 @@ class GrokCloudEngine(
         get() = configManager?.config?.value?.defaultCloudModel
             ?.trim()
             ?.takeIf { it.startsWith("grok", ignoreCase = true) }
-            ?: "grok-3"
+            ?: "grok-4.7"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    private fun isPrivateOrLocalHost(host: String): Boolean {
+        val h = host.lowercase()
+        if (h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "10.0.2.2") return true
+        if (h.startsWith("10.") || h.startsWith("192.168.")) return true
+        val match = Regex("^172\\.(\\d{1,3})\\.").find(h)
+        if (match != null) {
+            val octet = match.groupValues[1].toIntOrNull() ?: return false
+            if (octet in 16..31) return true
+        }
+        return false
+    }
+
+    private fun resolveValidatedBackendBaseUrl(): Pair<String?, String?> {
+        val raw = configManager?.getLanServerUrl()?.trim()?.trimEnd('/') ?: ""
+        if (raw.isBlank()) {
+            return null to "URL du backend ASSISTANTE non configurée dans les Paramètres."
+        }
+        return try {
+            val uri = URI(raw)
+            val scheme = uri.scheme?.lowercase() ?: ""
+            val host = uri.host ?: ""
+            if (host.isBlank() || (scheme != "https" && scheme != "http")) {
+                null to "URL backend invalide. Utilisez https:// (ou http:// sur réseau local)."
+            } else if (scheme == "http" && !isPrivateOrLocalHost(host)) {
+                null to "Connexion HTTPS obligatoire pour un backend distant."
+            } else {
+                raw to null
+            }
+        } catch (_: Exception) {
+            null to "URL backend malformée."
+        }
+    }
+
     override suspend fun isAvailable(): Boolean {
-        return secureVault.getSecret(SecureVault.KEY_GROK).trim().isNotBlank()
+        val (baseUrl, _) = resolveValidatedBackendBaseUrl()
+        val serverKey = secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER).trim()
+        return baseUrl != null && serverKey.isNotBlank()
     }
 
     override fun generateStream(
@@ -52,31 +89,35 @@ class GrokCloudEngine(
         contextMemory: List<DocumentEntity>,
         tools: List<String>
     ): Flow<StreamChunk> = flow {
-        val apiKey = secureVault.getSecret(SecureVault.KEY_GROK).trim()
-        if (apiKey.isBlank()) {
-            emit(StreamChunk.Error("Clé API xAI Grok manquante dans le coffre sécurisé."))
+        val (baseUrl, urlError) = resolveValidatedBackendBaseUrl()
+        if (baseUrl == null) {
+            emit(StreamChunk.Error(urlError ?: "Backend ASSISTANTE indisponible."))
+            return@flow
+        }
+
+        val serverKey = secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER).trim()
+        if (serverKey.isBlank()) {
+            emit(StreamChunk.Error("Clé d'appairage backend manquante dans les Paramètres (OPENJARVIS_API_KEY)."))
             return@flow
         }
 
         val activeModel = modelName
-        val url = "https://api.x.ai/v1/chat/completions"
+        val url = "$baseUrl/v1/chat/completions"
 
         val msgsArray = JSONArray()
 
-        val systemPrompt = buildString {
-            append("Tu es JARVIS, l'intelligence artificielle personnelle et bienveillante de l'utilisateur sur Android. ")
-            append("Réponds toujours en t'identifiant comme JARVIS, avec élégance, concision et précision.\n")
-            if (contextMemory.isNotEmpty()) {
-                append("\n[CONTEXTE MÉMOIRE RÉCUPÉRÉ] :\n")
-                contextMemory.forEach { doc ->
-                    append("- [${doc.source}] ${doc.content}\n")
+        if (contextMemory.isNotEmpty()) {
+            val memPrompt = buildString {
+                append("[MÉMOIRE LOCALE PERTINENTE] :\n")
+                contextMemory.take(3).forEach { doc ->
+                    append("- [${doc.source}] ${doc.content.take(280)}\n")
                 }
             }
+            msgsArray.put(JSONObject().apply {
+                put("role", "system")
+                put("content", memPrompt)
+            })
         }
-        msgsArray.put(JSONObject().apply {
-            put("role", "system")
-            put("content", systemPrompt)
-        })
 
         messages.forEach { m ->
             msgsArray.put(JSONObject().apply {
@@ -95,7 +136,7 @@ class GrokCloudEngine(
         val body = requestJson.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder()
             .url(url)
-            .addHeader("Authorization", "Bearer $apiKey")
+            .addHeader("Authorization", "Bearer $serverKey")
             .addHeader("Content-Type", "application/json")
             .post(body)
             .build()
@@ -103,11 +144,24 @@ class GrokCloudEngine(
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    JarvisLogger.e("GrokEngine", "xAI Grok HTTP Error ${response.code}")
-                    val errDetail = when (response.code) {
-                        401, 403 -> "Clé API xAI Grok invalide ou refusée (HTTP ${response.code})"
-                        429 -> "Limite de requêtes ou quota xAI Grok atteint (HTTP 429)"
-                        else -> "Erreur xAI Grok: HTTP ${response.code}"
+                    JarvisLogger.e("GrokEngine", "Backend Grok proxy HTTP Error ${response.code}")
+                    val rawErr = try {
+                        response.body?.string().orEmpty()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    val serverMsg = try {
+                        JSONObject(rawErr).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val errDetail = serverMsg ?: when (response.code) {
+                        401, 403 -> "Authentification refusée par le backend ou clé xAI invalide (HTTP ${response.code})."
+                        402 -> "Crédits API xAI Grok insuffisants (HTTP 402)."
+                        429 -> "Limite de requêtes ou quota atteint (HTTP 429)."
+                        503 -> "Service xAI Grok inaccessible ou hors-ligne (HTTP 503)."
+                        504 -> "Délai d'attente dépassé vers xAI Grok (HTTP 504)."
+                        else -> "Erreur backend Grok: HTTP ${response.code}"
                     }
                     emit(StreamChunk.Error(errDetail))
                     return@flow
@@ -115,22 +169,41 @@ class GrokCloudEngine(
 
                 val responseBody = response.body
                 if (responseBody == null) {
-                    emit(StreamChunk.Error("Réponse vide de l'API xAI Grok."))
+                    emit(StreamChunk.Error("Réponse vide du backend ASSISTANTE."))
                     return@flow
                 }
 
                 val reader = BufferedReader(InputStreamReader(responseBody.byteStream()))
                 var line: String?
                 var totalTokens = 0
+                var pendingEvent = ""
+                var emittedError = false
 
                 while (reader.readLine().also { line = it } != null) {
                     val currentLine = line ?: continue
-                    if (currentLine.startsWith("data: ")) {
-                        val dataJson = currentLine.removePrefix("data: ").trim()
+                    if (currentLine.isBlank()) {
+                        pendingEvent = ""
+                        continue
+                    }
+                    if (currentLine.startsWith("event:")) {
+                        pendingEvent = currentLine.removePrefix("event:").trim()
+                        continue
+                    }
+                    if (currentLine.startsWith("data:")) {
+                        val dataJson = currentLine.removePrefix("data:").trim()
                         if (dataJson == "[DONE]" || dataJson.isEmpty()) continue
 
                         try {
                             val json = JSONObject(dataJson)
+                            if (pendingEvent == "ai_error" || json.has("error")) {
+                                val errObj = json.optJSONObject("error")
+                                val errMsg = errObj?.optString("message")
+                                    ?: json.optString("message", "Erreur Grok distante.")
+                                emittedError = true
+                                emit(StreamChunk.Error(errMsg))
+                                break
+                            }
+
                             val choices = json.optJSONArray("choices")
                             if (choices != null && choices.length() > 0) {
                                 val choice = choices.getJSONObject(0)
@@ -147,11 +220,13 @@ class GrokCloudEngine(
                     }
                 }
                 reader.close()
-                emit(StreamChunk.Completed(totalTokens = totalTokens, promptTokens = 0, completionTokens = totalTokens))
+                if (!emittedError) {
+                    emit(StreamChunk.Completed(totalTokens = totalTokens, promptTokens = 0, completionTokens = totalTokens))
+                }
             }
         } catch (e: Exception) {
-            JarvisLogger.e("GrokEngine", "Connection error to xAI Grok", e)
-            emit(StreamChunk.Error("Impossible de contacter xAI Grok: ${e.message}", e))
+            JarvisLogger.e("GrokEngine", "Connection error to ASSISTANTE backend", e)
+            emit(StreamChunk.Error("Impossible de contacter le backend ASSISTANTE: ${e.message}", e))
         }
     }.flowOn(Dispatchers.IO)
 }

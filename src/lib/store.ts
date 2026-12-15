@@ -142,7 +142,7 @@ function loadSettings(): Settings {
     apiUrl: '',
     apiKey: '',
     fontSize: 'default',
-    defaultModel: 'grok-3',
+    defaultModel: 'grok-4.7',
     defaultAgent: '',
     temperature: 0.7,
     maxTokens: 4096,

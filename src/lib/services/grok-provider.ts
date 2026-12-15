@@ -1,11 +1,16 @@
 /**
- * xAI Grok Provider for JARVIS
+ * xAI Grok Provider for ASSISTANTE / JARVIS
  *
- * Implements AIProvider for xAI Grok models (grok-3, grok-3-mini, grok-2-vision-1212)
- * via the OpenAI-compatible Chat Completions API (https://api.x.ai/v1/chat/completions).
- * Security: API keys (XAI_API_KEY / GROK_API_KEY) stay strictly server-side in process.env.
+ * Implements AIProvider and Responses API capabilities against https://api.x.ai/v1:
+ * - Official Responses API (POST /v1/responses) with streaming SSE & non-streaming execution
+ * - Function / Tool Calling + multi-turn history & multimodal image inputs
+ * - Runtime model entitlement verification via GET /v1/models starting at grok-4.7
+ *   with TTL cache and automatic safe fallback to an available Grok model
+ * - Structured error classification (invalid key, insufficient credits, rate limit,
+ *   network offline, timeout, upstream server error) with zero secret leakage
  */
 
+import crypto from 'crypto';
 import {
   AIProvider,
   ChatMessage,
@@ -15,12 +20,157 @@ import {
 } from './provider-interface.js';
 import { redactSecrets } from './security-redactor.js';
 
-const XAI_API_URL = 'https://api.x.ai/v1/chat/completions';
-const XAI_MODELS_URL = 'https://api.x.ai/v1/models';
+export const DEFAULT_XAI_BASE_URL = 'https://api.x.ai/v1';
+export const DEFAULT_GROK_PRIMARY_MODEL = 'grok-4.7';
+
+const GROK_FALLBACK_ORDER = [
+  'grok-4.7',
+  'grok-4',
+  'grok-4-fast-reasoning',
+  'grok-4-fast-non-reasoning',
+  'grok-3',
+  'grok-3-fast',
+  'grok-3-mini',
+  'grok-2-vision-1212',
+];
+
+const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
+
+export type GrokErrorCode =
+  | 'MISSING_API_KEY'
+  | 'AUTH_INVALID_KEY'
+  | 'INSUFFICIENT_CREDITS'
+  | 'RATE_LIMITED'
+  | 'NETWORK_OFFLINE'
+  | 'TIMEOUT'
+  | 'UPSTREAM_SERVER_ERROR'
+  | 'INVALID_RESPONSE';
+
+export class GrokApiError extends Error {
+  public readonly code: GrokErrorCode;
+  public readonly statusCode: number;
+  public readonly retryable: boolean;
+
+  constructor(code: GrokErrorCode, statusCode: number, message: string, retryable = false) {
+    super(redactSecrets(message));
+    this.name = 'GrokApiError';
+    this.code = code;
+    this.statusCode = statusCode;
+    this.retryable = retryable;
+  }
+}
+
+export interface GrokToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, any>;
+}
+
+export interface GrokFunctionCall {
+  id: string;
+  callId: string;
+  name: string;
+  arguments: Record<string, any>;
+  rawArguments: string;
+}
+
+export type GrokInputItem =
+  | {
+      role: 'user' | 'assistant' | 'system';
+      content: string | Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string }>;
+    }
+  | {
+      type: 'function_call';
+      call_id: string;
+      name: string;
+      arguments: string;
+    }
+  | {
+      type: 'function_call_output';
+      call_id: string;
+      output: string;
+    };
+
+export interface GrokResponsesRequestOptions {
+  input: GrokInputItem[];
+  instructions?: string;
+  model?: string;
+  tools?: GrokToolDefinition[];
+  temperature?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+  stream?: boolean;
+  onTextDelta?: (delta: string) => void;
+  onTokenUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
+}
+
+export interface GrokResponsesResult {
+  responseId?: string;
+  modelUsed: string;
+  requestedModel: string;
+  modelFallbackApplied: boolean;
+  text: string;
+  toolCalls: GrokFunctionCall[];
+  usage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+}
+
+export interface GrokModelVerification {
+  configured: boolean;
+  requestedModel: string;
+  resolvedModel: string;
+  verified: boolean;
+  fallbackApplied: boolean;
+  availableModels: string[];
+  checkedAt: number;
+  errorCode?: GrokErrorCode;
+  errorMessage?: string;
+}
+
+interface CachedModelsEntry {
+  keyHash: string;
+  baseUrl: string;
+  models: string[];
+  checkedAt: number;
+}
+
+function safeJsonParseArgs(raw: unknown): { parsed: Record<string, any>; rawStr: string } {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { parsed: raw as Record<string, any>, rawStr: JSON.stringify(raw) };
+  }
+  const str = typeof raw === 'string' ? raw : '{}';
+  try {
+    const parsed = JSON.parse(str || '{}');
+    return {
+      parsed: parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : { value: parsed },
+      rawStr: str || '{}',
+    };
+  } catch {
+    return { parsed: { raw: str }, rawStr: str };
+  }
+}
 
 export class GrokProvider implements AIProvider {
   public readonly id = 'grok';
   public readonly name = 'xAI Grok';
+  private modelCache: CachedModelsEntry | null = null;
+  private lastVerification: GrokModelVerification | null = null;
+
+  public clearModelCache(): void {
+    this.modelCache = null;
+    this.lastVerification = null;
+  }
+
+  public getBaseUrl(): string {
+    const raw =
+      typeof process !== 'undefined' && process.env
+        ? (process.env.XAI_BASE_URL || process.env.GROK_BASE_URL || '').trim()
+        : '';
+    return (raw || DEFAULT_XAI_BASE_URL).replace(/\/+$/, '');
+  }
 
   private getApiKey(): string {
     if (typeof process === 'undefined' || !process.env) return '';
@@ -36,11 +186,18 @@ export class GrokProvider implements AIProvider {
       typeof process !== 'undefined' && process.env
         ? (process.env.GROK_MODEL || process.env.XAI_MODEL || '').trim()
         : '';
-    return envModel || 'grok-3';
+    return envModel || DEFAULT_GROK_PRIMARY_MODEL;
   }
 
   public getSupportedModels(): string[] {
-    return ['grok-3', 'grok-3-mini', 'grok-2-vision-1212'];
+    if (this.modelCache?.models.length) {
+      return [...this.modelCache.models];
+    }
+    return ['grok-4.7', 'grok-4', 'grok-3', 'grok-3-mini', 'grok-2-vision-1212'];
+  }
+
+  public getLastVerification(): GrokModelVerification | null {
+    return this.lastVerification ? { ...this.lastVerification } : null;
   }
 
   public supportsVision(): boolean {
@@ -48,15 +205,17 @@ export class GrokProvider implements AIProvider {
   }
 
   public resolveModel(requestedModel?: string): string {
-    if (!requestedModel || !requestedModel.trim()) {
+    if (typeof requestedModel !== 'string' || !requestedModel.trim()) {
       return this.getDefaultModel();
     }
     const clean = requestedModel.trim();
     const stripped = clean.replace(/^(xai|x-ai|grok)\//i, '').trim();
     const lower = stripped.toLowerCase();
 
-    if (lower.includes('vision')) return 'grok-2-vision-1212';
-    if (lower.includes('grok-3-mini') || lower.includes('mini')) return 'grok-3-mini';
+    if (lower === 'grok-4.7' || lower.startsWith('grok-4.7')) return stripped;
+    if (lower.startsWith('grok-4')) return stripped;
+    if (lower.includes('vision')) return stripped.startsWith('grok-') ? stripped : 'grok-2-vision-1212';
+    if (lower.includes('grok-3-mini') || lower === 'mini') return 'grok-3-mini';
     if (lower.includes('grok-3-fast')) return 'grok-3-fast';
     if (lower.includes('grok-3')) return 'grok-3';
     if (lower.startsWith('grok-')) return stripped;
@@ -64,223 +223,722 @@ export class GrokProvider implements AIProvider {
     return this.getDefaultModel();
   }
 
-  public async healthCheck(): Promise<boolean> {
+  private getTimeoutMs(override?: number): number {
+    if (typeof override === 'number' && Number.isFinite(override) && override > 0) {
+      return override;
+    }
+    const raw =
+      typeof process !== 'undefined' && process.env
+        ? process.env.GROK_TIMEOUT_MS || process.env.XAI_TIMEOUT_MS || process.env.AI_TIMEOUT_MS
+        : undefined;
+    const parsed = parseInt(raw || '20000', 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 20000;
+  }
+
+  private classifyHttpError(status: number, bodyText: string, model: string): GrokApiError {
+    const safeBody = redactSecrets(bodyText || '');
+    const lower = safeBody.toLowerCase();
+
+    if (status === 401 || status === 403) {
+      return new GrokApiError(
+        'AUTH_INVALID_KEY',
+        status,
+        `Authentification xAI Grok refusée (HTTP ${status}) : clé API XAI_API_KEY invalide ou non autorisée.`,
+        false,
+      );
+    }
+
+    if (
+      status === 402 ||
+      (status === 429 &&
+        (lower.includes('credit') ||
+          lower.includes('balance') ||
+          lower.includes('billing') ||
+          lower.includes('quota') ||
+          lower.includes('insufficient')))
+    ) {
+      return new GrokApiError(
+        'INSUFFICIENT_CREDITS',
+        status,
+        `Crédits ou quota xAI Grok épuisés (HTTP ${status}) pour le modèle ${model}.`,
+        false,
+      );
+    }
+
+    if (status === 429) {
+      return new GrokApiError(
+        'RATE_LIMITED',
+        429,
+        `Limite de requêtes xAI Grok atteinte (HTTP 429) pour le modèle ${model}.`,
+        true,
+      );
+    }
+
+    if (status >= 500) {
+      return new GrokApiError(
+        'UPSTREAM_SERVER_ERROR',
+        status,
+        `Erreur du serveur xAI Grok (HTTP ${status}) : ${safeBody.slice(0, 180) || 'Service temporairement indisponible'}`,
+        true,
+      );
+    }
+
+    return new GrokApiError(
+      'INVALID_RESPONSE',
+      status,
+      `Erreur xAI Grok HTTP ${status} : ${safeBody.slice(0, 200)}`,
+      false,
+    );
+  }
+
+  private classifyFetchError(err: unknown, timeoutMs: number, controllerAborted: boolean): GrokApiError {
+    if (err instanceof GrokApiError) return err;
+    const rawMsg = redactSecrets(err instanceof Error ? err.message : String(err));
+    const errName = err instanceof Error ? err.name : '';
+
+    if (errName === 'AbortError' || errName === 'TimeoutError' || controllerAborted || /timed out|timeout|aborted/i.test(rawMsg)) {
+      return new GrokApiError(
+        'TIMEOUT',
+        504,
+        `Délai d’attente xAI Grok dépassé après ${timeoutMs}ms.`,
+        true,
+      );
+    }
+
+    if (
+      /fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|ENETUNREACH|EHOSTUNREACH|network|offline/i.test(rawMsg)
+    ) {
+      return new GrokApiError(
+        'NETWORK_OFFLINE',
+        503,
+        `Connexion impossible à l’API xAI Grok (hors ligne ou réseau indisponible) : ${rawMsg}`,
+        true,
+      );
+    }
+
+    return new GrokApiError('UPSTREAM_SERVER_ERROR', 502, `Erreur de communication xAI Grok : ${rawMsg}`, true);
+  }
+
+  /**
+   * Lists available models from GET https://api.x.ai/v1/models and resolves the best
+   * entitled model starting with the requested model (default: grok-4.7).
+   */
+  public async verifyModelAvailability(
+    preferredModel?: string,
+    options: { forceRefresh?: boolean; timeoutMs?: number } = {},
+  ): Promise<GrokModelVerification> {
+    const requestedModel = this.resolveModel(preferredModel);
     const apiKey = this.getApiKey();
-    if (!apiKey) return false;
+    const baseUrl = this.getBaseUrl();
+
+    if (!apiKey) {
+      const result: GrokModelVerification = {
+        configured: false,
+        requestedModel,
+        resolvedModel: requestedModel,
+        verified: false,
+        fallbackApplied: false,
+        availableModels: [],
+        checkedAt: Date.now(),
+        errorCode: 'MISSING_API_KEY',
+        errorMessage: 'XAI_API_KEY non configurée dans les variables d’environnement serveur.',
+      };
+      this.lastVerification = result;
+      return result;
+    }
+
+    const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12);
+    const now = Date.now();
+    if (
+      !options.forceRefresh &&
+      this.modelCache &&
+      this.modelCache.keyHash === keyHash &&
+      this.modelCache.baseUrl === baseUrl &&
+      now - this.modelCache.checkedAt < MODEL_CACHE_TTL_MS
+    ) {
+      const resolved = this.pickBestAvailableModel(requestedModel, this.modelCache.models);
+      const cachedRes: GrokModelVerification = {
+        configured: true,
+        requestedModel,
+        resolvedModel: resolved.model,
+        verified: true,
+        fallbackApplied: resolved.fallbackApplied,
+        availableModels: [...this.modelCache.models],
+        checkedAt: this.modelCache.checkedAt,
+      };
+      this.lastVerification = cachedRes;
+      return cachedRes;
+    }
+
+    const timeoutMs = Math.min(this.getTimeoutMs(options.timeoutMs), 12000);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
     try {
-      const res = await fetch(XAI_MODELS_URL, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(8000),
+      const res = await fetch(`${baseUrl}/models`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: 'application/json',
+        },
+        signal: controller.signal,
       });
-      return res.ok;
-    } catch {
-      return false;
+
+      if (!res.ok) {
+        const bodyText = await res.text().catch(() => '');
+        const apiErr = this.classifyHttpError(res.status, bodyText, requestedModel);
+        const failRes: GrokModelVerification = {
+          configured: true,
+          requestedModel,
+          resolvedModel: requestedModel,
+          verified: false,
+          fallbackApplied: false,
+          availableModels: [],
+          checkedAt: Date.now(),
+          errorCode: apiErr.code,
+          errorMessage: apiErr.message,
+        };
+        this.lastVerification = failRes;
+        return failRes;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      const rawModels: string[] = Array.isArray(data?.data)
+        ? data.data
+            .map((item: any) => (typeof item === 'string' ? item : item?.id))
+            .filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+        : [];
+
+      const chatModels = rawModels.filter((m) => !/embed|imagine|tts|stt/i.test(m));
+      this.modelCache = {
+        keyHash,
+        baseUrl,
+        models: chatModels,
+        checkedAt: Date.now(),
+      };
+
+      const resolved = this.pickBestAvailableModel(requestedModel, chatModels);
+      const okRes: GrokModelVerification = {
+        configured: true,
+        requestedModel,
+        resolvedModel: resolved.model,
+        verified: true,
+        fallbackApplied: resolved.fallbackApplied,
+        availableModels: chatModels,
+        checkedAt: this.modelCache.checkedAt,
+      };
+      this.lastVerification = okRes;
+      return okRes;
+    } catch (err) {
+      const classified = this.classifyFetchError(err, timeoutMs, controller.signal.aborted);
+      const failRes: GrokModelVerification = {
+        configured: true,
+        requestedModel,
+        resolvedModel: requestedModel,
+        verified: false,
+        fallbackApplied: false,
+        availableModels: [],
+        checkedAt: Date.now(),
+        errorCode: classified.code,
+        errorMessage: classified.message,
+      };
+      this.lastVerification = failRes;
+      return failRes;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  private formatMessages(messages: ChatMessage[], systemPrompt?: string): any[] {
-    const formatted: any[] = [];
-    if (systemPrompt) {
-      formatted.push({ role: 'system', content: systemPrompt });
+  private pickBestAvailableModel(
+    requestedModel: string,
+    availableModels: string[],
+  ): { model: string; fallbackApplied: boolean } {
+    if (!availableModels.length) {
+      return { model: requestedModel, fallbackApplied: false };
     }
 
+    const reqLower = requestedModel.toLowerCase();
+    const exactMatch = availableModels.find((m) => m.toLowerCase() === reqLower);
+    if (exactMatch) {
+      return { model: exactMatch, fallbackApplied: false };
+    }
+
+    const prefixMatch = availableModels.find((m) => m.toLowerCase().startsWith(reqLower));
+    if (prefixMatch) {
+      return { model: prefixMatch, fallbackApplied: prefixMatch.toLowerCase() !== reqLower };
+    }
+
+    for (const candidate of GROK_FALLBACK_ORDER) {
+      const hit = availableModels.find((m) => m.toLowerCase() === candidate.toLowerCase());
+      if (hit) {
+        return { model: hit, fallbackApplied: true };
+      }
+    }
+
+    const firstGrok = availableModels.find((m) => m.toLowerCase().startsWith('grok-')) || availableModels[0];
+    return { model: firstGrok, fallbackApplied: true };
+  }
+
+  public async healthCheck(): Promise<boolean> {
+    if (!this.isConfigured()) return false;
+    const verification = await this.verifyModelAvailability(this.getDefaultModel(), { timeoutMs: 8000 });
+    return verification.verified;
+  }
+
+  public formatChatMessagesToResponsesInput(messages: ChatMessage[]): GrokInputItem[] {
+    const items: GrokInputItem[] = [];
     for (const m of messages) {
-      const role = m.role === 'assistant' ? 'assistant' : 'user';
-      if (m.images && m.images.length > 0) {
-        const contentParts: any[] = [];
-        if (m.content) {
-          contentParts.push({ type: 'text', text: m.content });
+      if (m.role === 'system') continue;
+      const role: 'user' | 'assistant' = m.role === 'assistant' ? 'assistant' : 'user';
+      if (m.images && m.images.length > 0 && role === 'user') {
+        const parts: Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string }> = [];
+        if (m.content && m.content.trim()) {
+          parts.push({ type: 'input_text', text: m.content });
         }
         for (const img of m.images) {
           const url =
             img.data.startsWith('http') || img.data.startsWith('data:')
               ? img.data
               : `data:${img.mimeType || 'image/jpeg'};base64,${img.data}`;
-          contentParts.push({
-            type: 'image_url',
-            image_url: { url },
-          });
+          parts.push({ type: 'input_image', image_url: url });
         }
-        formatted.push({ role, content: contentParts });
+        items.push({ role, content: parts });
       } else {
-        formatted.push({
-          role,
-          content: m.content || ' ',
-        });
+        items.push({ role, content: m.content || ' ' });
       }
     }
-    return formatted;
+    return items;
   }
 
-  private resolveEffectiveModel(requestedModel: string | undefined, messages: ChatMessage[]): string {
-    const resolved = this.resolveModel(requestedModel);
-    const hasImages = messages.some((m) => m.images && m.images.length > 0);
-    if (hasImages && !resolved.toLowerCase().includes('vision')) {
-      return 'grok-2-vision-1212';
+  private async resolveExecutionModel(
+    requestedModel: string | undefined,
+    hasImages: boolean,
+    timeoutMs: number,
+  ): Promise<{ requestedModel: string; resolvedModel: string; fallbackApplied: boolean }> {
+    const requested = this.resolveModel(requestedModel);
+    const verification = await this.verifyModelAvailability(requested, { timeoutMs: Math.min(timeoutMs, 8000) });
+
+    if (!verification.verified) {
+      if (
+        verification.errorCode === 'AUTH_INVALID_KEY' ||
+        verification.errorCode === 'INSUFFICIENT_CREDITS'
+      ) {
+        throw new GrokApiError(
+          verification.errorCode,
+          verification.errorCode === 'AUTH_INVALID_KEY' ? 401 : 402,
+          verification.errorMessage || 'Vérification du modèle xAI Grok refusée.',
+          false,
+        );
+      }
+      if (verification.errorCode === 'NETWORK_OFFLINE' || verification.errorCode === 'TIMEOUT') {
+        throw new GrokApiError(
+          verification.errorCode,
+          verification.errorCode === 'TIMEOUT' ? 504 : 503,
+          verification.errorMessage || 'API xAI Grok inaccessible.',
+          true,
+        );
+      }
     }
-    return resolved;
+
+    let resolved = verification.resolvedModel || requested;
+    let fallbackApplied = verification.fallbackApplied;
+
+    if (hasImages) {
+      const lower = resolved.toLowerCase();
+      const supportsMultimodal = lower.startsWith('grok-4') || lower.includes('vision');
+      if (!supportsMultimodal) {
+        const visionModel = verification.availableModels.find(
+          (m) => m.toLowerCase().startsWith('grok-4') || m.toLowerCase().includes('vision'),
+        );
+        resolved = visionModel || 'grok-2-vision-1212';
+        fallbackApplied = true;
+      }
+    }
+
+    return { requestedModel: requested, resolvedModel: resolved, fallbackApplied };
   }
 
-  private getTimeoutMs(override?: number): number {
-    if (override) return override;
-    const raw =
-      typeof process !== 'undefined' && process.env
-        ? process.env.GROK_TIMEOUT_MS || process.env.XAI_TIMEOUT_MS || process.env.AI_TIMEOUT_MS
-        : undefined;
-    return parseInt(raw || '20000', 10);
-  }
-
-  public async stream(options: StreamOptions): Promise<{ modelUsed: string; chunks: number }> {
+  /**
+   * Calls official xAI Responses API (POST https://api.x.ai/v1/responses),
+   * supporting both streaming SSE and non-streaming responses as well as tool calls.
+   */
+  public async createResponse(options: GrokResponsesRequestOptions): Promise<GrokResponsesResult> {
     const apiKey = this.getApiKey();
     if (!apiKey) {
-      throw new Error('xAI Grok is not configured: XAI_API_KEY missing');
+      throw new GrokApiError(
+        'MISSING_API_KEY',
+        503,
+        'xAI Grok non configuré : XAI_API_KEY absente de l’environnement serveur.',
+        false,
+      );
     }
 
-    const model = this.resolveEffectiveModel(options.model, options.messages);
+    const baseUrl = this.getBaseUrl();
     const timeoutMs = this.getTimeoutMs(options.timeoutMs);
-    const formattedMessages = this.formatMessages(options.messages, options.systemPrompt);
+    const hasImages = options.input.some(
+      (item) => 'content' in item && Array.isArray(item.content) && item.content.some((p) => p.type === 'input_image'),
+    );
 
-    const controller = new AbortController();
-    const timeoutTimer = setTimeout(() => controller.abort(), timeoutMs);
+    const { requestedModel, resolvedModel, fallbackApplied } = await this.resolveExecutionModel(
+      options.model,
+      hasImages,
+      timeoutMs,
+    );
 
-    try {
-      const res = await fetch(XAI_API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages: formattedMessages,
-          stream: true,
-          temperature: options.temperature ?? 0.7,
-          max_tokens: options.maxTokens ?? 4096,
-        }),
-        signal: controller.signal,
-      });
+    const requestBody: Record<string, any> = {
+      model: resolvedModel,
+      input: options.input,
+      temperature: options.temperature ?? 0.7,
+      max_output_tokens: options.maxOutputTokens ?? 4096,
+      stream: Boolean(options.stream),
+      store: false,
+    };
 
-      if (!res.ok) {
-        const errText = redactSecrets(await res.text().catch(() => ''));
-        if (res.status === 401 || res.status === 403) {
-          throw new Error(`xAI Grok Authentication failed (${res.status}): Invalid or unauthorized XAI_API_KEY`);
-        }
-        if (res.status === 402 || res.status === 429) {
-          throw new Error(`xAI Grok Rate limit or quota exceeded (${res.status}) for model ${model}`);
-        }
-        throw new Error(`xAI Grok HTTP ${res.status}: ${errText.slice(0, 220)}`);
-      }
-
-      if (!res.body) {
-        throw new Error('xAI Grok response has no readable stream body');
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let chunks = 0;
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(':')) continue;
-          if (trimmed === 'data: [DONE]') break;
-          if (trimmed.startsWith('data: ')) {
-            try {
-              const parsed = JSON.parse(trimmed.slice(6));
-              const delta = parsed.choices?.[0]?.delta?.content;
-              if (delta) {
-                chunks++;
-                options.onChunk(delta);
-              }
-              if (parsed.usage) {
-                options.onTokenUsage?.({
-                  promptTokens: parsed.usage.prompt_tokens || 0,
-                  completionTokens: parsed.usage.completion_tokens || 0,
-                });
-              }
-            } catch {}
-          }
-        }
-      }
-
-      if (chunks === 0) {
-        throw new Error(`xAI Grok returned empty stream response for model ${model}`);
-      }
-
-      return { modelUsed: model, chunks };
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || controller.signal.aborted) {
-        throw new Error(`xAI Grok request timed out after ${timeoutMs}ms`);
-      }
-      throw new Error(redactSecrets(err?.message || String(err)));
-    } finally {
-      clearTimeout(timeoutTimer);
-    }
-  }
-
-  public async generate(options: GenerateOptions): Promise<GenerateResult> {
-    const apiKey = this.getApiKey();
-    if (!apiKey) {
-      throw new Error('xAI Grok is not configured: XAI_API_KEY missing');
+    if (options.instructions && options.instructions.trim()) {
+      requestBody.instructions = options.instructions;
     }
 
-    const model = this.resolveEffectiveModel(options.model, options.messages);
-    const timeoutMs = this.getTimeoutMs(options.timeoutMs);
-    const formattedMessages = this.formatMessages(options.messages, options.systemPrompt);
+    if (options.tools && options.tools.length > 0) {
+      requestBody.tools = options.tools.map((t) => ({
+        type: 'function',
+        name: t.name,
+        description: t.description,
+        parameters: t.parameters,
+      }));
+      requestBody.tool_choice = 'auto';
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const res = await fetch(XAI_API_URL, {
+      const res = await fetch(`${baseUrl}/responses`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({
-          model,
-          messages: formattedMessages,
-          temperature: options.temperature ?? 0.7,
-          max_tokens: options.maxTokens ?? 4096,
-        }),
+        body: JSON.stringify(requestBody),
         signal: controller.signal,
       });
 
       if (!res.ok) {
-        const errText = redactSecrets(await res.text().catch(() => ''));
-        throw new Error(`xAI Grok HTTP ${res.status}: ${errText.slice(0, 220)}`);
+        const errText = await res.text().catch(() => '');
+        throw this.classifyHttpError(res.status, errText, resolvedModel);
       }
 
-      const data = await res.json();
-      const text = data.choices?.[0]?.message?.content || '';
-      if (!text) {
-        throw new Error('xAI Grok returned empty response content');
+      if (options.stream) {
+        return await this.parseStreamingResponsesSse(res, {
+          requestedModel,
+          resolvedModel,
+          fallbackApplied,
+          onTextDelta: options.onTextDelta,
+          onTokenUsage: options.onTokenUsage,
+        });
       }
 
-      return {
-        text,
-        modelUsed: model,
-        usage: {
-          promptTokens: data.usage?.prompt_tokens || 0,
-          completionTokens: data.usage?.completion_tokens || 0,
-        },
-      };
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || controller.signal.aborted) {
-        throw new Error(`xAI Grok request timed out after ${timeoutMs}ms`);
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data !== 'object') {
+        throw new GrokApiError('INVALID_RESPONSE', 502, 'Réponse JSON invalide de l’API Responses xAI Grok.', true);
       }
-      throw new Error(redactSecrets(err?.message || String(err)));
+
+      return this.parseNonStreamingResponsePayload(data, requestedModel, resolvedModel, fallbackApplied);
+    } catch (err) {
+      throw this.classifyFetchError(err, timeoutMs, controller.signal.aborted);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private parseNonStreamingResponsePayload(
+    data: any,
+    requestedModel: string,
+    resolvedModel: string,
+    fallbackApplied: boolean,
+  ): GrokResponsesResult {
+    let text = typeof data.output_text === 'string' ? data.output_text : '';
+    const toolCalls: GrokFunctionCall[] = [];
+
+    if (Array.isArray(data.output)) {
+      const textChunks: string[] = [];
+      for (const item of data.output) {
+        if (!item || typeof item !== 'object') continue;
+        if (item.type === 'message' && Array.isArray(item.content)) {
+          for (const part of item.content) {
+            if ((part?.type === 'output_text' || part?.type === 'text') && typeof part.text === 'string') {
+              textChunks.push(part.text);
+            }
+          }
+        } else if (item.type === 'function_call' && typeof item.name === 'string') {
+          const { parsed, rawStr } = safeJsonParseArgs(item.arguments);
+          const callId = String(item.call_id || item.id || `call_${Date.now()}_${toolCalls.length}`);
+          toolCalls.push({
+            id: String(item.id || callId),
+            callId,
+            name: item.name,
+            arguments: parsed,
+            rawArguments: rawStr,
+          });
+        }
+      }
+      if (!text && textChunks.length > 0) {
+        text = textChunks.join('');
+      }
+    }
+
+    // Fallback compatibility if proxy returned OpenAI chat shape
+    if (!text && toolCalls.length === 0 && data.choices?.[0]?.message?.content) {
+      text = String(data.choices[0].message.content);
+    }
+
+    if (!text && toolCalls.length === 0) {
+      throw new GrokApiError(
+        'INVALID_RESPONSE',
+        502,
+        `Réponse vide renvoyée par xAI Grok (${resolvedModel}).`,
+        true,
+      );
+    }
+
+    const promptTokens = Number(data.usage?.input_tokens ?? data.usage?.prompt_tokens ?? 0);
+    const completionTokens = Number(data.usage?.output_tokens ?? data.usage?.completion_tokens ?? 0);
+
+    return {
+      responseId: typeof data.id === 'string' ? data.id : undefined,
+      modelUsed: typeof data.model === 'string' && data.model.trim() ? data.model : resolvedModel,
+      requestedModel,
+      modelFallbackApplied: fallbackApplied,
+      text,
+      toolCalls,
+      usage: {
+        promptTokens,
+        completionTokens,
+        totalTokens: Number(data.usage?.total_tokens ?? promptTokens + completionTokens),
+      },
+    };
+  }
+
+  private async parseStreamingResponsesSse(
+    res: Response,
+    meta: {
+      requestedModel: string;
+      resolvedModel: string;
+      fallbackApplied: boolean;
+      onTextDelta?: (delta: string) => void;
+      onTokenUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
+    },
+  ): Promise<GrokResponsesResult> {
+    if (!res.body) {
+      throw new GrokApiError('INVALID_RESPONSE', 502, 'Flux de réponse xAI Grok illisible.', true);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let text = '';
+    let responseId: string | undefined;
+    let modelUsed = meta.resolvedModel;
+    const toolCalls: GrokFunctionCall[] = [];
+    const seenCallIds = new Set<string>();
+    let promptTokens = 0;
+    let completionTokens = 0;
+
+    const processEventPayload = (eventType: string, rawData: string) => {
+      if (!rawData || rawData === '[DONE]') return;
+      let parsed: any;
+      try {
+        parsed = JSON.parse(rawData);
+      } catch {
+        return;
+      }
+
+      const type = String(parsed.type || eventType || '');
+
+      if (type === 'error' || type === 'response.failed') {
+        const msg = parsed.error?.message || parsed.response?.error?.message || 'Échec du flux xAI Grok.';
+        const code = Number(parsed.error?.status || parsed.error?.code || 502);
+        throw this.classifyHttpError(Number.isFinite(code) && code >= 400 ? code : 502, msg, modelUsed);
+      }
+
+      if (type === 'response.output_text.delta' && typeof parsed.delta === 'string' && parsed.delta.length > 0) {
+        text += parsed.delta;
+        meta.onTextDelta?.(parsed.delta);
+        return;
+      }
+
+      if (type === 'response.output_item.done' && parsed.item?.type === 'function_call') {
+        const item = parsed.item;
+        const callId = String(item.call_id || item.id || `call_${Date.now()}_${toolCalls.length}`);
+        if (!seenCallIds.has(callId) && typeof item.name === 'string') {
+          seenCallIds.add(callId);
+          const { parsed: argsObj, rawStr } = safeJsonParseArgs(item.arguments);
+          toolCalls.push({
+            id: String(item.id || callId),
+            callId,
+            name: item.name,
+            arguments: argsObj,
+            rawArguments: rawStr,
+          });
+        }
+        return;
+      }
+
+      if (type === 'response.completed' && parsed.response) {
+        const completed = parsed.response;
+        responseId = completed.id || responseId;
+        if (typeof completed.model === 'string' && completed.model.trim()) {
+          modelUsed = completed.model;
+        }
+        if (!text && typeof completed.output_text === 'string' && completed.output_text) {
+          text = completed.output_text;
+          meta.onTextDelta?.(completed.output_text);
+        }
+        if (Array.isArray(completed.output)) {
+          for (const item of completed.output) {
+            if (item?.type === 'function_call' && typeof item.name === 'string') {
+              const callId = String(item.call_id || item.id || `call_${Date.now()}_${toolCalls.length}`);
+              if (!seenCallIds.has(callId)) {
+                seenCallIds.add(callId);
+                const { parsed: argsObj, rawStr } = safeJsonParseArgs(item.arguments);
+                toolCalls.push({
+                  id: String(item.id || callId),
+                  callId,
+                  name: item.name,
+                  arguments: argsObj,
+                  rawArguments: rawStr,
+                });
+              }
+            } else if (!text && item?.type === 'message' && Array.isArray(item.content)) {
+              for (const part of item.content) {
+                if ((part?.type === 'output_text' || part?.type === 'text') && typeof part.text === 'string') {
+                  text += part.text;
+                  meta.onTextDelta?.(part.text);
+                }
+              }
+            }
+          }
+        }
+        if (completed.usage) {
+          promptTokens = Number(completed.usage.input_tokens ?? completed.usage.prompt_tokens ?? promptTokens);
+          completionTokens = Number(completed.usage.output_tokens ?? completed.usage.completion_tokens ?? completionTokens);
+          meta.onTokenUsage?.({ promptTokens, completionTokens });
+        }
+        return;
+      }
+
+      // OpenAI chat delta fallback support if encountered
+      const legacyDelta = parsed.choices?.[0]?.delta?.content;
+      if (typeof legacyDelta === 'string' && legacyDelta.length > 0) {
+        text += legacyDelta;
+        meta.onTextDelta?.(legacyDelta);
+      }
+      if (parsed.usage) {
+        promptTokens = Number(parsed.usage.input_tokens ?? parsed.usage.prompt_tokens ?? promptTokens);
+        completionTokens = Number(parsed.usage.output_tokens ?? parsed.usage.completion_tokens ?? completionTokens);
+        meta.onTokenUsage?.({ promptTokens, completionTokens });
+      }
+    };
+
+    let currentEvent = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          currentEvent = '';
+          continue;
+        }
+        if (trimmed.startsWith(':')) continue;
+        if (trimmed.startsWith('event:')) {
+          currentEvent = trimmed.slice(6).trim();
+          continue;
+        }
+        if (trimmed.startsWith('data:')) {
+          const payloadStr = trimmed.slice(5).trim();
+          processEventPayload(currentEvent, payloadStr);
+        }
+      }
+    }
+
+    if (buffer.trim().startsWith('data:')) {
+      processEventPayload(currentEvent, buffer.trim().slice(5).trim());
+    }
+
+    if (!text && toolCalls.length === 0) {
+      throw new GrokApiError(
+        'INVALID_RESPONSE',
+        502,
+        `Flux xAI Grok vide pour le modèle ${modelUsed}.`,
+        true,
+      );
+    }
+
+    return {
+      responseId,
+      modelUsed,
+      requestedModel: meta.requestedModel,
+      modelFallbackApplied: meta.fallbackApplied,
+      text,
+      toolCalls,
+      usage: {
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens,
+      },
+    };
+  }
+
+  public async stream(options: StreamOptions): Promise<{ modelUsed: string; chunks: number }> {
+    let chunks = 0;
+    const input = this.formatChatMessagesToResponsesInput(options.messages);
+    const result = await this.createResponse({
+      input,
+      instructions: options.systemPrompt,
+      model: options.model,
+      temperature: options.temperature,
+      maxOutputTokens: options.maxTokens,
+      timeoutMs: options.timeoutMs,
+      stream: true,
+      onTextDelta: (delta) => {
+        chunks++;
+        options.onChunk(delta);
+      },
+      onTokenUsage: options.onTokenUsage,
+    });
+
+    if (chunks === 0 && result.text) {
+      chunks++;
+      options.onChunk(result.text);
+    }
+
+    return { modelUsed: result.modelUsed, chunks };
+  }
+
+  public async generate(options: GenerateOptions): Promise<GenerateResult> {
+    const input = this.formatChatMessagesToResponsesInput(options.messages);
+    const result = await this.createResponse({
+      input,
+      instructions: options.systemPrompt,
+      model: options.model,
+      temperature: options.temperature,
+      maxOutputTokens: options.maxTokens,
+      timeoutMs: options.timeoutMs,
+      stream: false,
+    });
+
+    return {
+      text: result.text,
+      modelUsed: result.modelUsed,
+      usage: {
+        promptTokens: result.usage.promptTokens,
+        completionTokens: result.usage.completionTokens,
+      },
+    };
   }
 }
 

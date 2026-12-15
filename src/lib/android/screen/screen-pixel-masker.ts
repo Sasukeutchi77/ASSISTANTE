@@ -475,11 +475,37 @@ export async function verifyPngRegionsMasked(base64: string, matches: SensitiveR
   try {
     const { width, height, rgba } = await decodePngToRgba(base64);
     for (const b of validBounds) {
-      const cx = Math.max(0, Math.min(width - 1, Math.floor((b.left + b.right) / 2)));
-      const cy = Math.max(0, Math.min(height - 1, Math.floor((b.top + b.bottom) / 2)));
-      const idx = (cy * width + cx) * 4;
-      if (rgba[idx] !== 0 || rgba[idx + 1] !== 0 || rgba[idx + 2] !== 0 || rgba[idx + 3] !== 255) {
-        return false;
+      const left = Math.max(0, Math.min(width - 1, Math.floor(b.left)));
+      const top = Math.max(0, Math.min(height - 1, Math.floor(b.top)));
+      const right = Math.max(left + 1, Math.min(width, Math.ceil(b.right)));
+      const bottom = Math.max(top + 1, Math.min(height, Math.ceil(b.bottom)));
+      const boxW = right - left;
+      const boxH = bottom - top;
+      const stepX = boxW * boxH <= 4096 ? 1 : Math.max(1, Math.floor(boxW / 8));
+      const stepY = boxW * boxH <= 4096 ? 1 : Math.max(1, Math.floor(boxH / 8));
+
+      for (let y = top; y < bottom; y += stepY) {
+        for (let x = left; x < right; x += stepX) {
+          const idx = (y * width + x) * 4;
+          if (rgba[idx] !== 0 || rgba[idx + 1] !== 0 || rgba[idx + 2] !== 0 || rgba[idx + 3] !== 255) {
+            return false;
+          }
+        }
+      }
+
+      // Always verify all 4 corners + exact center
+      const samplePoints: Array<[number, number]> = [
+        [left, top],
+        [right - 1, top],
+        [left, bottom - 1],
+        [right - 1, bottom - 1],
+        [Math.floor((left + right) / 2), Math.floor((top + bottom) / 2)],
+      ];
+      for (const [sx, sy] of samplePoints) {
+        const idx = (sy * width + sx) * 4;
+        if (rgba[idx] !== 0 || rgba[idx + 1] !== 0 || rgba[idx + 2] !== 0 || rgba[idx + 3] !== 255) {
+          return false;
+        }
       }
     }
     return true;
@@ -542,7 +568,9 @@ export function authorizeScreenTransmission(params: {
     audit.violations.some((v) => v.severity === 'mask');
 
   if (hasSensitiveRegions && hasImage) {
-    if (!audit.pixelRedactionApplied || !audit.sanitizedBase64) {
+    const hasVerifiedPngBytes =
+      Boolean(audit.sanitizedBase64) && isPngBytes(base64ToUint8Array(audit.sanitizedBase64!));
+    if (!audit.pixelRedactionApplied || !hasVerifiedPngBytes) {
       return {
         allowedRemoteImage: false,
         allowedRemoteText: false,

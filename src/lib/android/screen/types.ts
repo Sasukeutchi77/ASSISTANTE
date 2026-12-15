@@ -129,6 +129,7 @@ export interface ScreenPrivacyViolation {
     | 'PII_SENSITIVE_DETECTED'
     | 'UNKNOWN_APP_CAUTION'
     | 'UNLOCALIZED_SENSITIVE_BLOCKED'
+    | 'UNVERIFIED_NON_PNG_SENSITIVE_BLOCKED'
     | 'SENSITIVE_KEYWORD_DETECTED';
   severity: 'block' | 'mask' | 'warning';
   description: string;

@@ -39,6 +39,8 @@ export interface ProviderExecutionResult {
   modelUsed: string;
   success: boolean;
   error?: string;
+  errorCode?: string;
+  statusCode?: number;
   latencyMs: number;
 }
 
@@ -89,7 +91,7 @@ let runtimeConfig: AIProviderConfig = {
   maxRetries: parseInt(safeEnv.AI_MAX_RETRIES || '2', 10),
   temperature: 0.7,
   preferredModels: {
-    grok: safeEnv.GROK_MODEL || safeEnv.XAI_MODEL || 'grok-3',
+    grok: safeEnv.GROK_MODEL || safeEnv.XAI_MODEL || 'grok-4.7',
     openrouter: safeEnv.OPENROUTER_MODEL || 'anthropic/claude-3.5-sonnet',
     groq: safeEnv.GROQ_MODEL || 'llama-3.3-70b-versatile',
     gemini: safeEnv.GEMINI_MODEL || 'gemini-2.5-flash',
@@ -121,7 +123,7 @@ export class JarvisAiRouter {
           supportsVision: grokProvider.supportsVision(),
           defaultModel: runtimeConfig.preferredModels?.grok || grokProvider.getDefaultModel(),
           supportedModels: grokProvider.getSupportedModels(),
-          description: 'xAI Grok 3 & Grok 2 Vision (Moteur principal JARVIS)',
+          description: 'xAI Grok Responses API (grok-4.7 · Raisonnement & Vision)',
         },
         groq: {
           name: groqProvider.name,
@@ -277,6 +279,7 @@ export class JarvisAiRouter {
       model?: string;
       temperature?: number;
       timeoutMs?: number;
+      throwOnAllFailed?: boolean;
       onChunk: (chunk: string) => void;
       onTokenUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
     }
@@ -294,6 +297,7 @@ export class JarvisAiRouter {
     };
 
     const timeoutMs = params.timeoutMs || runtimeConfig.timeoutMs || 20000;
+    let lastError: unknown = null;
 
     // Try each provider in sequence
     for (const providerId of candidateProviders) {
@@ -310,13 +314,14 @@ export class JarvisAiRouter {
         continue;
       }
 
-      const model = provider.resolveModel(params.model);
+      const preferredForProvider = runtimeConfig.preferredModels?.[providerId];
+      const model = provider.resolveModel(params.model || preferredForProvider);
       const startTime = Date.now();
 
       try {
         console.log(`[JarvisAiRouter] Cascading try -> Provider: ${provider.name} (${providerId}), Model: ${model}`);
 
-        await provider.stream({
+        const streamRes = await provider.stream({
           messages: params.messages,
           systemPrompt: params.systemPrompt,
           model,
@@ -327,9 +332,10 @@ export class JarvisAiRouter {
         });
 
         const latencyMs = Date.now() - startTime;
+        const effectiveModel = streamRes.modelUsed || model;
         attempts.push({
           provider: providerId,
-          modelUsed: model,
+          modelUsed: effectiveModel,
           success: true,
           latencyMs,
         });
@@ -337,12 +343,15 @@ export class JarvisAiRouter {
         console.log(`[JarvisAiRouter] Success with provider: ${providerId} (${latencyMs}ms)`);
         return {
           providerUsed: providerId,
-          modelUsed: model,
+          modelUsed: effectiveModel,
           attempts,
         };
       } catch (err: any) {
+        lastError = err;
         const latencyMs = Date.now() - startTime;
         const errMsg = redactSecrets(err?.message || String(err));
+        const errorCode = typeof err?.code === 'string' ? err.code : undefined;
+        const statusCode = typeof err?.statusCode === 'number' ? err.statusCode : undefined;
         console.warn(`[JarvisAiRouter] Provider ${providerId} failed in ${latencyMs}ms: ${errMsg}. Triggering fallback...`);
 
         attempts.push({
@@ -350,6 +359,8 @@ export class JarvisAiRouter {
           modelUsed: model,
           success: false,
           error: errMsg,
+          errorCode,
+          statusCode,
           latencyMs,
         });
 
@@ -363,6 +374,16 @@ export class JarvisAiRouter {
           };
         }
       }
+    }
+
+    if (params.throwOnAllFailed) {
+      if (lastError instanceof Error) {
+        throw lastError;
+      }
+      throw new Error(
+        attempts.map((a) => `${a.provider}: ${a.error || 'unavailable'}`).join(' | ') ||
+          'Aucun fournisseur IA distant disponible.',
+      );
     }
 
     // Ultimate fallback: Local deterministic response
@@ -399,6 +420,7 @@ export class JarvisAiRouter {
       model?: string;
       temperature?: number;
       timeoutMs?: number;
+      throwOnAllFailed?: boolean;
     }
   ): Promise<{ text: string; providerUsed: AIProviderId; modelUsed: string; attempts: ProviderExecutionResult[] }> {
     let fullText = '';
@@ -408,6 +430,7 @@ export class JarvisAiRouter {
       model: params.model,
       temperature: params.temperature,
       timeoutMs: params.timeoutMs,
+      throwOnAllFailed: params.throwOnAllFailed,
       onChunk: (chunk: string) => {
         fullText += chunk;
       },

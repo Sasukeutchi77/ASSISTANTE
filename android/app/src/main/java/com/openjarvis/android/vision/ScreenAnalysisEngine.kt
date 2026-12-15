@@ -745,7 +745,6 @@ class ScreenAnalysisEngine(
                     put("ocrText", verdict.sanitizedText.take(4000))
                     put("ocrEngineUsed", ocrEngineUsed)
                     put("isAccessibilityEnabled", verdict.activeAppReliable)
-                    put("pixelRedactionApplied", verdict.detectedRegions.isNotEmpty() && verdict.transmissionAuth?.allowedRemoteImage == true)
                     put("ocrRegions", regionsArray)
                     put("uiHierarchy", nodesArray)
                     if (!imageBase64.isNullOrBlank()) {

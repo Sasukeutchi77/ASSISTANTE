@@ -70,10 +70,10 @@ fun SettingsScreen() {
     var wakeWordSensitivity by remember { mutableStateOf(config.wakeWordSensitivity) }
     var wakeWordCooldownSec by remember { mutableStateOf(config.wakeWordCooldownSec) }
     var lanUrl by remember { mutableStateOf(config.lanServerUrl) }
-    var grokKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_GROK)) }
+    var serverKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)) }
     var selectedGrokModel by remember {
         mutableStateOf(
-            config.defaultCloudModel.takeIf { it.startsWith("grok", ignoreCase = true) } ?: "grok-3"
+            config.defaultCloudModel.takeIf { it.startsWith("grok", ignoreCase = true) } ?: "grok-4.7"
         )
     }
     var deepgramKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_DEEPGRAM)) }
@@ -588,8 +588,9 @@ fun SettingsScreen() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "grok-3" to "Grok 3",
-                                "grok-3-mini" to "Grok 3 Mini"
+                                "grok-4.7" to "Grok 4.7",
+                                "grok-4" to "Grok 4",
+                                "grok-3" to "Grok 3"
                             ).forEach { (modelId, label) ->
                                 val isSelected = selectedGrokModel == modelId
                                 Button(
@@ -617,23 +618,29 @@ fun SettingsScreen() {
             }
         }
 
-        // API Keys (Keystore Encrypted)
+        // API Keys & Backend Pairing (Keystore Encrypted)
         item {
             Text(
-                text = "CLÉS D'API & SÉCURITÉ (ANDROID KEYSTORE)",
+                text = "APPAIRAGE BACKEND & SÉCURITÉ (ANDROID KEYSTORE)",
                 color = JarvisCyanLight,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Clé xAI Grok (XAI_API_KEY) protégée exclusivement côté serveur backend.",
+                color = JarvisTextSecondary,
+                fontSize = 11.sp
+            )
         }
 
         item {
             OutlinedTextField(
-                value = grokKey,
-                onValueChange = { grokKey = it },
-                label = { Text("xAI Grok API Key (XAI_API_KEY)") },
-                placeholder = { Text("xai-...") },
+                value = serverKey,
+                onValueChange = { serverKey = it },
+                label = { Text("Clé d'appairage Backend ASSISTANTE (OPENJARVIS_API_KEY)") },
+                placeholder = { Text("Clé d'accès serveur...") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
@@ -665,7 +672,7 @@ fun SettingsScreen() {
             OutlinedTextField(
                 value = lanUrl,
                 onValueChange = { lanUrl = it },
-                label = { Text("URL Serveur LAN (Optionnel)") },
+                label = { Text("URL Backend ASSISTANTE / LAN") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -679,7 +686,7 @@ fun SettingsScreen() {
         item {
             Button(
                 onClick = {
-                    secureVault.putSecret(SecureVault.KEY_GROK, grokKey.trim())
+                    secureVault.putSecret(SecureVault.KEY_OPENJARVIS_SERVER, serverKey.trim())
                     secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey.trim())
                     configManager.updateConfig(
                         config.copy(
