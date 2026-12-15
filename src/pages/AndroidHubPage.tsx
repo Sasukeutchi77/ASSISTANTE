@@ -20,7 +20,6 @@ import {
   Lock,
   DownloadCloud,
   RotateCcw,
-  Sparkles,
   MessageSquare,
   Users,
   Calendar,
@@ -440,16 +439,31 @@ export function AndroidHubPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-950 text-slate-100 p-4 md:p-8 space-y-6">
+    <div
+      className="flex-1 flex flex-col h-full overflow-y-auto p-4 md:p-8 space-y-6"
+      style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
+    >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+      <div
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
         <div className="flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
-            <Smartphone className="w-6 h-6" />
+          <div
+            className="p-2.5 rounded-xl"
+            style={{
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-accent)',
+            }}
+          >
+            <Smartphone className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-100">Téléphone Android</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
+              Téléphone Android
+            </h1>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
               Commandes rapides, réglages cachés, écran, mises à jour et autorisations.
             </p>
           </div>
@@ -458,24 +472,37 @@ export function AndroidHubPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/communications"
-            className="px-3.5 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+            className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--color-accent-subtle)',
+              color: 'var(--color-accent)',
+              border: '1px solid var(--color-accent)',
+            }}
           >
-            <MessageSquare className="w-4 h-4 text-cyan-400" />
+            <MessageSquare className="w-4 h-4" />
             Messages
           </Link>
           <button
             onClick={handleGrantFullAccess}
-            className="px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+            className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--color-accent)',
+              color: 'var(--color-on-accent)',
+            }}
           >
-            <ShieldCheck className="w-4 h-4 text-cyan-400" />
+            <ShieldCheck className="w-4 h-4" />
             Accès complet
           </button>
           <button
             onClick={handleLockPhone}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-rose-300 border border-slate-800 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+            className="px-3.5 py-2 rounded-lg text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+            }}
             title="Verrouiller l'écran immédiatement"
           >
-            <Lock className="w-4 h-4 text-rose-400" />
+            <Lock className="w-4 h-4 text-rose-500" />
             Verrouiller
           </button>
           <button
@@ -484,16 +511,20 @@ export function AndroidHubPage() {
                 id: `unlock_${Date.now()}`,
                 actionType: 'unlock_device',
                 title: 'Déverrouiller le téléphone',
-                prompt: 'Autoriser JARVIS à déverrouiller le téléphone ?',
+                prompt: 'Autoriser l’assistant à déverrouiller le téléphone ?',
                 targetDescription: 'Déverrouillage sécurisé Android',
                 severity: 'high',
                 timestamp: Date.now(),
               })
             }
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+            className="px-3.5 py-2 rounded-lg text-emerald-600 dark:text-emerald-300 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+            }}
             title="Déverrouiller l'écran avec autorisation"
           >
-            <Unlock className="w-4 h-4 text-emerald-400" />
+            <Unlock className="w-4 h-4 text-emerald-500" />
             Déverrouiller
           </button>
           <button
@@ -508,68 +539,80 @@ export function AndroidHubPage() {
                 timestamp: Date.now(),
               })
             }
-            className="px-3.5 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-500/40 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/35 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             title="Réinitialiser le téléphone après confirmation"
           >
-            <RotateCcw className="w-4 h-4 text-rose-400" />
+            <RotateCcw className="w-4 h-4 text-rose-500" />
             Réinitialiser
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-800 gap-2 overflow-x-auto pb-1">
+      <div className="flex gap-2 overflow-x-auto pb-1" style={{ borderBottom: '1px solid var(--color-border)' }}>
         <button
           id="jarvis-tab-device-access"
           onClick={() => setActiveTab('device_access')}
-          className={`py-2 px-3.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'device_access' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          style={{
+            borderColor: activeTab === 'device_access' ? 'var(--color-accent)' : 'transparent',
+            color: activeTab === 'device_access' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
         >
-          <Smartphone className="w-4 h-4 text-cyan-400" />
+          <Smartphone className="w-4 h-4" />
           Contrôle
         </button>
         <button
           onClick={() => setActiveTab('status')}
-          className={`py-2 px-3.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'status' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          style={{
+            borderColor: activeTab === 'status' ? 'var(--color-accent)' : 'transparent',
+            color: activeTab === 'status' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
         >
           <Sliders className="w-4 h-4" />
           Réglages cachés
         </button>
         <button
           onClick={() => setActiveTab('vision_screen')}
-          className={`py-2 px-3.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'vision_screen' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          style={{
+            borderColor: activeTab === 'vision_screen' ? 'var(--color-accent)' : 'transparent',
+            color: activeTab === 'vision_screen' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
         >
-          <Eye className="w-4 h-4 text-indigo-400" />
+          <Eye className="w-4 h-4" />
           Écran
         </button>
         <button
           onClick={() => setActiveTab('system_update')}
-          className={`py-2 px-3.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'system_update' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          style={{
+            borderColor: activeTab === 'system_update' ? 'var(--color-accent)' : 'transparent',
+            color: activeTab === 'system_update' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
         >
           <DownloadCloud className="w-4 h-4" />
           Mises à jour
         </button>
         <button
           onClick={() => setActiveTab('permissions')}
-          className={`py-2 px-3.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'permissions' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          style={{
+            borderColor: activeTab === 'permissions' ? 'var(--color-accent)' : 'transparent',
+            color: activeTab === 'permissions' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
         >
           <ShieldCheck className="w-4 h-4" />
           Autorisations
         </button>
         <button
           onClick={() => setActiveTab('reminders')}
-          className={`py-2 px-3.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'reminders' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
+          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          style={{
+            borderColor: activeTab === 'reminders' ? 'var(--color-accent)' : 'transparent',
+            color: activeTab === 'reminders' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+          }}
         >
           <Clock className="w-4 h-4" />
           Rappels ({reminders.length})
@@ -585,18 +628,21 @@ export function AndroidHubPage() {
         {/* HIDDEN SETTINGS TAB */}
         {activeTab === 'status' && (
           <div className="space-y-5">
-            <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+            <div
+              className="p-5 rounded-xl space-y-3"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-amber-400" />
+                  <h4 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                    <Sliders className="w-4 h-4 text-amber-500" />
                     Paramètres cachés & options développeur
                   </h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
                     Activez ou désactivez rapidement les réglages système avancés du téléphone.
                   </p>
                 </div>
-                <span className="text-xs font-medium text-slate-400 shrink-0">
+                <span className="text-xs font-medium shrink-0 tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
                   {hiddenSettings.filter((s) => s.enabled).length} / {hiddenSettings.length} actifs
                 </span>
               </div>
@@ -604,20 +650,34 @@ export function AndroidHubPage() {
                 {hiddenSettings.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-3"
+                    className="p-3 rounded-lg flex items-center justify-between gap-3"
+                    style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-100 truncate">{item.name}</div>
-                      <div className="text-[11px] text-slate-400 truncate">{item.description}</div>
+                      <div className="text-xs font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+                        {item.name}
+                      </div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--color-text-secondary)' }}>
+                        {item.description}
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleToggleHiddenSetting(item)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium shrink-0 transition-colors cursor-pointer ${
                         item.enabled
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35'
+                          : ''
                       }`}
+                      style={
+                        item.enabled
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-border)',
+                              color: 'var(--color-text-secondary)',
+                            }
+                      }
                     >
                       {item.enabled ? 'Activé' : 'Activer'}
                     </button>
@@ -631,15 +691,27 @@ export function AndroidHubPage() {
         {/* SCREEN CONTEXT TAB */}
         {activeTab === 'vision_screen' && (
           <div className="space-y-5">
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div
+              className="p-5 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 shrink-0">
-                  <Eye className="w-5 h-5 text-indigo-400" />
+                <div
+                  className="p-2.5 rounded-lg shrink-0"
+                  style={{
+                    backgroundColor: 'var(--color-accent-subtle)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-accent)',
+                  }}
+                >
+                  <Eye className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-slate-100">Analyse ponctuelle de l'écran</h3>
-                  <p className="text-xs text-slate-400 max-w-2xl">
-                    Demandez à Jarvis d'expliquer ce qui s'affiche sur votre téléphone, avec protection automatique des mots de passe et applications bancaires.
+                  <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+                    Analyse ponctuelle de l'écran
+                  </h3>
+                  <p className="text-xs max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
+                    Demandez à l'assistant d'expliquer ce qui s'affiche sur votre téléphone, avec protection automatique des mots de passe et applications bancaires.
                   </p>
                 </div>
               </div>
@@ -658,71 +730,96 @@ export function AndroidHubPage() {
                   }
                   await refreshPermissions();
                 }}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer shrink-0"
+                style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 <Eye className="w-3.5 h-3.5" />
                 Autoriser la lecture d'écran
               </button>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
-              <span className="text-xs font-semibold text-slate-300 block">
+            <div
+              className="p-4 rounded-xl space-y-3"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <span className="text-xs font-semibold block" style={{ color: 'var(--color-text-secondary)' }}>
                 Actions rapides
               </span>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <button
                   id="test-cmd-explain-screen"
-                  onClick={() => handleExecuteScreenAgent('JARVIS, explique-moi cet écran.', 'settings')}
+                  onClick={() => handleExecuteScreenAgent('Explique-moi cet écran.', 'settings')}
                   disabled={isScanningScreen}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-indigo-950/40 border border-slate-800 hover:border-indigo-500/40 text-left transition-all group cursor-pointer"
+                  className="p-3 rounded-lg text-left transition-colors group cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
                 >
-                  <div className="flex items-center justify-between text-indigo-400 font-semibold text-xs mb-1">
-                    <span>1. Explication d'Écran</span>
-                    <Sparkles className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100" />
+                  <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-400 font-semibold text-xs mb-1">
+                    <span>1. Explication d'écran</span>
+                    <Eye className="w-3.5 h-3.5 opacity-75" />
                   </div>
-                  <p className="text-xs text-slate-200 font-medium">« JARVIS, explique-moi cet écran. »</p>
-                  <span className="text-[10px] text-slate-500 mt-1 block">Analyse les composants et l'état de l'application</span>
+                  <p className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                    « Explique-moi cet écran. »
+                  </p>
+                  <span className="text-[11px] mt-1 block" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Analyse les composants et l'état de l'application
+                  </span>
                 </button>
 
                 <button
                   id="test-cmd-guidance-screen"
                   onClick={() => handleExecuteScreenAgent('Que dois-je faire ici ?', 'settings')}
                   disabled={isScanningScreen}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-cyan-950/40 border border-slate-800 hover:border-cyan-500/40 text-left transition-all group cursor-pointer"
+                  className="p-3 rounded-lg text-left transition-colors group cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
                 >
-                  <div className="flex items-center justify-between text-cyan-400 font-semibold text-xs mb-1">
-                    <span>2. Guidage d'Interface</span>
-                    <Sparkles className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100" />
+                  <div
+                    className="flex items-center justify-between font-semibold text-xs mb-1"
+                    style={{ color: 'var(--color-accent)' }}
+                  >
+                    <span>2. Guidage d'interface</span>
+                    <Bot className="w-3.5 h-3.5 opacity-75" />
                   </div>
-                  <p className="text-xs text-slate-200 font-medium">« Que dois-je faire ici ? »</p>
-                  <span className="text-[10px] text-slate-500 mt-1 block">Recommande l'action prioritaire étape par étape</span>
+                  <p className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                    « Que dois-je faire ici ? »
+                  </p>
+                  <span className="text-[11px] mt-1 block" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Recommande l'action prioritaire étape par étape
+                  </span>
                 </button>
 
                 <button
                   id="test-cmd-error-screen"
                   onClick={() => handleExecuteScreenAgent('Pourquoi cette erreur apparaît ?', 'error_dialog')}
                   disabled={isScanningScreen}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-amber-950/40 border border-slate-800 hover:border-amber-500/40 text-left transition-all group cursor-pointer"
+                  className="p-3 rounded-lg text-left transition-colors group cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
                 >
-                  <div className="flex items-center justify-between text-amber-400 font-semibold text-xs mb-1">
-                    <span>3. Diagnostic d'Erreur</span>
-                    <AlertCircle className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100" />
+                  <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 font-semibold text-xs mb-1">
+                    <span>3. Diagnostic d'erreur</span>
+                    <AlertCircle className="w-3.5 h-3.5 opacity-75" />
                   </div>
-                  <p className="text-xs text-slate-200 font-medium">« Pourquoi cette erreur apparaît ? »</p>
-                  <span className="text-[10px] text-slate-500 mt-1 block">Identifie la cause et les démarches de résolution</span>
+                  <p className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                    « Pourquoi cette erreur apparaît ? »
+                  </p>
+                  <span className="text-[11px] mt-1 block" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Identifie la cause et les démarches de résolution
+                  </span>
                 </button>
               </div>
             </div>
 
             {/* Live Capture & Latest Analysis */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+            <div
+              className="p-5 rounded-xl space-y-4"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-emerald-400" />
+                  <h4 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                    <Shield className="w-4 h-4 text-emerald-500" />
                     Capture d'écran à la demande
                   </h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
                     Lancez une analyse immédiate de ce qui est affiché sur l'appareil.
                   </p>
                 </div>
@@ -730,7 +827,8 @@ export function AndroidHubPage() {
                   id="btn-live-screen-capture"
                   onClick={() => handleExecuteScreenAgent('Analyse mon écran actuel.', 'real_display')}
                   disabled={isScanningScreen}
-                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
                   <RotateCcw className={`w-4 h-4 ${isScanningScreen ? 'animate-spin' : ''}`} />
                   Analyser mon écran
@@ -739,31 +837,51 @@ export function AndroidHubPage() {
 
               {/* Latest Analysis Output */}
               {screenContext && (
-                <div className="space-y-4 pt-3 border-t border-slate-800">
+                <div className="space-y-4 pt-3" style={{ borderTop: '1px solid var(--color-border)' }}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                      Résultat de l'Analyse Contextuelle
+                    <span
+                      className="text-xs font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--color-text-secondary)' }}
+                    >
+                      Résultat de l'analyse contextuelle
                     </span>
-                    <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
-                      screenContext.blocked
-                        ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
-                        : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                    }`}>
-                      {screenContext.blocked ? '🔴 Bloqué par Sécurité' : '🟢 Analyse Complète'}
+                    <span
+                      className={`text-[11px] font-medium px-2.5 py-0.5 rounded-md border ${
+                        screenContext.blocked
+                          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                      }`}
+                    >
+                      {screenContext.blocked ? 'Bloqué par sécurité' : 'Analyse complète'}
                     </span>
                   </div>
 
                   {/* Reply text */}
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-3 leading-relaxed text-slate-300 whitespace-pre-wrap font-sans">
+                  <div
+                    className="p-4 rounded-lg text-xs space-y-3 leading-relaxed whitespace-pre-wrap font-sans"
+                    style={{
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text)',
+                    }}
+                  >
                     {screenContext.reply || screenContext.screenText}
                   </div>
 
                   {/* Vocal output player */}
                   {screenContext.spokenSummary && (
-                    <div className="p-3.5 rounded-xl bg-cyan-950/20 border border-cyan-500/30 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 text-xs text-cyan-300 font-medium">
-                        <Volume2 className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <div
+                      className="p-3.5 rounded-lg flex items-center justify-between gap-3"
+                      style={{
+                        backgroundColor: 'var(--color-accent-subtle)',
+                        border: '1px solid var(--color-border)',
+                      }}
+                    >
+                      <div
+                        className="flex items-center gap-2.5 text-xs font-medium"
+                        style={{ color: 'var(--color-text)' }}
+                      >
+                        <Volume2 className="w-4 h-4 shrink-0" style={{ color: 'var(--color-accent)' }} />
                         <span>{screenContext.spokenSummary}</span>
                       </div>
                       <button
@@ -774,7 +892,8 @@ export function AndroidHubPage() {
                             window.speechSynthesis.speak(u);
                           }
                         }}
-                        className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold transition-all shrink-0 cursor-pointer"
+                        className="px-3 py-1 rounded-md text-[11px] font-medium transition-opacity hover:opacity-90 shrink-0 cursor-pointer"
+                        style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                       >
                         Écouter
                       </button>
@@ -784,13 +903,20 @@ export function AndroidHubPage() {
                   {/* Next Suggestions */}
                   {screenContext.nextSuggestions && screenContext.nextSuggestions.length > 0 && (
                     <div className="space-y-1.5">
-                      <span className="text-[11px] text-slate-400 font-medium">Suggestions d'actions :</span>
+                      <span className="text-[11px] font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+                        Suggestions d'actions :
+                      </span>
                       <div className="flex flex-wrap gap-2">
                         {screenContext.nextSuggestions.map((sug: string, idx: number) => (
                           <button
                             key={idx}
                             onClick={() => handleExecuteScreenAgent(sug, 'settings')}
-                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-300 hover:text-white transition-all cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
+                            style={{
+                              backgroundColor: 'var(--color-bg-secondary)',
+                              border: '1px solid var(--color-border)',
+                              color: 'var(--color-text)',
+                            }}
                           >
                             {sug}
                           </button>
@@ -807,21 +933,32 @@ export function AndroidHubPage() {
         {/* SYSTEM UPDATE (OTA) TAB */}
         {activeTab === 'system_update' && (
           <div className="space-y-5">
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div
+              className="p-5 rounded-xl space-y-4"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <div
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4"
+                style={{ borderBottom: '1px solid var(--color-border)' }}
+              >
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                    <DownloadCloud className="w-4 h-4 text-cyan-400" />
-                    Gestionnaire de Mises à Jour Système Android
+                  <h3 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                    <DownloadCloud className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+                    Gestionnaire de mises à jour système Android
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
                     Vérification autonome des dépôts OTA, des patchs de sécurité et du firmware de l'appareil.
                   </p>
                 </div>
                 <button
                   onClick={handleCheckUpdate}
                   disabled={isCheckingUpdate}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                  }}
                 >
                   <RotateCcw className={`w-4 h-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
                   Vérifier maintenant
@@ -831,28 +968,53 @@ export function AndroidHubPage() {
               {systemUpdate && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                      <span className="text-[10px] text-slate-500">Version Système Actuelle</span>
-                      <p className="font-bold text-slate-200">{systemUpdate.currentVersion}</p>
+                    <div
+                      className="p-4 rounded-lg space-y-1"
+                      style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                    >
+                      <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                        Version système actuelle
+                      </span>
+                      <p className="font-semibold" style={{ color: 'var(--color-text)' }}>
+                        {systemUpdate.currentVersion}
+                      </p>
                     </div>
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                      <span className="text-[10px] text-slate-500">Dernière Version OTA Détectée</span>
-                      <p className="font-bold text-cyan-400">{systemUpdate.latestVersion}</p>
+                    <div
+                      className="p-4 rounded-lg space-y-1"
+                      style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                    >
+                      <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                        Dernière version OTA détectée
+                      </span>
+                      <p className="font-semibold" style={{ color: 'var(--color-accent)' }}>
+                        {systemUpdate.latestVersion}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-cyan-950/20 border border-cyan-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div
+                    className="p-4 rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--color-accent-subtle)',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  >
                     <div className="text-xs space-y-0.5">
-                      <span className="font-semibold text-cyan-300">{systemUpdate.statusText}</span>
-                      <p className="text-slate-400 text-[11px]">Taille du paquet : {systemUpdate.downloadSizeMb} Mo (Correctif : {systemUpdate.securityPatch})</p>
+                      <span className="font-semibold" style={{ color: 'var(--color-accent)' }}>
+                        {systemUpdate.statusText}
+                      </span>
+                      <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                        Taille du paquet : {systemUpdate.downloadSizeMb} Mo (Correctif : {systemUpdate.securityPatch})
+                      </p>
                     </div>
                     <button
                       onClick={handleApplyUpdate}
                       disabled={isApplyingUpdate}
-                      className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                     >
                       <DownloadCloud className="w-4 h-4" />
-                      {isApplyingUpdate ? 'Installation en cours...' : 'Lancer l\'Installation Autonome'}
+                      {isApplyingUpdate ? 'Installation en cours...' : "Lancer l'installation"}
                     </button>
                   </div>
                 </div>
@@ -864,15 +1026,27 @@ export function AndroidHubPage() {
         {/* PERMISSIONS TAB */}
         {activeTab === 'permissions' && (
           <div className="space-y-6">
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div
+              className="p-5 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 shrink-0">
-                  <ShieldCheck className="w-5 h-5 text-cyan-400" />
+                <div
+                  className="p-2.5 rounded-lg shrink-0"
+                  style={{
+                    backgroundColor: 'var(--color-accent-subtle)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-accent)',
+                  }}
+                >
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-slate-100">Autorisations du téléphone</h3>
-                  <p className="text-xs text-slate-400 max-w-2xl">
-                    Vérifiez et activez les autorisations nécessaires pour que Jarvis puisse passer des appels, lire vos messages ou contrôler le téléphone.
+                  <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+                    Autorisations du téléphone
+                  </h3>
+                  <p className="text-xs max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
+                    Vérifiez et activez les autorisations nécessaires pour passer des appels, lire vos messages ou contrôler le téléphone.
                   </p>
                 </div>
               </div>
@@ -881,7 +1055,12 @@ export function AndroidHubPage() {
                 <button
                   onClick={refreshPermissions}
                   disabled={isLoadingAudit}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-300 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                  }}
                   title="Actualiser"
                 >
                   <RotateCcw className={`w-3.5 h-3.5 ${isLoadingAudit ? 'animate-spin' : ''}`} />
@@ -889,7 +1068,8 @@ export function AndroidHubPage() {
                 </button>
                 <button
                   onClick={handleGrantFullAccess}
-                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
                   <ShieldCheck className="w-4 h-4" />
                   Tout autoriser
@@ -898,68 +1078,104 @@ export function AndroidHubPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                <span className="text-[11px] text-emerald-400 font-semibold">Accordées</span>
+              <div
+                className="p-4 rounded-xl space-y-1"
+                style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+              >
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Accordées</span>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-emerald-400">
+                  <span className="text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                     {permissionsAudit.length > 0
                       ? permissionsAudit.filter((p) => p.isGranted).length
                       : Object.values(permissionsStatus).filter((s) => s === 'granted').length}
                   </span>
-                  <span className="text-xs text-slate-500">actives</span>
+                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                    actives
+                  </span>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                <span className="text-[11px] text-amber-400 font-semibold">À configurer</span>
+              <div
+                className="p-4 rounded-xl space-y-1"
+                style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+              >
+                <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">À configurer</span>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-amber-400">
+                  <span className="text-xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">
                     {permissionsAudit.length > 0
                       ? permissionsAudit.filter((p) => !p.isGranted).length
                       : Object.values(permissionsStatus).filter((s) => s !== 'granted').length}
                   </span>
-                  <span className="text-xs text-slate-500">en attente</span>
+                  <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                    en attente
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* Filters Bar */}
-            <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div
+              className="p-3 rounded-xl flex flex-wrap items-center justify-between gap-3"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-center gap-1.5 overflow-x-auto">
-                <Filter className="w-3.5 h-3.5 text-slate-400 mr-1 shrink-0" />
-                <span className="text-xs text-slate-400 font-medium mr-2">Catégorie :</span>
+                <Filter className="w-3.5 h-3.5 mr-1 shrink-0" style={{ color: 'var(--color-text-tertiary)' }} />
+                <span className="text-xs font-medium mr-2" style={{ color: 'var(--color-text-secondary)' }}>
+                  Catégorie :
+                </span>
                 {[
                   { id: 'all', label: 'Toutes (17)' },
                   { id: 'core', label: 'Matériel Core' },
                   { id: 'privacy', label: 'Données & Vie Privée' },
                   { id: 'system', label: 'Système & UI' },
                   { id: 'device_admin', label: 'Administration' },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => setPermissionCategoryFilter(cat.id as any)}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      permissionCategoryFilter === cat.id
-                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                        : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
+                ].map((cat) => {
+                  const active = permissionCategoryFilter === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      onClick={() => setPermissionCategoryFilter(cat.id as any)}
+                      className="px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--color-accent-subtle)',
+                              color: 'var(--color-accent)',
+                              border: '1px solid var(--color-accent)',
+                            }
+                          : {
+                              backgroundColor: 'var(--color-bg-secondary)',
+                              color: 'var(--color-text-secondary)',
+                              border: '1px solid var(--color-border)',
+                            }
+                      }
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setPermissionStatusFilter(permissionStatusFilter === 'missing' ? 'all' : 'missing')}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
                     permissionStatusFilter === 'missing'
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                      : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/40'
+                      : ''
                   }`}
+                  style={
+                    permissionStatusFilter === 'missing'
+                      ? undefined
+                      : {
+                          backgroundColor: 'var(--color-bg-secondary)',
+                          color: 'var(--color-text-secondary)',
+                          border: '1px solid var(--color-border)',
+                        }
+                  }
                 >
-                  <AlertTriangle className="w-3 h-3 text-amber-400" />
-                  {permissionStatusFilter === 'missing' ? 'Afficher Tout' : 'Non Accordées Seulement'}
+                  <AlertTriangle className="w-3 h-3 text-amber-500" />
+                  {permissionStatusFilter === 'missing' ? 'Afficher tout' : 'Non accordées seulement'}
                 </button>
               </div>
             </div>
@@ -1007,58 +1223,65 @@ export function AndroidHubPage() {
                   return (
                     <div
                       key={record.id}
-                      className={`p-5 rounded-2xl border transition-all ${
-                        isGranted
-                          ? 'bg-slate-900/70 border-slate-800/90 hover:border-slate-700'
-                          : record.isCritical
-                          ? 'bg-amber-950/10 border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.05)]'
-                          : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-                      }`}
+                      className="p-5 rounded-xl transition-colors"
+                      style={{
+                        backgroundColor: 'var(--color-surface)',
+                        border: !isGranted && record.isCritical
+                          ? '1px solid rgba(245, 158, 11, 0.45)'
+                          : '1px solid var(--color-border)',
+                      }}
                     >
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        {/* Left: Icon & Details */}
                         <div className="flex items-start gap-4 min-w-0 flex-1">
                           <div
-                            className={`p-3 rounded-xl border shrink-0 ${
-                              isGranted
-                                ? 'bg-slate-950 border-slate-800'
-                                : record.isCritical
-                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
-                                : 'bg-slate-950 border-slate-800'
+                            className={`p-3 rounded-lg border shrink-0 ${
+                              !isGranted && record.isCritical
+                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-500'
+                                : ''
                             }`}
+                            style={
+                              !isGranted && record.isCritical
+                                ? undefined
+                                : {
+                                    backgroundColor: 'var(--color-bg-secondary)',
+                                    borderColor: 'var(--color-border)',
+                                  }
+                            }
                           >
                             {getPermissionIcon(record.id)}
                           </div>
 
                           <div className="space-y-1.5 min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-xs font-bold text-slate-100">{record.name}</h4>
-                              
+                              <h4 className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>
+                                {record.name}
+                              </h4>
+
                               {isGranted ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/25">
                                   <CheckCircle2 className="w-3 h-3" />
                                   Accordée
                                 </span>
                               ) : isDenied ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-md border border-rose-500/25">
                                   <AlertCircle className="w-3 h-3" />
                                   Refusée
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/25">
                                   <AlertCircle className="w-3 h-3" />
                                   Non accordée
                                 </span>
                               )}
 
                               {record.isCritical && !isGranted && (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
                                   Recommandée
                                 </span>
                               )}
                             </div>
 
-                            <p className="text-xs text-slate-400 leading-relaxed font-normal">
+                            <p className="text-xs leading-relaxed font-normal" style={{ color: 'var(--color-text-secondary)' }}>
                               {record.whyNeeded}
                             </p>
                           </div>
@@ -1068,15 +1291,23 @@ export function AndroidHubPage() {
                           <button
                             id={`perm-btn-${record.id}`}
                             onClick={() => handleRequestPermission(record.id)}
-                            className={`w-full lg:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                            className="w-full lg:w-auto px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer flex items-center justify-center gap-2"
+                            style={
                               isGranted
-                                ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700'
-                                : 'bg-cyan-600 hover:bg-cyan-500 text-white border border-cyan-500/40'
-                            }`}
+                                ? {
+                                    backgroundColor: 'var(--color-bg-secondary)',
+                                    border: '1px solid var(--color-border)',
+                                    color: 'var(--color-text)',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--color-accent)',
+                                    color: 'var(--color-on-accent)',
+                                  }
+                            }
                           >
                             {isGranted ? (
                               <>
-                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <Check className="w-3.5 h-3.5 text-emerald-500" />
                                 Vérifier
                               </>
                             ) : (
@@ -1098,9 +1329,13 @@ export function AndroidHubPage() {
         {/* REMINDERS TAB */}
         {activeTab === 'reminders' && (
           <div className="space-y-6">
-            <form onSubmit={handleAddReminder} className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
-              <h4 className="text-xs font-semibold text-slate-100 flex items-center gap-2">
-                <Plus className="w-4 h-4 text-cyan-400" />
+            <form
+              onSubmit={handleAddReminder}
+              className="p-5 rounded-xl space-y-3"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <h4 className="text-xs font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                <Plus className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
                 Programmer un nouveau rappel vocal ou système Android
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1109,19 +1344,30 @@ export function AndroidHubPage() {
                   placeholder="Ex: Point d'avancement des protocoles, Audit système..."
                   value={newReminderTitle}
                   onChange={(e) => setNewReminderTitle(e.target.value)}
-                  className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                  className="sm:col-span-2 rounded-lg px-3.5 py-2.5 text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                 />
                 <input
                   type="text"
                   placeholder="Ex: Demain 08:00"
                   value={newReminderTime}
                   onChange={(e) => setNewReminderTime(e.target.value)}
-                  className="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                  className="rounded-lg px-3.5 py-2.5 text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shadow-lg shadow-cyan-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 flex items-center justify-center gap-2 cursor-pointer"
+                style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 <Clock className="w-4 h-4" />
                 Enregistrer le rappel
@@ -1129,22 +1375,34 @@ export function AndroidHubPage() {
             </form>
 
             <div className="space-y-3">
-              <h4 className="text-xs font-semibold text-slate-400">Rappels actifs ({reminders.length})</h4>
+              <h4 className="text-xs font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+                Rappels actifs ({reminders.length})
+              </h4>
               {reminders.length === 0 ? (
-                <p className="text-xs text-slate-500 italic py-6 text-center">Aucun rappel programmé.</p>
+                <p className="text-xs italic py-6 text-center" style={{ color: 'var(--color-text-tertiary)' }}>
+                  Aucun rappel programmé.
+                </p>
               ) : (
                 reminders.map((rem) => (
                   <div
                     key={rem.id}
-                    className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-3"
+                    className="p-4 rounded-xl flex items-center justify-between gap-3"
+                    style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 shrink-0">
+                      <div
+                        className="p-2.5 rounded-lg shrink-0"
+                        style={{ backgroundColor: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
+                      >
                         <Clock className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <h5 className="text-xs font-semibold text-slate-200 truncate">{rem.title}</h5>
-                        <p className="text-[11px] text-cyan-400 font-mono mt-0.5">{rem.time}</p>
+                        <h5 className="text-xs font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+                          {rem.title}
+                        </h5>
+                        <p className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--color-accent)' }}>
+                          {rem.time}
+                        </p>
                       </div>
                     </div>
 
@@ -1161,7 +1419,8 @@ export function AndroidHubPage() {
                           payload: { reminderId: rem.id },
                         });
                       }}
-                      className="p-2 text-slate-500 hover:text-rose-400 rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="p-2 hover:text-rose-500 rounded-lg transition-colors cursor-pointer"
+                      style={{ color: 'var(--color-text-tertiary)' }}
                       title="Supprimer"
                     >
                       <Trash2 className="w-4 h-4" />

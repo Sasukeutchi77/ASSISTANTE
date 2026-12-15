@@ -64,12 +64,29 @@ export default function App() {
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
 
-  // Apply theme class to <html>
+  // Apply resolved theme class ('dark' | 'light') to <html> and update browser theme-color
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('dark', 'light');
-    if (settings.theme === 'dark') root.classList.add('dark');
-    else if (settings.theme === 'light') root.classList.add('light');
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const resolved =
+        settings.theme === 'system'
+          ? mediaQuery.matches
+            ? 'dark'
+            : 'light'
+          : settings.theme;
+      root.classList.remove('dark', 'light');
+      root.classList.add(resolved);
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeColorMeta) {
+        themeColorMeta.setAttribute('content', resolved === 'dark' ? '#0b0e14' : '#f6f7f9');
+      }
+    };
+
+    applyTheme();
+    mediaQuery.addEventListener('change', applyTheme);
+    return () => mediaQuery.removeEventListener('change', applyTheme);
   }, [settings.theme]);
 
   // Sync overlay conversations into the main app

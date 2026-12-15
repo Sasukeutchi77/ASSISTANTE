@@ -259,81 +259,60 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-xl animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-slate-900/95 border border-cyan-500/30 rounded-3xl p-6 sm:p-7 shadow-2xl shadow-cyan-950/70 text-center space-y-5 overflow-hidden">
-        {/* Background Arc Reactor Ambient Glow */}
-        <div
-          className={`absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full blur-3xl pointer-events-none transition-all duration-500 ${
-            status === 'success'
-              ? 'bg-emerald-500/25'
-              : status === 'failed'
-              ? 'bg-rose-500/25'
-              : 'bg-cyan-500/15'
-          }`}
-        />
-
-        {/* Central Arc Reactor Biometric Lock Visual */}
-        <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
-          {/* Animated concentric HUD rings */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-full max-w-md bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-2xl text-center space-y-5 overflow-hidden">
+        {/* Central Security Ring */}
+        <div className="relative mx-auto w-20 h-20 flex items-center justify-center">
           <div
-            className={`absolute inset-0 rounded-full border border-dashed transition-colors duration-300 ${
+            className={`absolute inset-0 rounded-full border-2 border-dashed transition-colors duration-300 ${
               status === 'success'
-                ? 'border-emerald-400 animate-[spin_4s_linear_infinite]'
+                ? 'border-emerald-500'
                 : status === 'failed'
-                ? 'border-rose-500 animate-[spin_1s_linear_infinite]'
+                ? 'border-rose-500'
                 : isListening
-                ? 'border-cyan-400/80 animate-[spin_6s_linear_infinite]'
-                : 'border-cyan-500/30 animate-[spin_12s_linear_infinite]'
-            }`}
-          />
-          <div
-            className={`absolute inset-2 rounded-full border transition-colors duration-300 ${
-              status === 'success'
-                ? 'border-emerald-500/60 animate-[spin_3s_linear_infinite_reverse]'
-                : status === 'failed'
-                ? 'border-rose-500/60 animate-[spin_1s_linear_infinite_reverse]'
-                : 'border-cyan-400/40 animate-[spin_8s_linear_infinite_reverse]'
+                ? 'border-[var(--color-accent)]'
+                : 'border-[var(--color-border)]'
             }`}
           />
 
           <div
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 shadow-xl ${
+            className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 border ${
               status === 'success'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400 shadow-emerald-500/50 scale-110'
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40 scale-105'
                 : status === 'failed'
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500 shadow-rose-500/50 scale-95'
-                : 'bg-cyan-500/20 text-cyan-300 border border-cyan-400 shadow-cyan-500/40'
+                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40 scale-95'
+                : 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent)]/35'
             }`}
           >
             {status === 'success' ? (
-              <Unlock className="w-7 h-7 animate-bounce" />
+              <Unlock className="w-6 h-6" />
             ) : status === 'failed' ? (
-              <ShieldAlert className="w-7 h-7 animate-pulse text-rose-400" />
+              <ShieldAlert className="w-6 h-6 text-rose-500" />
             ) : isListening ? (
-              <Mic className="w-7 h-7 animate-pulse text-cyan-300" />
+              <Mic className="w-6 h-6 text-[var(--color-accent)]" />
             ) : (
-              <Lock className="w-7 h-7" />
+              <Lock className="w-6 h-6" />
             )}
           </div>
         </div>
 
         {/* Title & Security Context */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-center gap-2">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-center">
             <span
-              className={`text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border ${
+              className={`text-[10px] uppercase font-semibold tracking-widest px-2.5 py-0.5 rounded border ${
                 status === 'success'
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
                   : status === 'failed'
-                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-                  : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                  : 'bg-[var(--color-bg-secondary)] border-[var(--color-border)] text-[var(--color-text-secondary)]'
               }`}
             >
-              Protocole de Sécurité JARVIS
+              Protocole de Sécurité
             </span>
           </div>
 
-          <h3 className="text-lg font-bold text-slate-100">
+          <h3 className="text-lg font-semibold text-[var(--color-text)]">
             {status === 'success'
               ? `Identité Validée : Bonjour ${userName}`
               : status === 'failed'
@@ -341,7 +320,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
               : title}
           </h3>
 
-          <p className="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">
+          <p className="text-xs text-[var(--color-text-secondary)] max-w-xs mx-auto leading-relaxed">
             {status === 'success'
               ? "Tous les privilèges matériels, vocaux et agents sont déverrouillés."
               : status === 'failed'
@@ -351,35 +330,35 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
         </div>
 
         {/* Spoken Voice Bar & Feedback */}
-        <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 text-left space-y-2">
+        <div className="p-3.5 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-left space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
-              <Mic className={`w-3.5 h-3.5 ${isListening ? 'text-cyan-400 animate-pulse' : 'text-slate-500'}`} />
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text)]">
+              <Mic className={`w-3.5 h-3.5 ${isListening ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-tertiary)]'}`} />
               <span>{isListening ? 'Écoute vocale active...' : 'Microphone en pause'}</span>
             </div>
 
             <button
               type="button"
               onClick={isListening ? stopVoiceCapture : startVoiceCapture}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--color-surface)] hover:bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer flex items-center gap-1"
             >
-              {isListening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3 text-cyan-400" />}
+              {isListening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3 text-[var(--color-accent)]" />}
               <span>{isListening ? 'Arrêter' : 'Parler'}</span>
             </button>
           </div>
 
           {/* Transcript / Spoken Feedback display */}
-          <div className="min-h-[28px] flex items-center justify-center px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-center">
+          <div className="min-h-[28px] flex items-center justify-center px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-xs font-mono text-center">
             {spokenTranscript ? (
-              <span className="text-cyan-300 font-semibold truncate animate-pulse">
+              <span className="text-[var(--color-accent)] font-semibold truncate">
                 « {spokenTranscript} »
               </span>
             ) : isListening ? (
-              <span className="text-slate-500 italic text-[11px]">
+              <span className="text-[var(--color-text-tertiary)] italic text-[11px] font-sans">
                 Énoncez votre code secret ou phrase vocale à voix haute...
               </span>
             ) : (
-              <span className="text-slate-500 text-[11px]">Cliquez sur 'Parler' ou composez le code ci-dessous</span>
+              <span className="text-[var(--color-text-tertiary)] text-[11px] font-sans">Cliquez sur 'Parler' ou composez le code ci-dessous</span>
             )}
           </div>
         </div>
@@ -393,12 +372,12 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
                 key={idx}
                 className={`w-3.5 h-3.5 rounded-full border transition-all duration-200 ${
                   status === 'success'
-                    ? 'bg-emerald-400 border-emerald-300 shadow-[0_0_8px_#34d399]'
+                    ? 'bg-emerald-500 border-emerald-400'
                     : status === 'failed'
-                    ? 'bg-rose-500 border-rose-400 shadow-[0_0_8px_#f43f5e]'
+                    ? 'bg-rose-500 border-rose-400'
                     : isFilled
-                    ? 'bg-cyan-400 border-cyan-300 shadow-[0_0_8px_#22d3ee] scale-110'
-                    : 'bg-slate-950 border-slate-700'
+                    ? 'bg-[var(--color-accent)] border-[var(--color-accent)] scale-110'
+                    : 'bg-[var(--color-bg-secondary)] border-[var(--color-border)]'
                 }`}
               />
             );
@@ -406,20 +385,20 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
         </div>
 
         {errorMessage && (
-          <div className="text-xs text-rose-400 font-medium flex items-center justify-center gap-1.5 animate-in fade-in duration-150">
+          <div className="text-xs text-rose-600 dark:text-rose-400 font-medium flex items-center justify-center gap-1.5 animate-in fade-in duration-150">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Holographic Numeric Keypad */}
+        {/* Numeric Keypad */}
         <div className="grid grid-cols-3 gap-2 max-w-[280px] mx-auto">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
             <button
               key={digit}
               type="button"
               onClick={() => handleKeypadPress(digit)}
-              className="h-11 rounded-xl bg-slate-950/90 hover:bg-cyan-950/40 border border-slate-800/80 hover:border-cyan-500/40 text-slate-100 hover:text-cyan-300 font-mono font-bold text-sm transition-all active:scale-95 cursor-pointer shadow-sm"
+              className="h-11 rounded-xl bg-[var(--color-bg-secondary)] hover:bg-[var(--color-accent-subtle)] border border-[var(--color-border)] hover:border-[var(--color-accent)]/40 text-[var(--color-text)] hover:text-[var(--color-accent)] font-mono font-semibold text-sm transition-colors active:scale-95 cursor-pointer"
             >
               {digit}
             </button>
@@ -428,14 +407,14 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
             type="button"
             onClick={handleKeypadDelete}
             title="Effacer"
-            className="h-11 rounded-xl bg-slate-950/60 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+            className="h-11 rounded-xl bg-[var(--color-bg-secondary)] hover:bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
           >
             <Delete className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => handleKeypadPress('0')}
-            className="h-11 rounded-xl bg-slate-950/90 hover:bg-cyan-950/40 border border-slate-800/80 hover:border-cyan-500/40 text-slate-100 hover:text-cyan-300 font-mono font-bold text-sm transition-all active:scale-95 cursor-pointer shadow-sm"
+            className="h-11 rounded-xl bg-[var(--color-bg-secondary)] hover:bg-[var(--color-accent-subtle)] border border-[var(--color-border)] hover:border-[var(--color-accent)]/40 text-[var(--color-text)] hover:text-[var(--color-accent)] font-mono font-semibold text-sm transition-colors active:scale-95 cursor-pointer"
           >
             0
           </button>
@@ -443,16 +422,16 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
             type="button"
             onClick={() => handleKeypadSubmit()}
             title="Valider"
-            className="h-11 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold flex items-center justify-center transition-all active:scale-95 cursor-pointer shadow-md shadow-cyan-500/30"
+            className="h-11 rounded-xl bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] font-semibold flex items-center justify-center transition-all active:scale-95 cursor-pointer"
           >
             <Fingerprint className="w-5 h-5" />
           </button>
         </div>
 
         {/* Footer actions */}
-        <div className="pt-2 flex items-center justify-between text-xs text-slate-500 border-t border-slate-800/60">
-          <span className="text-[11px] flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+        <div className="pt-3 flex items-center justify-between text-xs text-[var(--color-text-secondary)] border-t border-[var(--color-border)]">
+          <span className="text-[11px] flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--color-accent)]" />
             Terminal Android Sécurisé
           </span>
 
@@ -460,7 +439,7 @@ export const IdentityConfirmationModal: React.FC<IdentityConfirmationModalProps>
             <button
               type="button"
               onClick={onCancel}
-              className="text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+              className="text-[var(--color-text-secondary)] hover:text-[var(--color-text)] font-medium transition-colors cursor-pointer"
             >
               Fermer
             </button>

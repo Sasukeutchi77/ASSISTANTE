@@ -158,20 +158,21 @@ export const ScreenVisionPage: React.FC = () => {
   const currentModeInfo = MODE_OPTIONS.find((m) => m.id === selectedMode) || MODE_OPTIONS[0];
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-slate-950 text-slate-100">
+    <div
+      className="h-full w-full overflow-y-auto"
+      style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
+    >
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
         {/* Header & Primary Controls */}
-        <header className="flex flex-col gap-4 border-b border-slate-800/80 pb-5 lg:flex-row lg:items-end lg:justify-between">
+        <header
+          className="flex flex-col gap-4 pb-5 lg:flex-row lg:items-end lg:justify-between"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
           <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              {isRunning && status !== 'blocked_privacy' && (
-                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400 animate-pulse" aria-hidden="true" />
-              )}
-              <h1 className="text-xl font-semibold tracking-tight text-slate-50">
-                Screen Vision
-              </h1>
-            </div>
-            <p className="text-sm text-slate-400">
+            <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
+              Screen Vision
+            </h1>
+            <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
               {STATUS_LABELS[status] || status}
               {' · '}
               {currentModeInfo.label}
@@ -195,7 +196,8 @@ export const ScreenVisionPage: React.FC = () => {
                     source: selectedSource,
                   })
                 }
-                className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-cyan-400 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 <Play size={15} className="fill-current" />
                 Démarrer
@@ -211,7 +213,8 @@ export const ScreenVisionPage: React.FC = () => {
                       query: 'Décris et explique clairement ce qui est affiché sur mon écran.',
                     })
                   }
-                  className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-3.5 py-2 text-sm font-medium text-slate-950 hover:bg-cyan-400 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium disabled:opacity-50 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
                   {snap.busyCapture ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
                   Capturer maintenant
@@ -220,7 +223,12 @@ export const ScreenVisionPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void screenVisionController.resumeSession()}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: 'var(--color-surface)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     <Play size={14} />
                     Reprendre
@@ -229,7 +237,12 @@ export const ScreenVisionPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void screenVisionController.pauseSession()}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: 'var(--color-surface)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     <Pause size={14} />
                     Suspendre
@@ -238,7 +251,7 @@ export const ScreenVisionPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void screenVisionController.stopSession()}
-                  className="inline-flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-950/50 px-3.5 py-2 text-sm font-medium text-red-200 hover:bg-red-900/60 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2 text-sm font-medium text-red-600 dark:text-red-300 hover:bg-red-500/15 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Square size={13} className="fill-current" />
                   Arrêter
@@ -250,11 +263,11 @@ export const ScreenVisionPage: React.FC = () => {
 
         {/* Contextual Banners (Offline / Error / Privacy Block) */}
         {!snap.isOnline && (
-          <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+          <div className="flex items-start gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-200">
             <WifiOff size={17} className="mt-0.5 shrink-0" />
             <div>
               <p className="font-medium">Connexion réseau indisponible</p>
-              <p className="text-xs text-amber-200/80 mt-0.5">
+              <p className="text-xs opacity-85 mt-0.5">
                 L’observation et le filtrage local restent utilisables, mais l’analyse IA distante est indisponible hors ligne.
               </p>
             </div>
@@ -262,25 +275,28 @@ export const ScreenVisionPage: React.FC = () => {
         )}
 
         {snap.localError && (
-          <div className="flex items-start gap-3 rounded-lg border border-red-500/35 bg-red-950/35 px-4 py-3 text-sm text-red-200">
+          <div className="flex items-start gap-3 rounded-lg border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
             <AlertTriangle size={17} className="mt-0.5 shrink-0" />
             <span>{snap.localError}</span>
           </div>
         )}
 
         {status === 'blocked_privacy' && state?.lastPrivacyBlockReason && (
-          <div className="flex items-start gap-3 rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-100">
-            <ShieldAlert size={18} className="mt-0.5 text-red-400 shrink-0" />
+          <div className="flex items-start gap-3 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">
+            <ShieldAlert size={18} className="mt-0.5 text-red-500 shrink-0" />
             <div>
               <p className="font-medium">Capture bloquée automatiquement</p>
-              <p className="text-xs text-red-200/90 mt-0.5">{state.lastPrivacyBlockReason}</p>
+              <p className="text-xs opacity-90 mt-0.5">{state.lastPrivacyBlockReason}</p>
             </div>
           </div>
         )}
 
         {/* Mode & Source Toolbar */}
         <section className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/80 p-1 w-full md:w-auto">
+          <div
+            className="inline-flex rounded-lg p-1 w-full md:w-auto"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
             {MODE_OPTIONS.map((opt) => {
               const active = selectedMode === opt.id;
               return (
@@ -288,11 +304,19 @@ export const ScreenVisionPage: React.FC = () => {
                   key={opt.id}
                   type="button"
                   onClick={() => void handleModeSelect(opt.id)}
-                  className={`flex-1 md:flex-initial rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  className="flex-1 md:flex-initial rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                  style={
                     active
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
+                      ? {
+                          backgroundColor: 'var(--color-accent-subtle)',
+                          color: 'var(--color-accent)',
+                          border: '1px solid var(--color-accent)',
+                        }
+                      : {
+                          color: 'var(--color-text-secondary)',
+                          border: '1px solid transparent',
+                        }
+                  }
                 >
                   {opt.label}
                 </button>
@@ -300,16 +324,22 @@ export const ScreenVisionPage: React.FC = () => {
             })}
           </div>
 
-          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/80 p-1 w-full md:w-auto">
+          <div
+            className="inline-flex rounded-lg p-1 w-full md:w-auto"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
             <button
               type="button"
               disabled={isSessionOpen}
               onClick={() => void handleSourceSelect('browser_display')}
               className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                isSessionOpen ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+              }`}
+              style={
                 selectedSource === 'browser_display'
-                  ? 'bg-slate-800 text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              } ${isSessionOpen ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                  ? { backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text)' }
+                  : { color: 'var(--color-text-secondary)' }
+              }
             >
               <Monitor size={13} />
               Partage navigateur
@@ -319,10 +349,13 @@ export const ScreenVisionPage: React.FC = () => {
               disabled={isSessionOpen}
               onClick={() => void handleSourceSelect('android_bridge')}
               className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                isSessionOpen ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+              }`}
+              style={
                 selectedSource === 'android_bridge'
-                  ? 'bg-slate-800 text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              } ${isSessionOpen ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                  ? { backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text)' }
+                  : { color: 'var(--color-text-secondary)' }
+              }
             >
               <Smartphone size={13} />
               Terminal Android
@@ -330,33 +363,50 @@ export const ScreenVisionPage: React.FC = () => {
           </div>
         </section>
 
-        <p className="text-xs text-slate-400 -mt-3">{currentModeInfo.summary}</p>
+        <p className="text-xs -mt-3" style={{ color: 'var(--color-text-secondary)' }}>
+          {currentModeInfo.summary}
+        </p>
 
         {/* Main 12-col Split: Live Preview (left) + Analysis & Q&A (right) */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Column: Live Viewport & Runtime Settings */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5 text-xs text-slate-400">
+            <div
+              className="overflow-hidden rounded-xl"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}
+              >
                 <div className="flex items-center gap-2 min-w-0">
-                  <Eye size={14} className="text-cyan-400 shrink-0" />
-                  <span className="font-medium text-slate-200 truncate">
+                  <Eye size={14} style={{ color: 'var(--color-accent)' }} className="shrink-0" />
+                  <span className="font-medium truncate" style={{ color: 'var(--color-text)' }}>
                     {state?.activeAppTitle || 'Aucune surface observée'}
                   </span>
                   {state?.activePackage && (
-                    <span className="font-mono text-[11px] text-slate-500 truncate hidden sm:inline">
+                    <span
+                      className="font-mono text-[11px] truncate hidden sm:inline"
+                      style={{ color: 'var(--color-text-tertiary)' }}
+                    >
                       {state.activePackage}
                     </span>
                   )}
                 </div>
-                <div className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                <div
+                  className="font-mono text-[11px] tabular-nums whitespace-nowrap"
+                  style={{ color: 'var(--color-text-secondary)' }}
+                >
                   {state?.width && state?.height
                     ? `${state.width}×${state.height} · ${state.orientation === 'landscape' ? 'paysage' : 'portrait'}`
                     : '—'}
                 </div>
               </div>
 
-              <div className="relative flex aspect-video w-full items-center justify-center bg-slate-950">
+              <div
+                className="relative flex aspect-video w-full items-center justify-center"
+                style={{ backgroundColor: 'var(--color-bg-secondary)' }}
+              >
                 {state?.previewDataUrl ? (
                   <img
                     src={state.previewDataUrl}
@@ -367,41 +417,51 @@ export const ScreenVisionPage: React.FC = () => {
                   <div className="max-w-sm px-6 text-center space-y-2">
                     {status === 'blocked_privacy' ? (
                       <>
-                        <ShieldAlert size={28} className="mx-auto text-red-400" />
-                        <p className="text-sm font-medium text-red-200">Aperçu masqué (contenu protégé)</p>
-                        <p className="text-xs text-slate-400">
+                        <ShieldAlert size={28} className="mx-auto text-red-500" />
+                        <p className="text-sm font-medium text-red-600 dark:text-red-300">
+                          Aperçu masqué (contenu protégé)
+                        </p>
+                        <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                           L’image temporaire a été immédiatement effacée de la mémoire.
                         </p>
                       </>
                     ) : isPaused ? (
                       <>
-                        <Pause size={28} className="mx-auto text-amber-300" />
-                        <p className="text-sm font-medium text-slate-200">Session suspendue</p>
-                        <p className="text-xs text-slate-400">
+                        <Pause size={28} className="mx-auto text-amber-500" />
+                        <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                          Session suspendue
+                        </p>
+                        <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                           Aucune capture n’est effectuée pendant la pause. Cliquez sur Reprendre pour continuer.
                         </p>
                       </>
                     ) : isRunning && state?.config.showPreview === false ? (
                       <>
-                        <EyeOff size={28} className="mx-auto text-slate-500" />
-                        <p className="text-sm font-medium text-slate-200">Aperçu visuel désactivé</p>
-                        <p className="text-xs text-slate-400">
+                        <EyeOff size={28} className="mx-auto" style={{ color: 'var(--color-text-tertiary)' }} />
+                        <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                          Aperçu visuel désactivé
+                        </p>
+                        <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                           La session est active sans conservation d’aperçu à l’écran.
                         </p>
                       </>
                     ) : isRunning && selectedSource === 'android_bridge' ? (
                       <>
-                        <Smartphone size={28} className="mx-auto text-cyan-400/80" />
-                        <p className="text-sm font-medium text-slate-200">En attente d’une capture Android</p>
-                        <p className="text-xs text-slate-400">
+                        <Smartphone size={28} className="mx-auto" style={{ color: 'var(--color-accent)' }} />
+                        <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                          En attente d’une capture Android
+                        </p>
+                        <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                           Démarrez Screen Vision dans l’application Android appairée (MediaProjection) pour transmettre l’écran autorisé.
                         </p>
                       </>
                     ) : (
                       <>
-                        <Monitor size={28} className="mx-auto text-slate-600" />
-                        <p className="text-sm font-medium text-slate-300">Aucune capture active</p>
-                        <p className="text-xs text-slate-500">
+                        <Monitor size={28} className="mx-auto" style={{ color: 'var(--color-text-tertiary)' }} />
+                        <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                          Aucune capture active
+                        </p>
+                        <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                           ASSISTANTE n’observe jamais votre écran sans consentement explicite. Cliquez sur Démarrer pour autoriser une session.
                         </p>
                       </>
@@ -410,35 +470,46 @@ export const ScreenVisionPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 text-[11px] text-slate-400 tabular-nums">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-[11px] tabular-nums"
+                style={{ borderTop: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}
+              >
                 <span>
-                  Traitées : <strong className="text-slate-200">{state?.framesProcessed ?? 0}</strong>
+                  Traitées : <strong style={{ color: 'var(--color-text)' }}>{state?.framesProcessed ?? 0}</strong>
                   {' · '}
-                  Ignorées (inchangées) : <strong className="text-slate-200">{state?.framesSkippedUnchanged ?? 0}</strong>
+                  Ignorées (inchangées) : <strong style={{ color: 'var(--color-text)' }}>{state?.framesSkippedUnchanged ?? 0}</strong>
                   {' · '}
-                  Variation : <strong className="text-slate-200">{Math.round((state?.lastDiffRatio ?? 0) * 100)}%</strong>
+                  Variation : <strong style={{ color: 'var(--color-text)' }}>{Math.round((state?.lastDiffRatio ?? 0) * 100)}%</strong>
                 </span>
                 <span>Dernière image : {formatTime(state?.lastFrameAt)}</span>
               </div>
             </div>
 
             {/* Privacy & Performance Settings */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-slate-200 flex items-center gap-2">
-                  <ShieldCheck size={15} className="text-cyan-400" />
+            <div
+              className="rounded-xl p-4 space-y-4"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="text-sm font-medium flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                  <ShieldCheck size={15} style={{ color: 'var(--color-accent)' }} />
                   Confidentialité et optimisation
                 </h2>
-                <span className="text-[11px] text-slate-500">Stockage permanent désactivé (RAM uniquement)</span>
+                <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                  Stockage permanent désactivé (RAM uniquement)
+                </span>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex items-start justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 cursor-pointer">
+                <label
+                  className="flex items-start justify-between gap-3 rounded-lg p-3 cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border-subtle)' }}
+                >
                   <div className="space-y-0.5">
-                    <span className="block text-xs font-medium text-slate-200">
+                    <span className="block text-xs font-medium" style={{ color: 'var(--color-text)' }}>
                       Autoriser l’IA distante
                     </span>
-                    <span className="block text-[11px] text-slate-400">
+                    <span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
                       Désactivé par défaut (local-first). Envoie les captures filtrées au routeur IA serveur pour description avancée.
                     </span>
                   </div>
@@ -448,16 +519,19 @@ export const ScreenVisionPage: React.FC = () => {
                     onChange={(e) =>
                       void screenVisionController.updateConfig({ allowRemoteAi: e.target.checked })
                     }
-                    className="mt-1 h-4 w-4 accent-cyan-400 cursor-pointer shrink-0"
+                    className="mt-1 h-4 w-4 accent-sky-500 cursor-pointer shrink-0"
                   />
                 </label>
 
-                <label className="flex items-start justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 cursor-pointer">
+                <label
+                  className="flex items-start justify-between gap-3 rounded-lg p-3 cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border-subtle)' }}
+                >
                   <div className="space-y-0.5">
-                    <span className="block text-xs font-medium text-slate-200">
+                    <span className="block text-xs font-medium" style={{ color: 'var(--color-text)' }}>
                       Afficher l’aperçu en mémoire
                     </span>
-                    <span className="block text-[11px] text-slate-400">
+                    <span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
                       Purgé instantanément dès la pause, l’arrêt ou la détection d’un écran protégé.
                     </span>
                   </div>
@@ -467,20 +541,25 @@ export const ScreenVisionPage: React.FC = () => {
                     onChange={(e) =>
                       void screenVisionController.updateConfig({ showPreview: e.target.checked })
                     }
-                    className="mt-1 h-4 w-4 accent-cyan-400 cursor-pointer shrink-0"
+                    className="mt-1 h-4 w-4 accent-sky-500 cursor-pointer shrink-0"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
                 <label className="space-y-1 text-xs">
-                  <span className="text-slate-400">Intervalle</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>Intervalle</span>
                   <select
                     value={state?.config.intervalMs ?? 4000}
                     onChange={(e) =>
                       void screenVisionController.updateConfig({ intervalMs: Number(e.target.value) })
                     }
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-slate-200 text-xs outline-none focus:border-cyan-500/60"
+                    className="w-full rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     <option value={2000}>Toutes les 2 s</option>
                     <option value={4000}>Toutes les 4 s</option>
@@ -491,7 +570,7 @@ export const ScreenVisionPage: React.FC = () => {
                 </label>
 
                 <label className="space-y-1 text-xs">
-                  <span className="text-slate-400">Seuil de changement</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>Seuil de changement</span>
                   <select
                     value={state?.config.changeThreshold ?? 0.08}
                     onChange={(e) =>
@@ -499,7 +578,12 @@ export const ScreenVisionPage: React.FC = () => {
                         changeThreshold: Number(e.target.value),
                       })
                     }
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-slate-200 text-xs outline-none focus:border-cyan-500/60"
+                    className="w-full rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     <option value={0.03}>Sensible (3 %)</option>
                     <option value={0.08}>Équilibré (8 %)</option>
@@ -509,7 +593,7 @@ export const ScreenVisionPage: React.FC = () => {
                 </label>
 
                 <label className="space-y-1 text-xs">
-                  <span className="text-slate-400">Largeur maximale</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>Largeur maximale</span>
                   <select
                     value={state?.config.maxResolution ?? 720}
                     onChange={(e) =>
@@ -517,7 +601,12 @@ export const ScreenVisionPage: React.FC = () => {
                         maxResolution: Number(e.target.value),
                       })
                     }
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-slate-200 text-xs outline-none focus:border-cyan-500/60"
+                    className="w-full rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     <option value={480}>480 px (léger)</option>
                     <option value={720}>720 px (recommandé)</option>
@@ -530,8 +619,13 @@ export const ScreenVisionPage: React.FC = () => {
 
           {/* Right Column: Question Prompt & Structured Analysis */}
           <div className="lg:col-span-5 space-y-5">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
-              <h2 className="text-sm font-medium text-slate-100">Interroger l’écran</h2>
+            <div
+              className="rounded-xl p-4 space-y-4"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <h2 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                Interroger l’écran
+              </h2>
 
               <form onSubmit={handleAsk} className="flex gap-2">
                 <input
@@ -539,12 +633,18 @@ export const ScreenVisionPage: React.FC = () => {
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder="Ex. : Explique-moi ce qui est affiché…"
-                  className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500/60"
+                  className="flex-1 rounded-lg px-3 py-2 text-sm outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                 />
                 <button
                   type="submit"
                   disabled={snap.busyAnalyze || !question.trim()}
-                  className="inline-flex items-center justify-center rounded-lg bg-cyan-500 px-3.5 py-2 text-slate-950 hover:bg-cyan-400 disabled:opacity-45 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-lg px-3.5 py-2 disabled:opacity-45 transition-opacity hover:opacity-90 cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                   title="Analyser l’écran"
                 >
                   {snap.busyAnalyze ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
@@ -561,17 +661,25 @@ export const ScreenVisionPage: React.FC = () => {
                       setInspectedRecordId(null);
                       void screenVisionController.askQuestion(prompt);
                     }}
-                    className="rounded-md border border-slate-800 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200 transition-colors cursor-pointer"
+                    className="rounded-md px-2.5 py-1 text-[11px] transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text-secondary)',
+                    }}
                   >
                     {prompt}
                   </button>
                 ))}
               </div>
 
-              <div className="border-t border-slate-800 pt-4 space-y-3">
+              <div className="pt-4 space-y-3" style={{ borderTop: '1px solid var(--color-border)' }}>
                 {displayedAnalysis ? (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      style={{ color: 'var(--color-text-secondary)' }}
+                    >
                       <span>
                         {displayedAnalysis.analysisSource === 'remote_ai'
                           ? `IA distante · ${displayedAnalysis.modelUsed || displayedAnalysis.providerUsed}`
@@ -584,16 +692,19 @@ export const ScreenVisionPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <p className="text-sm leading-relaxed text-slate-100">
+                    <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text)' }}>
                       {displayedAnalysis.explanation}
                     </p>
 
                     {displayedAnalysis.observedFacts.length > 0 && (
                       <div className="space-y-1.5">
-                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                        <h3
+                          className="text-[11px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--color-accent)' }}
+                        >
                           Éléments réellement observés
                         </h3>
-                        <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
+                        <ul className="space-y-1 text-xs list-disc pl-4" style={{ color: 'var(--color-text-secondary)' }}>
                           {displayedAnalysis.observedFacts.map((fact, idx) => (
                             <li key={idx}>{fact}</li>
                           ))}
@@ -603,10 +714,10 @@ export const ScreenVisionPage: React.FC = () => {
 
                     {displayedAnalysis.hypotheses.length > 0 && (
                       <div className="space-y-1.5">
-                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-300">
                           Hypothèses / interprétations
                         </h3>
-                        <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
+                        <ul className="space-y-1 text-xs list-disc pl-4" style={{ color: 'var(--color-text-secondary)' }}>
                           {displayedAnalysis.hypotheses.map((hyp, idx) => (
                             <li key={idx}>{hyp}</li>
                           ))}
@@ -615,14 +726,17 @@ export const ScreenVisionPage: React.FC = () => {
                     )}
 
                     {displayedAnalysis.maskedCategories.length > 0 && (
-                      <p className="text-[11px] text-amber-300/90">
+                      <p className="text-[11px] text-amber-600 dark:text-amber-300">
                         Données masquées automatiquement : {displayedAnalysis.maskedCategories.join(', ')}.
                       </p>
                     )}
 
                     {displayedAnalysis.suggestedActions.length > 0 && (
                       <div className="space-y-1.5 pt-1">
-                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <h3
+                          className="text-[11px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--color-text-secondary)' }}
+                        >
                           Actions suggérées
                         </h3>
                         <div className="flex flex-col gap-1.5">
@@ -637,11 +751,16 @@ export const ScreenVisionPage: React.FC = () => {
                                   direction: act.direction,
                                 })
                               }
-                              className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-left text-xs text-slate-200 hover:border-cyan-500/40 transition-colors cursor-pointer"
+                              className="flex items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition-colors cursor-pointer"
+                              style={{
+                                backgroundColor: 'var(--color-bg-secondary)',
+                                border: '1px solid var(--color-border)',
+                                color: 'var(--color-text)',
+                              }}
                             >
                               <span className="truncate">{act.label}</span>
                               {act.sensitive && (
-                                <span className="ml-2 shrink-0 text-[10px] text-amber-300">
+                                <span className="ml-2 shrink-0 text-[10px] text-amber-600 dark:text-amber-300">
                                   Confirmation requise
                                 </span>
                               )}
@@ -652,7 +771,7 @@ export const ScreenVisionPage: React.FC = () => {
                     )}
                   </>
                 ) : (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
                     Aucune analyse pour cette session. Démarrez Screen Vision puis cliquez sur Capturer ou posez une question.
                   </p>
                 )}
@@ -661,12 +780,27 @@ export const ScreenVisionPage: React.FC = () => {
 
             {/* Extracted OCR / Accessibility Text (when available) */}
             {state?.ocrText && (
-              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="font-medium text-slate-200">Texte extrait (filtré)</span>
+              <div
+                className="rounded-xl p-4 space-y-2"
+                style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+              >
+                <div
+                  className="flex items-center justify-between text-xs"
+                  style={{ color: 'var(--color-text-secondary)' }}
+                >
+                  <span className="font-medium" style={{ color: 'var(--color-text)' }}>
+                    Texte extrait (filtré)
+                  </span>
                   <span className="font-mono text-[11px]">{state.ocrEngineUsed}</span>
                 </div>
-                <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-slate-300">
+                <pre
+                  className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg p-2.5 font-mono text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    color: 'var(--color-text-secondary)',
+                    border: '1px solid var(--color-border-subtle)',
+                  }}
+                >
                   {state.ocrText}
                 </pre>
               </div>
@@ -678,10 +812,17 @@ export const ScreenVisionPage: React.FC = () => {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Interactions & Permissions */}
           <div className="lg:col-span-5 space-y-5">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+            <div
+              className="rounded-xl p-4 space-y-3"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-slate-200">Actions sur l’écran Android</h2>
-                <span className="text-[11px] text-slate-500">Via AndroidCommandBridge</span>
+                <h2 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                  Actions sur l’écran Android
+                </h2>
+                <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                  Via AndroidCommandBridge
+                </span>
               </div>
 
               <form onSubmit={handleRunAction} className="space-y-2.5">
@@ -689,7 +830,12 @@ export const ScreenVisionPage: React.FC = () => {
                   <select
                     value={actionType}
                     onChange={(e) => setActionType(e.target.value as ScreenInteractionType)}
-                    className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500/60"
+                    className="rounded-lg px-2.5 py-2 text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     <option value="click">Cliquer (click)</option>
                     <option value="scroll">Défiler (scroll)</option>
@@ -708,7 +854,12 @@ export const ScreenVisionPage: React.FC = () => {
                       onChange={(e) =>
                         setActionDirection(e.target.value as 'up' | 'down' | 'left' | 'right')
                       }
-                      className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500/60"
+                      className="rounded-lg px-2.5 py-2 text-xs outline-none"
+                      style={{
+                        backgroundColor: 'var(--color-input-bg)',
+                        border: '1px solid var(--color-input-border)',
+                        color: 'var(--color-text)',
+                      }}
                     >
                       <option value="down">Vers le bas</option>
                       <option value="up">Vers le haut</option>
@@ -722,7 +873,12 @@ export const ScreenVisionPage: React.FC = () => {
                       onChange={(e) => setActionTarget(e.target.value)}
                       placeholder={actionType === 'open_app' ? 'com.android.settings' : 'Texte ou ID cible'}
                       disabled={actionType === 'back' || actionType === 'home' || actionType === 'recents'}
-                      className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 disabled:opacity-45 outline-none focus:border-cyan-500/60"
+                      className="rounded-lg px-2.5 py-2 text-xs disabled:opacity-45 outline-none"
+                      style={{
+                        backgroundColor: 'var(--color-input-bg)',
+                        border: '1px solid var(--color-input-border)',
+                        color: 'var(--color-text)',
+                      }}
                     />
                   )}
                 </div>
@@ -733,25 +889,35 @@ export const ScreenVisionPage: React.FC = () => {
                     value={actionText}
                     onChange={(e) => setActionText(e.target.value)}
                     placeholder="Texte à saisir (refusé sur champs mot de passe)"
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500/60"
+                    className="w-full rounded-lg px-2.5 py-2 text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   />
                 )}
 
                 <button
                   type="submit"
                   disabled={snap.busyAction}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-100 hover:bg-slate-700/80 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full rounded-lg px-3 py-2 text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                  }}
                 >
                   {snap.busyAction ? 'Envoi en cours…' : 'Demander l’exécution sur Android'}
                 </button>
               </form>
 
               {snap.pendingConfirmation && (
-                <div className="rounded-lg border border-amber-500/45 bg-amber-950/35 p-3 space-y-2">
-                  <p className="text-xs font-medium text-amber-200">
+                <div className="rounded-lg border border-amber-500/45 bg-amber-500/10 p-3 space-y-2">
+                  <p className="text-xs font-medium text-amber-700 dark:text-amber-200">
                     Confirmation explicite requise
                   </p>
-                  <p className="text-[11px] text-amber-100/85">
+                  <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
                     {snap.pendingConfirmation.reason} Action :{' '}
                     <span className="font-mono">
                       {snap.pendingConfirmation.actionType}
@@ -762,14 +928,18 @@ export const ScreenVisionPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void screenVisionController.confirmPendingAction()}
-                      className="rounded-md bg-amber-400 px-3 py-1 text-xs font-medium text-slate-950 hover:bg-amber-300 cursor-pointer"
+                      className="rounded-md bg-amber-500 px-3 py-1 text-xs font-medium text-slate-950 hover:bg-amber-400 cursor-pointer"
                     >
                       Confirmer et envoyer
                     </button>
                     <button
                       type="button"
                       onClick={() => screenVisionController.cancelPendingAction()}
-                      className="rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                      className="rounded-md px-3 py-1 text-xs cursor-pointer"
+                      style={{
+                        border: '1px solid var(--color-border)',
+                        color: 'var(--color-text-secondary)',
+                      }}
                     >
                       Annuler
                     </button>
@@ -778,8 +948,8 @@ export const ScreenVisionPage: React.FC = () => {
               )}
 
               {snap.actionFeedback && !snap.pendingConfirmation && (
-                <p className="text-xs text-slate-300">
-                  <span className="font-mono text-cyan-300">
+                <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                  <span className="font-mono" style={{ color: 'var(--color-accent)' }}>
                     [{({
                       requested: 'demandé',
                       dispatched: 'envoyé',
@@ -796,13 +966,19 @@ export const ScreenVisionPage: React.FC = () => {
             </div>
 
             {/* Permissions & Requirements */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+            <div
+              className="rounded-xl p-4 space-y-3"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-slate-200">Autorisations</h2>
+                <h2 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                  Autorisations
+                </h2>
                 <button
                   type="button"
                   onClick={() => void handleOpenAndroidSettings()}
-                  className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs cursor-pointer hover:underline"
+                  style={{ color: 'var(--color-accent)' }}
                 >
                   <Settings size={13} />
                   Paramètres Android
@@ -832,12 +1008,16 @@ export const ScreenVisionPage: React.FC = () => {
                     ok: Boolean(state?.permissions.remoteAiAuthorized),
                   },
                 ].map((perm) => (
-                  <li key={perm.label} className="flex items-center justify-between gap-2 text-slate-300">
+                  <li
+                    key={perm.label}
+                    className="flex items-center justify-between gap-2"
+                    style={{ color: 'var(--color-text-secondary)' }}
+                  >
                     <span>{perm.label}</span>
                     {perm.ok ? (
-                      <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                      <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
                     ) : (
-                      <XCircle size={15} className="text-slate-600 shrink-0" />
+                      <XCircle size={15} className="shrink-0" style={{ color: 'var(--color-text-tertiary)' }} />
                     )}
                   </li>
                 ))}
@@ -846,28 +1026,34 @@ export const ScreenVisionPage: React.FC = () => {
           </div>
 
           {/* History & Smart Vision Alerts */}
-          <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
+          <div
+            className="lg:col-span-7 rounded-xl p-4 flex flex-col"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div
+              className="flex items-center justify-between pb-3 mb-3"
+              style={{ borderBottom: '1px solid var(--color-border)' }}
+            >
               <div className="flex items-center gap-4 text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setActiveFeedTab('history')}
-                  className={`pb-1 border-b-2 transition-colors cursor-pointer ${
-                    activeFeedTab === 'history'
-                      ? 'border-cyan-400 text-slate-100'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
-                  }`}
+                  className="pb-1 border-b-2 transition-colors cursor-pointer"
+                  style={{
+                    borderColor: activeFeedTab === 'history' ? 'var(--color-accent)' : 'transparent',
+                    color: activeFeedTab === 'history' ? 'var(--color-text)' : 'var(--color-text-secondary)',
+                  }}
                 >
                   Historique de session ({state?.history.length ?? 0})
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveFeedTab('events')}
-                  className={`pb-1 border-b-2 transition-colors cursor-pointer ${
-                    activeFeedTab === 'events'
-                      ? 'border-cyan-400 text-slate-100'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
-                  }`}
+                  className="pb-1 border-b-2 transition-colors cursor-pointer"
+                  style={{
+                    borderColor: activeFeedTab === 'events' ? 'var(--color-accent)' : 'transparent',
+                    color: activeFeedTab === 'events' ? 'var(--color-text)' : 'var(--color-text-secondary)',
+                  }}
                 >
                   Alertes Smart Vision ({state?.smartEvents.length ?? 0})
                 </button>
@@ -880,7 +1066,8 @@ export const ScreenVisionPage: React.FC = () => {
                     setInspectedRecordId(null);
                     void screenVisionController.clearHistory();
                   }}
-                  className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-red-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs hover:text-red-500 transition-colors cursor-pointer"
+                  style={{ color: 'var(--color-text-secondary)' }}
                 >
                   <Trash2 size={13} />
                   Effacer
@@ -890,7 +1077,7 @@ export const ScreenVisionPage: React.FC = () => {
 
             {activeFeedTab === 'history' ? (
               state?.history && state.history.length > 0 ? (
-                <div className="divide-y divide-slate-800/80 max-h-96 overflow-y-auto">
+                <div className="divide-y max-h-96 overflow-y-auto" style={{ borderColor: 'var(--color-border-subtle)' }}>
                   {state.history.map((item) => {
                     const selected = displayedAnalysis?.id === item.id;
                     return (
@@ -898,42 +1085,57 @@ export const ScreenVisionPage: React.FC = () => {
                         key={item.id}
                         type="button"
                         onClick={() => setInspectedRecordId(item.id)}
-                        className={`w-full py-3 px-2 text-left transition-colors cursor-pointer rounded-md ${
-                          selected ? 'bg-cyan-500/10' : 'hover:bg-slate-800/40'
-                        }`}
+                        className="w-full py-3 px-2 text-left transition-colors cursor-pointer rounded-md"
+                        style={selected ? { backgroundColor: 'var(--color-accent-subtle)' } : undefined}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                          <span className="truncate font-medium text-slate-200">
+                        <div
+                          className="flex items-center justify-between gap-2 text-[11px]"
+                          style={{ color: 'var(--color-text-secondary)' }}
+                        >
+                          <span className="truncate font-medium" style={{ color: 'var(--color-text)' }}>
                             {item.appTitle || item.packageName} · {item.mode}
                           </span>
                           <span className="tabular-nums shrink-0">{formatTime(item.timestamp)}</span>
                         </div>
-                        <p className="mt-1 text-xs text-slate-400 truncate">{item.query}</p>
-                        <p className="mt-0.5 text-xs text-slate-300 line-clamp-2">{item.explanation}</p>
+                        <p className="mt-1 text-xs truncate" style={{ color: 'var(--color-text-secondary)' }}>
+                          {item.query}
+                        </p>
+                        <p className="mt-0.5 text-xs line-clamp-2" style={{ color: 'var(--color-text)' }}>
+                          {item.explanation}
+                        </p>
                       </button>
                     );
                   })}
                 </div>
               ) : (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
                   Les analyses réalisées pendant cette session apparaîtront ici (mémoire volatile uniquement).
                 </p>
               )
             ) : state?.smartEvents && state.smartEvents.length > 0 ? (
-              <div className="divide-y divide-slate-800/80 max-h-96 overflow-y-auto">
+              <div className="divide-y max-h-96 overflow-y-auto" style={{ borderColor: 'var(--color-border-subtle)' }}>
                 {state.smartEvents.map((evt) => (
                   <div key={evt.id} className="py-3 px-2 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                      <span className="font-medium text-cyan-300">{evt.title}</span>
+                    <div
+                      className="flex items-center justify-between gap-2 text-[11px]"
+                      style={{ color: 'var(--color-text-secondary)' }}
+                    >
+                      <span className="font-medium" style={{ color: 'var(--color-accent)' }}>
+                        {evt.title}
+                      </span>
                       <span className="tabular-nums shrink-0">{formatTime(evt.timestamp)}</span>
                     </div>
-                    <p className="text-xs text-slate-300">{evt.suggestion}</p>
-                    <p className="text-[11px] text-slate-500 font-mono">{evt.packageName || evt.appTitle}</p>
+                    <p className="text-xs" style={{ color: 'var(--color-text)' }}>
+                      {evt.suggestion}
+                    </p>
+                    <p className="text-[11px] font-mono" style={{ color: 'var(--color-text-tertiary)' }}>
+                      {evt.packageName || evt.appTitle}
+                    </p>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="py-10 text-center text-xs text-slate-500">
+              <p className="py-10 text-center text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
                 Aucun événement Smart Vision détecté pour le moment.
               </p>
             )}

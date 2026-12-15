@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  Zap,
+  MessageSquare,
   LayoutGrid,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -16,12 +16,10 @@ export function ChatPage() {
   const streamState = useAppStore((s) => s.streamState);
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
 
-  // View mode: 'hud' vs 'chat'
   const [viewMode, setViewMode] = useState<'hud' | 'chat'>('hud');
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Auto-scroll in chat mode
   useEffect(() => {
     if (viewMode === 'chat') {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -29,7 +27,13 @@ export function ChatPage() {
   }, [messages, streamState.content, viewMode]);
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-black text-slate-100 relative">
+    <div
+      className="flex-1 flex flex-col h-full overflow-hidden relative"
+      style={{
+        backgroundColor: 'var(--color-bg-primary)',
+        color: 'var(--color-text)',
+      }}
+    >
       {viewMode === 'hud' ? (
         <JarvisFuturisticHUD
           viewMode="hud"
@@ -37,19 +41,32 @@ export function ChatPage() {
           onNavigateToVision={() => navigate('/vision')}
         />
       ) : (
-        <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-950 text-slate-100 relative">
+        <div
+          className="flex-1 flex flex-col h-full overflow-hidden relative"
+          style={{
+            backgroundColor: 'var(--color-bg-primary)',
+            color: 'var(--color-text)',
+          }}
+        >
           {/* Top Bar */}
-          <div
-            className={`w-full pr-4 ${
+          <header
+            className={`h-12 w-full pr-4 ${
               sidebarOpen ? 'pl-4' : 'pl-14'
-            } py-2.5 bg-slate-900/90 border-b border-slate-800 backdrop-blur-md flex items-center justify-between z-20 transition-all`}
+            } flex items-center justify-between z-20 transition-all shrink-0`}
+            style={{
+              backgroundColor: 'var(--color-surface)',
+              borderBottom: '1px solid var(--color-border)',
+            }}
           >
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-slate-200">
+              <span
+                className="text-sm font-semibold tracking-tight"
+                style={{ color: 'var(--color-text)', fontFamily: 'var(--font-display)' }}
+              >
                 Discussion
               </span>
               {messages.length > 0 && (
-                <span className="text-slate-500 tabular-nums">
+                <span className="tabular-nums" style={{ color: 'var(--color-text-tertiary)' }}>
                   · {messages.length} messages
                 </span>
               )}
@@ -58,32 +75,54 @@ export function ChatPage() {
             <button
               type="button"
               onClick={() => setViewMode('hud')}
-              className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--color-accent)',
+                color: 'var(--color-on-accent)',
+              }}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>Assistant</span>
             </button>
-          </div>
+          </header>
 
           {/* Messages Stream */}
-          <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 max-w-4xl mx-auto w-full z-10">
+          <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 space-y-4 max-w-3xl mx-auto w-full z-10">
             {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto py-16">
-                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-3">
-                  <Zap className="w-6 h-6" />
+              <div className="h-full flex flex-col items-center justify-center text-center max-w-sm mx-auto py-16">
+                <div
+                  className="w-11 h-11 rounded-xl flex items-center justify-center mb-3"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-accent)',
+                  }}
+                >
+                  <MessageSquare className="w-5 h-5" />
                 </div>
-                <h3 className="text-base font-semibold text-slate-100 mb-1">
+                <h3
+                  className="text-base font-semibold mb-1"
+                  style={{ color: 'var(--color-text)' }}
+                >
                   Nouvelle discussion
                 </h3>
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                  Posez une question, envoyez une photo ou demandez une action sur votre téléphone.
+                <p
+                  className="text-xs leading-relaxed mb-4"
+                  style={{ color: 'var(--color-text-secondary)' }}
+                >
+                  Posez une question, joignez une image ou demandez une action sur votre téléphone.
                 </p>
                 <button
                   type="button"
                   onClick={() => setViewMode('hud')}
-                  className="px-4 py-2 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-semibold hover:bg-cyan-500/30 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
+                  }}
                 >
-                  Retour à l'assistant
+                  Retour à l’assistant
                 </button>
               </div>
             ) : (

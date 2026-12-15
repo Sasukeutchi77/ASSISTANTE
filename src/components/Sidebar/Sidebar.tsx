@@ -60,64 +60,29 @@ export function Sidebar() {
     { path: '/settings', icon: Settings, label: 'Paramètres' },
   ];
 
-  const renderNavButton = (item: { path: string; icon: any; label: string }) => {
-    const isActive = location.pathname === item.path;
-    return (
-      <button
-        key={item.path}
-        onClick={() => {
-          navigate(item.path);
-          closeIfMobile();
-        }}
-        className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer whitespace-nowrap"
-        style={{
-          background: isActive ? 'var(--color-accent-subtle)' : 'transparent',
-          color: isActive ? 'var(--color-text)' : 'var(--color-text-secondary)',
-          fontWeight: isActive ? 500 : 400,
-        }}
-        onMouseEnter={(e) => {
-          if (!isActive) e.currentTarget.style.background = 'var(--color-bg-secondary)';
-        }}
-        onMouseLeave={(e) => {
-          if (!isActive) e.currentTarget.style.background = 'transparent';
-        }}
-      >
-        {isActive && (
-          <span
-            aria-hidden="true"
-            className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full"
-            style={{
-              background: 'var(--color-accent)',
-              boxShadow: '0 0 8px var(--color-accent-glow)',
-            }}
-          />
-        )}
-        <item.icon size={16} style={isActive ? { color: 'var(--color-accent)' } : undefined} />
-        <span className="truncate">{item.label}</span>
-      </button>
-    );
-  };
-
   return (
     <>
       {!sidebarOpen && (
         <button
+          type="button"
           onClick={toggleSidebar}
-          className="fixed top-2 left-3 z-40 p-1.5 rounded-lg transition-colors cursor-pointer border border-slate-800/80"
-          style={{ color: 'var(--color-text-secondary)', background: 'var(--color-bg-secondary)' }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
+          className="fixed top-2 left-3 z-40 h-8 w-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer"
+          style={{
+            color: 'var(--color-text-secondary)',
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+          }}
           title="Ouvrir le menu"
           aria-label="Ouvrir le menu"
         >
-          <PanelLeft size={18} />
+          <PanelLeft size={16} />
         </button>
       )}
 
       {sidebarOpen && (
         <div
           onClick={toggleSidebar}
-          className="fixed inset-0 bg-black/50 z-20 md:hidden"
+          className="fixed inset-0 bg-black/45 z-20 md:hidden"
           aria-hidden="true"
         />
       )}
@@ -129,95 +94,136 @@ export function Sidebar() {
           ${sidebarOpen ? 'w-[260px]' : 'w-0'}
         `}
         style={{
-          background: 'var(--color-sidebar)',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
+          backgroundColor: 'var(--color-sidebar)',
           borderRight: sidebarOpen ? '1px solid var(--color-border)' : 'none',
         }}
       >
         <div className="flex flex-col h-full w-[260px]">
-          {/* Header */}
-          <div className="flex items-center justify-between px-3 pt-3 pb-2">
-            <div
+          {/* Brand Header */}
+          <div
+            className="h-12 flex items-center justify-between px-3.5 shrink-0"
+            style={{ borderBottom: '1px solid var(--color-border-subtle)' }}
+          >
+            <button
+              type="button"
               onClick={() => {
                 navigate('/');
                 closeIfMobile();
               }}
-              className="flex items-center gap-2 cursor-pointer select-none group"
+              className="flex items-center gap-2.5 cursor-pointer select-none text-left"
             >
               <img
                 src={appIcon}
                 alt="OpenJarvis"
                 referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-lg border border-cyan-500/40 object-cover"
+                className="w-7 h-7 rounded-lg object-cover"
+                style={{ border: '1px solid var(--color-border)' }}
               />
-              <span className="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap">
+              <span
+                className="text-sm font-semibold tracking-tight whitespace-nowrap"
+                style={{ color: 'var(--color-text)', fontFamily: 'var(--font-display)' }}
+              >
                 OpenJarvis
               </span>
-            </div>
+            </button>
+
             <div className="flex items-center gap-0.5">
               <button
+                type="button"
                 onClick={() => updateSettings({ theme: nextTheme })}
-                className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 title={`Thème : ${settings.theme}`}
+                aria-label="Changer de thème"
               >
                 <ThemeIcon size={15} />
               </button>
               <button
+                type="button"
                 onClick={handleNewChat}
-                className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 title="Nouvelle discussion"
+                aria-label="Nouvelle discussion"
               >
                 <Plus size={16} />
               </button>
               <button
+                type="button"
                 onClick={toggleSidebar}
-                className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 title="Fermer le menu"
+                aria-label="Fermer le menu"
               >
-                <PanelLeftClose size={16} />
+                <PanelLeftClose size={15} />
               </button>
             </div>
           </div>
 
-          {/* Search chats */}
-          <div className="px-3 mb-2">
+          {/* Search conversations */}
+          <div className="px-3 pt-3 pb-2">
             <div
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm"
-              style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs"
+              style={{
+                backgroundColor: 'var(--color-bg-secondary)',
+                border: '1px solid var(--color-border)',
+              }}
             >
-              <Search size={14} style={{ color: 'var(--color-text-tertiary)' }} />
+              <Search size={13} style={{ color: 'var(--color-text-tertiary)' }} />
               <input
                 type="text"
                 placeholder="Rechercher..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 bg-transparent outline-none text-sm"
+                className="flex-1 bg-transparent outline-none text-xs"
                 style={{ color: 'var(--color-text)' }}
               />
             </div>
           </div>
 
-          {/* Conversation list */}
+          {/* Conversations */}
           <div className="flex-1 overflow-y-auto px-2 min-h-[100px]">
+            <div
+              className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium"
+              style={{ color: 'var(--color-text-tertiary)' }}
+            >
+              Discussions
+            </div>
             <ConversationList searchQuery={searchQuery} />
           </div>
 
-          {/* Essential Navigation */}
+          {/* Navigation */}
           <nav
-            className="px-2 pb-3 pt-2 flex flex-col gap-0.5"
+            className="px-2.5 pb-3 pt-2.5 flex flex-col gap-0.5"
             style={{ borderTop: '1px solid var(--color-border)' }}
           >
-            {navItems.map(renderNavButton)}
+            {navItems.map((item) => {
+              const isActive = location.pathname === item.path;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => {
+                    navigate(item.path);
+                    closeIfMobile();
+                  }}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors w-full text-left cursor-pointer whitespace-nowrap hover:bg-[var(--color-bg-secondary)]"
+                  style={{
+                    backgroundColor: isActive ? 'var(--color-accent-subtle)' : undefined,
+                    color: isActive ? 'var(--color-text)' : 'var(--color-text-secondary)',
+                    fontWeight: isActive ? 500 : 400,
+                  }}
+                >
+                  <Icon
+                    size={16}
+                    style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
         </div>
       </aside>

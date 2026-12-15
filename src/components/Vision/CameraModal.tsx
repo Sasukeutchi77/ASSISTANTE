@@ -90,12 +90,12 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, onCap
   };
 
   return (
-    <div id="camera-modal-backdrop" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div id="camera-modal-content" className="relative w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+    <div id="camera-modal-backdrop" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+      <div id="camera-modal-content" className="relative w-full max-w-lg rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/80">
-          <div className="flex items-center gap-2 text-white font-medium text-sm">
-            <Camera className="w-4 h-4 text-cyan-400" />
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
+          <div className="flex items-center gap-2 text-[var(--color-text)] font-medium text-sm">
+            <Camera className="w-4 h-4 text-[var(--color-accent)]" />
             <span>Capture Photo Rapide</span>
           </div>
           <button
@@ -103,14 +103,14 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, onCap
               setCapturedPreview(null);
               onClose();
             }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Viewport */}
-        <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
+        <div className="relative aspect-video bg-[#0b0e14] flex items-center justify-center overflow-hidden">
           {error ? (
             <div className="p-6 text-center text-rose-400 text-sm flex flex-col items-center gap-2">
               <AlertCircle className="w-8 h-8" />
@@ -134,20 +134,20 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, onCap
               <canvas ref={canvasRef} className="hidden" />
               {/* Target finder */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-32 h-32 border border-cyan-400/50 rounded-xl" />
+                <div className="w-32 h-32 border border-sky-400/50 rounded-xl" />
               </div>
             </>
           )}
         </div>
 
         {/* Controls */}
-        <div className="flex items-center justify-between p-4 bg-slate-950/80 border-t border-slate-800">
+        <div className="flex items-center justify-between p-4 bg-[var(--color-bg-secondary)] border-t border-[var(--color-border)]">
           {!capturedPreview ? (
             <>
               <button
                 type="button"
                 onClick={() => setCameraFacing((prev) => (prev === 'user' ? 'environment' : 'user'))}
-                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs border border-slate-700 transition-colors"
+                className="p-2.5 rounded-xl bg-[var(--color-surface)] hover:bg-[var(--color-bg-primary)] text-[var(--color-text)] text-xs border border-[var(--color-border)] transition-colors cursor-pointer"
                 title="Changer de caméra"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -157,7 +157,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, onCap
                 type="button"
                 onClick={handleCapture}
                 disabled={Boolean(error)}
-                className="px-6 py-2.5 rounded-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium text-sm flex items-center gap-2 shadow-lg shadow-cyan-900/30 transition-all active:scale-95"
+                className="px-6 py-2.5 rounded-xl bg-[var(--color-accent)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-[var(--color-on-accent)] font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
                 Prendre la photo
@@ -170,14 +170,14 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, onCap
               <button
                 type="button"
                 onClick={handleRetake}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition-colors"
+                className="px-4 py-2 rounded-xl bg-[var(--color-surface)] hover:bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-xs font-medium transition-colors cursor-pointer"
               >
                 Reprendre
               </button>
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium flex items-center gap-1.5 shadow-lg transition-all active:scale-95"
+                className="px-5 py-2 rounded-xl bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
               >
                 <Check className="w-4 h-4" />
                 Valider l'image

@@ -34,41 +34,56 @@ export function CommandPalette() {
   }, [setCommandPaletteOpen]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center pt-24 px-4">
-      <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center px-4 border-b border-slate-800">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-start justify-center pt-24 px-4">
+      <div
+        className="w-full max-w-lg rounded-2xl overflow-hidden"
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          boxShadow: 'var(--shadow-md)',
+        }}
+      >
+        <div
+          className="flex items-center px-4"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
+          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--color-text-tertiary)' }} />
           <input
             autoFocus
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher une commande ou une page..."
-            className="w-full px-3 py-3 bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+            className="w-full px-3 py-3 bg-transparent text-sm focus:outline-none"
+            style={{ color: 'var(--color-text)' }}
           />
           <button
+            type="button"
             onClick={() => setCommandPaletteOpen(false)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200"
+            className="p-1 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            style={{ color: 'var(--color-text-tertiary)' }}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-2 space-y-1 max-h-72 overflow-y-auto">
+        <div className="p-2 space-y-0.5 max-h-72 overflow-y-auto">
           {filtered.map((cmd) => {
             const Icon = cmd.icon;
             return (
-              <div
+              <button
                 key={cmd.path}
+                type="button"
                 onClick={() => {
                   navigate(cmd.path);
                   setCommandPaletteOpen(false);
                 }}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 text-xs text-slate-200 cursor-pointer transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--color-bg-secondary)] text-left"
+                style={{ color: 'var(--color-text)' }}
               >
-                <Icon className="w-4 h-4 text-cyan-400" />
+                <Icon className="w-4 h-4 shrink-0" style={{ color: 'var(--color-accent)' }} />
                 <span>{cmd.title}</span>
-              </div>
+              </button>
             );
           })}
         </div>

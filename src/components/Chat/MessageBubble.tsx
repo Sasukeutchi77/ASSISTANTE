@@ -5,7 +5,7 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
-import { Copy, Check, Volume2, Sparkles, ShieldAlert, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { Copy, Check, Volume2, ShieldAlert, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AudioPlayer } from './AudioPlayer';
 import { ToolCallCard } from './ToolCallCard';
@@ -230,11 +230,19 @@ export function MessageBubble({ message, isLive = false }: Props) {
 
       {/* Vocal Summary Highlight if present */}
       {message.vocalSummary && (
-        <div className="mb-3 p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/20 text-xs text-cyan-300 flex items-start gap-2">
-          <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+        <div
+          className="mb-3 p-3.5 rounded-xl text-xs flex items-start gap-2.5"
+          style={{
+            backgroundColor: 'var(--color-bg-secondary)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
+          <Volume2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--color-accent)' }} />
           <div className="flex-1">
-            <span className="font-semibold block mb-0.5 text-cyan-200">Synthèse Vocale JARVIS</span>
-            <p className="italic text-slate-300">{message.vocalSummary}</p>
+            <span className="font-semibold block mb-0.5" style={{ color: 'var(--color-text)' }}>
+              Résumé vocal
+            </span>
+            <p style={{ color: 'var(--color-text-secondary)' }}>{message.vocalSummary}</p>
           </div>
         </div>
       )}
@@ -264,33 +272,43 @@ export function MessageBubble({ message, isLive = false }: Props) {
         </div>
       )}
 
-      {/* Critical Phone Action Authorization Card (Factory Reset, Unlock, etc.) */}
+      {/* Critical Phone Action Authorization Card */}
       {message.pendingAuthorization && (
         <div
-          className={`mt-3 p-4 rounded-2xl border space-y-3 ${
-            message.pendingAuthorization.status === 'authorized'
-              ? 'bg-emerald-950/30 border-emerald-500/40'
-              : message.pendingAuthorization.status === 'cancelled'
-              ? 'bg-slate-900/60 border-slate-700/60'
-              : 'bg-rose-950/25 border-rose-500/40 shadow-lg shadow-rose-950/20'
-          }`}
+          className="mt-3 p-4 rounded-xl space-y-3"
+          style={{
+            backgroundColor: 'var(--color-surface)',
+            border: `1px solid ${
+              message.pendingAuthorization.status === 'authorized'
+                ? 'var(--color-success)'
+                : message.pendingAuthorization.status === 'cancelled'
+                ? 'var(--color-border)'
+                : 'var(--color-error)'
+            }`,
+          }}
         >
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 shrink-0">
+            <div
+              className="p-2 rounded-lg shrink-0"
+              style={{
+                backgroundColor: 'var(--color-bg-secondary)',
+                border: '1px solid var(--color-border)',
+              }}
+            >
               {message.pendingAuthorization.status === 'authorized' ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--color-success)' }} />
               ) : message.pendingAuthorization.status === 'cancelled' ? (
-                <XCircle className="w-5 h-5 text-slate-400" />
+                <XCircle className="w-4 h-4" style={{ color: 'var(--color-text-tertiary)' }} />
               ) : (
-                <ShieldAlert className="w-5 h-5 text-rose-400" />
+                <ShieldAlert className="w-4 h-4" style={{ color: 'var(--color-error)' }} />
               )}
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-rose-300">
-                  Autorisation Requise — J.A.R.V.I.S.
+                <span className="text-xs font-semibold" style={{ color: 'var(--color-error)' }}>
+                  Autorisation requise
                 </span>
-                <span className="text-[11px] font-mono text-slate-400">
+                <span className="text-[11px] font-mono" style={{ color: 'var(--color-text-tertiary)' }}>
                   {message.pendingAuthorization.status === 'authorized'
                     ? 'Exécutée'
                     : message.pendingAuthorization.status === 'cancelled'
@@ -298,19 +316,19 @@ export function MessageBubble({ message, isLive = false }: Props) {
                     : 'En attente'}
                 </span>
               </div>
-              <h4 className="text-sm font-semibold text-slate-100 mt-0.5">
+              <h4 className="text-sm font-semibold mt-0.5" style={{ color: 'var(--color-text)' }}>
                 {message.pendingAuthorization.title}
               </h4>
-              <p className="text-xs text-slate-300 mt-1">
+              <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
                 {message.pendingAuthorization.prompt}
               </p>
               {message.pendingAuthorization.targetDescription && (
-                <p className="text-xs text-rose-300/90 mt-1.5 font-medium">
-                  ⚠️ {message.pendingAuthorization.targetDescription}
+                <p className="text-xs mt-1.5 font-medium" style={{ color: 'var(--color-warning)' }}>
+                  {message.pendingAuthorization.targetDescription}
                 </p>
               )}
               {message.pendingAuthorization.resolutionMessage && (
-                <p className="text-xs text-emerald-300 mt-2 font-medium">
+                <p className="text-xs mt-2 font-medium" style={{ color: 'var(--color-success)' }}>
                   {message.pendingAuthorization.resolutionMessage}
                 </p>
               )}
@@ -333,17 +351,18 @@ export function MessageBubble({ message, isLive = false }: Props) {
                     toast.success(res.message);
                     if (res.message) speak(res.message);
                   } catch (err: any) {
-                    const msg = err?.message || 'Échec de l\'autorisation';
+                    const msg = err?.message || "Échec de l'autorisation";
                     updateMessageAuthorization(activeId, message.id, 'error', msg);
                     toast.error(msg);
                   } finally {
                     setAuthBusy(null);
                   }
                 }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 shadow-md shadow-rose-600/20"
+                className="px-3.5 py-2 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: 'var(--color-error)' }}
               >
                 {authBusy === 'authorize' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                <span>Autoriser & Exécuter</span>
+                <span>Autoriser et exécuter</span>
               </button>
 
               <button
@@ -365,7 +384,12 @@ export function MessageBubble({ message, isLive = false }: Props) {
                     setAuthBusy(null);
                   }
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--color-bg-secondary)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text-secondary)',
+                }}
               >
                 {authBusy === 'cancel' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
                 <span>Annuler</span>
@@ -375,16 +399,18 @@ export function MessageBubble({ message, isLive = false }: Props) {
         </div>
       )}
 
-      {/* Footer: copy + x-ray + vocal playback */}
+      {/* Footer: copy + vocal playback */}
       <div className="flex items-center gap-2 mt-1.5">
         <CopyMessageButton content={cleanContent} />
         {cleanContent && (
           <button
+            type="button"
             onClick={handleSpeakToggle}
-            className="p-1 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-800 transition-colors flex items-center gap-1 text-xs"
+            className="px-2 py-1 rounded-md transition-colors flex items-center gap-1 text-xs cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            style={{ color: isPlayingThis && isSpeaking ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }}
             title="Écouter la réponse"
           >
-            <Volume2 size={14} className={isPlayingThis && isSpeaking ? 'text-cyan-400 animate-pulse' : ''} />
+            <Volume2 size={14} />
             <span className="text-[11px]">{isPlayingThis && isSpeaking ? 'Arrêter' : 'Écouter'}</span>
           </button>
         )}

@@ -7,6 +7,26 @@ import { IdentityConfirmationModal } from './Security/IdentityConfirmationModal'
 import { ScreenContextIndicator } from './HUD/ScreenContextIndicator';
 import { useAppStore } from '../lib/store';
 
+const ROUTE_TITLES: Record<string, string> = {
+  '/dashboard': 'Résumé quotidien',
+  '/communications': 'Messages & Appels',
+  '/messages': 'Messages & Appels',
+  '/screen-vision': 'Screen Vision',
+  '/automations': 'Routines & Tâches',
+  '/memory': 'Mémoire',
+  '/android': 'Téléphone Android',
+  '/settings': 'Paramètres',
+  '/vision': 'Caméra & Vision',
+  '/smart-home': 'Domotique',
+  '/search': 'Recherche Web',
+  '/security': 'Sécurité',
+  '/governance': 'Sécurité',
+  '/agents': 'Agents',
+  '/logs': 'Journaux',
+  '/diagnostics': 'Diagnostics',
+  '/health': 'Diagnostics',
+};
+
 export function Layout() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const navigate = useNavigate();
@@ -27,30 +47,53 @@ export function Layout() {
   };
 
   const isHomeHud = location.pathname === '/';
+  const routeTitle = ROUTE_TITLES[location.pathname] || 'OpenJarvis';
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 antialiased relative">
+    <div
+      className="flex h-screen w-screen overflow-hidden antialiased relative"
+      style={{
+        backgroundColor: 'var(--color-bg-primary)',
+        color: 'var(--color-text)',
+      }}
+    >
       <Sidebar />
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
         {!isHomeHud && (
           <header
-            className={`h-11 pr-4 ${
+            className={`h-12 pr-4 ${
               sidebarOpen ? 'pl-4' : 'pl-14'
-            } border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md flex items-center justify-between text-xs shrink-0 z-20 transition-all`}
+            } flex items-center justify-between gap-3 text-xs shrink-0 z-20 transition-all`}
+            style={{
+              backgroundColor: 'var(--color-surface)',
+              borderBottom: '1px solid var(--color-border)',
+            }}
           >
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="flex items-center gap-1.5 text-slate-400 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Assistant</span>
-            </button>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:opacity-80"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Assistant</span>
+              </button>
+              <span style={{ color: 'var(--color-text-tertiary)' }}>/</span>
+              <span className="font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+                {routeTitle}
+              </span>
+            </div>
 
             <button
               id="btn-layout-voice-trigger"
+              type="button"
               onClick={handleVoiceTrigger}
-              className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: 'var(--color-accent)',
+                color: 'var(--color-on-accent)',
+              }}
             >
               <Mic className="w-3.5 h-3.5" />
               <span>Voix</span>
@@ -69,10 +112,8 @@ export function Layout() {
         onNavigateToVision={() => navigate('/vision')}
       />
 
-      {/* Visible Screen Privacy Indicator */}
       <ScreenContextIndicator />
 
-      {/* Identity Verification Modal */}
       <IdentityConfirmationModal
         isOpen={identityModalOpen}
         onSuccess={() => {

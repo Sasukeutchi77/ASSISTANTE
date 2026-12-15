@@ -103,27 +103,27 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-md h-full bg-slate-900 border-l border-cyan-500/20 p-5 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="w-full max-w-md h-full bg-[var(--color-surface)] border-l border-[var(--color-border)] p-5 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-[var(--color-accent-subtle)] border border-[var(--color-border)] text-[var(--color-accent)]">
               <Brain className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-[var(--color-text)] flex items-center gap-2">
                 Mémoire Sécurisée FTS5
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">
+                <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] font-mono tabular-nums">
                   {memories.length} faits
                 </span>
               </h3>
-              <p className="text-[11px] text-slate-400">Indexation vectorielle et préférences locales</p>
+              <p className="text-[11px] text-[var(--color-text-secondary)]">Indexation vectorielle et préférences locales</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -137,11 +137,11 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
               placeholder="Ajouter un fait à retenir..."
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-cyan-500 text-xs text-slate-200 outline-none placeholder:text-slate-600"
+              className="flex-1 px-3 py-2 rounded-xl bg-[var(--color-input-bg)] border border-[var(--color-input-border)] focus:border-[var(--color-accent)] text-xs text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-tertiary)]"
             />
             <button
               type="submit"
-              className="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] font-semibold text-xs flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Retenir</span>
@@ -151,46 +151,46 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
 
         {/* Search */}
         <div className="relative mb-3">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-tertiary)]" />
           <input
             type="text"
             placeholder="Filtrer les souvenirs..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-300 outline-none placeholder:text-slate-600"
+            className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--color-input-bg)] border border-[var(--color-input-border)] focus:border-[var(--color-accent)] text-xs text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-tertiary)]"
           />
         </div>
 
         {/* Memories List */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {loading ? (
-            <div className="py-12 text-center text-xs text-slate-500">Chargement de la mémoire...</div>
+            <div className="py-12 text-center text-xs text-[var(--color-text-tertiary)]">Chargement de la mémoire...</div>
           ) : filtered.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-500">
+            <div className="py-12 text-center text-xs text-[var(--color-text-tertiary)]">
               Aucun souvenir correspondant.
             </div>
           ) : (
             filtered.map((item) => (
               <div
                 key={item.id}
-                className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-cyan-500/30 transition-all text-xs group"
+                className="p-3 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)] hover:border-[var(--color-accent)]/40 transition-colors text-xs group"
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-cyan-950/50 text-cyan-400 border border-cyan-500/20">
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-border)]">
                     {item.category}
                   </span>
                   <button
                     onClick={() => handleDelete(item.id)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-500 hover:text-rose-400 transition-opacity"
+                    className="opacity-0 group-hover:opacity-100 p-1 text-[var(--color-text-tertiary)] hover:text-rose-500 transition-opacity cursor-pointer"
                     title="Oublier ce fait"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <p className="text-slate-200 font-normal leading-relaxed">{item.content}</p>
-                <div className="mt-2 text-[10px] text-slate-500 flex items-center justify-between">
+                <p className="text-[var(--color-text)] font-normal leading-relaxed">{item.content}</p>
+                <div className="mt-2 text-[10px] text-[var(--color-text-tertiary)] flex items-center justify-between">
                   <span>Source: {item.source}</span>
-                  <span>{new Date(item.updatedAt).toLocaleDateString('fr-FR')}</span>
+                  <span className="tabular-nums">{new Date(item.updatedAt).toLocaleDateString('fr-FR')}</span>
                 </div>
               </div>
             ))
@@ -198,14 +198,14 @@ export const JarvisMemoryDrawer: React.FC<JarvisMemoryDrawerProps> = ({
         </div>
 
         {/* Footer Link to Full Memory Studio */}
-        <div className="pt-3 border-t border-slate-800 flex justify-between items-center">
-          <span className="text-[11px] text-slate-500">Persistance RAG active</span>
+        <div className="pt-3 border-t border-[var(--color-border)] flex justify-between items-center">
+          <span className="text-[11px] text-[var(--color-text-tertiary)]">Persistance RAG active</span>
           <button
             onClick={() => {
               onClose();
               navigate('/memory');
             }}
-            className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 transition-colors"
+            className="text-xs font-semibold text-[var(--color-accent)] hover:opacity-80 flex items-center gap-1 transition-opacity cursor-pointer"
           >
             <span>Ouvrir Studio Mémoire</span>
             <ExternalLink className="w-3.5 h-3.5" />

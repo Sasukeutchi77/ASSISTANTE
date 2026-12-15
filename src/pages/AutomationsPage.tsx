@@ -10,7 +10,6 @@ import {
   Power,
   RefreshCw,
   ArrowRight,
-  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AutomationRule } from '../types';
@@ -167,7 +166,14 @@ export function AutomationsPage() {
   const getConditionBadge = (cond?: AutomationRule['condition']) => {
     if (!cond) {
       return (
-        <div className="flex items-center gap-1.5 text-xs text-cyan-300 font-mono bg-cyan-950/40 border border-cyan-800/40 px-2 py-1 rounded-lg">
+        <div
+          className="flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg"
+          style={{
+            backgroundColor: 'var(--color-accent-subtle)',
+            color: 'var(--color-accent)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
           <Zap className="w-3.5 h-3.5" />
           <span>Condition personnalisée</span>
         </div>
@@ -176,28 +182,35 @@ export function AutomationsPage() {
     switch (cond.type) {
       case 'time':
         return (
-          <div className="flex items-center gap-1.5 text-xs text-amber-300 font-mono bg-amber-950/40 border border-amber-800/40 px-2 py-1 rounded-lg">
+          <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-300 font-mono bg-amber-500/10 border border-amber-500/25 px-2 py-1 rounded-lg">
             <Clock className="w-3.5 h-3.5" />
             <span>SI Heure {cond.operator === 'eq' ? '==' : cond.operator} {String(cond.value)}</span>
           </div>
         );
       case 'battery':
         return (
-          <div className="flex items-center gap-1.5 text-xs text-rose-300 font-mono bg-rose-950/40 border border-rose-800/40 px-2 py-1 rounded-lg">
+          <div className="flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-300 font-mono bg-rose-500/10 border border-rose-500/25 px-2 py-1 rounded-lg">
             <Battery className="w-3.5 h-3.5" />
             <span>SI Batterie {cond.operator === 'lt' ? '<' : cond.operator === 'gt' ? '>' : '=='} {String(cond.value)}%</span>
           </div>
         );
       case 'location':
         return (
-          <div className="flex items-center gap-1.5 text-xs text-emerald-300 font-mono bg-emerald-950/40 border border-emerald-800/40 px-2 py-1 rounded-lg">
+          <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-300 font-mono bg-emerald-500/10 border border-emerald-500/25 px-2 py-1 rounded-lg">
             <MapPin className="w-3.5 h-3.5" />
             <span>SI Position == "{String(cond.value)}"</span>
           </div>
         );
       default:
         return (
-          <div className="flex items-center gap-1.5 text-xs text-cyan-300 font-mono bg-cyan-950/40 border border-cyan-800/40 px-2 py-1 rounded-lg">
+          <div
+            className="flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg"
+            style={{
+              backgroundColor: 'var(--color-accent-subtle)',
+              color: 'var(--color-accent)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
             <Zap className="w-3.5 h-3.5" />
             <span>SI Événement == {String(cond.value)}</span>
           </div>
@@ -214,42 +227,65 @@ export function AutomationsPage() {
   });
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-950 text-slate-100 p-4 md:p-8">
+    <div
+      className="flex-1 flex flex-col h-full overflow-y-auto p-4 md:p-8"
+      style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
+    >
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+      <div
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
         <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-gradient-to-tr from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 rounded-xl text-cyan-400">
-              <Zap className="w-6 h-6" />
+          <div className="flex items-center gap-2.5">
+            <div
+              className="p-2 rounded-lg"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-accent)',
+              }}
+            >
+              <Zap className="w-5 h-5" />
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              Automatisations & Déclencheurs IF → THEN
+            <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
+              Routines & Automatisations
             </h1>
           </div>
-          <p className="text-xs md:text-sm text-slate-400 mt-1">
-            Programmez des comportements intelligents basés sur des conditions temporelles, système ou géolocalisées.
+          <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+            Règles conditionnelles basées sur l'heure, la batterie ou votre localisation
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-cyan-900/30 transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
+          style={{
+            backgroundColor: 'var(--color-accent)',
+            color: 'var(--color-on-accent)',
+          }}
         >
           <Plus className="w-4 h-4" />
-          <span>Nouvelle Règle IF → THEN</span>
+          <span>Nouvelle règle</span>
         </button>
       </div>
 
       {/* Simulator Sandbox */}
-      <div className="mt-6 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-cyan-950/30 via-slate-900 to-slate-900 border border-cyan-800/30">
+      <div
+        className="mt-6 p-4 md:p-5 rounded-xl"
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+        }}
+      >
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-cyan-400">
-              <Sparkles className="w-4 h-4" />
-              <span>Simulateur d'Événements en Temps Réel</span>
+            <div className="text-xs font-semibold" style={{ color: 'var(--color-accent)' }}>
+              Simulateur d’événements
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
-              Déclenchez instantanément un événement pour vérifier la réactivité du moteur d'automatisation.
+            <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              Testez immédiatement vos règles avec un événement système simulé.
             </p>
           </div>
 
@@ -257,7 +293,7 @@ export function AutomationsPage() {
             <button
               onClick={() => handleSimulateTrigger('time', '20:00')}
               disabled={simulating === 'time'}
-              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-700/50 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 text-amber-600 dark:text-amber-300 border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/15"
             >
               <Clock className="w-3.5 h-3.5" />
               <span>Simuler 20h00</span>
@@ -265,7 +301,7 @@ export function AutomationsPage() {
             <button
               onClick={() => handleSimulateTrigger('battery', 18)}
               disabled={simulating === 'battery'}
-              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-rose-300 border border-rose-700/50 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 text-rose-600 dark:text-rose-300 border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/15"
             >
               <Battery className="w-3.5 h-3.5" />
               <span>Batterie &lt; 20%</span>
@@ -273,7 +309,7 @@ export function AutomationsPage() {
             <button
               onClick={() => handleSimulateTrigger('location', 'Domicile')}
               disabled={simulating === 'location'}
-              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-700/50 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/15"
             >
               <MapPin className="w-3.5 h-3.5" />
               <span>Arrivée Domicile</span>
@@ -283,93 +319,102 @@ export function AutomationsPage() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 mt-6">
-        <button
-          onClick={() => setActiveFilter('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-            activeFilter === 'all'
-              ? 'bg-cyan-600/30 text-cyan-300 border border-cyan-500/50'
-              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
-          }`}
-        >
-          Toutes les règles ({rules.length})
-        </button>
-        <button
-          onClick={() => setActiveFilter('time')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-            activeFilter === 'time'
-              ? 'bg-cyan-600/30 text-cyan-300 border border-cyan-500/50'
-              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
-          }`}
-        >
-          Horaires / Heures
-        </button>
-        <button
-          onClick={() => setActiveFilter('battery')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-            activeFilter === 'battery'
-              ? 'bg-cyan-600/30 text-cyan-300 border border-cyan-500/50'
-              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
-          }`}
-        >
-          Batterie & Énergie
-        </button>
-        <button
-          onClick={() => setActiveFilter('location')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-            activeFilter === 'location'
-              ? 'bg-cyan-600/30 text-cyan-300 border border-cyan-500/50'
-              : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
-          }`}
-        >
-          Géolocalisation
-        </button>
+      <div className="flex items-center gap-2 mt-6 flex-wrap">
+        {[
+          { id: 'all', label: `Toutes les règles (${rules.length})` },
+          { id: 'time', label: 'Horaires / Heures' },
+          { id: 'battery', label: 'Batterie & Énergie' },
+          { id: 'location', label: 'Géolocalisation' },
+        ].map((tab) => {
+          const active = activeFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveFilter(tab.id as any)}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              style={
+                active
+                  ? {
+                      backgroundColor: 'var(--color-accent-subtle)',
+                      color: 'var(--color-accent)',
+                      border: '1px solid var(--color-accent)',
+                    }
+                  : {
+                      backgroundColor: 'var(--color-surface)',
+                      color: 'var(--color-text-secondary)',
+                      border: '1px solid var(--color-border)',
+                    }
+              }
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Rules Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         {loading ? (
-          <div className="col-span-full py-12 flex items-center justify-center text-slate-500 gap-2">
-            <RefreshCw className="w-5 h-5 animate-spin text-cyan-500" />
+          <div
+            className="col-span-full py-12 flex items-center justify-center gap-2 text-xs"
+            style={{ color: 'var(--color-text-secondary)' }}
+          >
+            <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'var(--color-accent)' }} />
             <span>Chargement des règles d'automatisation...</span>
           </div>
         ) : filteredRules.length === 0 ? (
-          <div className="col-span-full py-12 text-center text-slate-500">
+          <div className="col-span-full py-12 text-center text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
             Aucune règle trouvée pour ce filtre.
           </div>
         ) : (
           filteredRules.map((rule) => (
             <div
               key={rule.id}
-              className={`p-5 rounded-2xl border transition-all duration-200 flex flex-col justify-between ${
-                rule.isEnabled
-                  ? 'bg-slate-900/80 border-slate-800 hover:border-cyan-500/40 shadow-lg shadow-black/40'
-                  : 'bg-slate-900/30 border-slate-800/40 opacity-60'
+              className={`p-5 rounded-xl transition-opacity duration-200 flex flex-col justify-between ${
+                rule.isEnabled ? '' : 'opacity-65'
               }`}
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+              }}
             >
               <div>
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold text-sm text-slate-100">{rule.name}</h3>
-                    <p className="text-xs text-slate-400 mt-1">{rule.description}</p>
+                    <h3 className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>
+                      {rule.name}
+                    </h3>
+                    <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+                      {rule.description}
+                    </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => handleToggle(rule)}
-                      className={`p-1.5 rounded-lg border transition-colors ${
+                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                         rule.isEnabled
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
-                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
+                          : 'hover:opacity-80'
                       }`}
+                      style={
+                        rule.isEnabled
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--color-bg-secondary)',
+                              borderColor: 'var(--color-border)',
+                              color: 'var(--color-text-secondary)',
+                            }
+                      }
                       title={rule.isEnabled ? 'Désactiver' : 'Activer'}
                     >
                       <Power className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDelete(rule.id, rule.name)}
-                      className="p-1.5 rounded-lg border border-transparent hover:border-rose-500/30 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                      className="p-1.5 rounded-lg border border-transparent hover:border-rose-500/30 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      style={{ color: 'var(--color-text-secondary)' }}
                       title="Supprimer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -378,27 +423,47 @@ export function AutomationsPage() {
                 </div>
 
                 {/* IF Logic Container */}
-                <div className="mt-4 p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-cyan-400 uppercase tracking-wider">
-                      1. Déclencheur (IF)
+                <div
+                  className="mt-4 p-3 rounded-lg space-y-2"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--color-accent)' }}
+                    >
+                      1. Déclencheur (SI)
                     </span>
                     {getConditionBadge(rule.condition || rule.trigger)}
                   </div>
                 </div>
 
                 {/* THEN Logic Container */}
-                <div className="mt-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-                  <div className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider mb-2">
-                    2. Actions à déclencher (THEN)
+                <div
+                  className="mt-2.5 p-3 rounded-lg space-y-2"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border-subtle)',
+                  }}
+                >
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
+                    2. Actions à déclencher (ALORS)
                   </div>
                   <div className="space-y-1.5">
                     {rule.actions?.map((act, i) => (
                       <div
                         key={i}
-                        className="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300"
+                        className="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-md"
+                        style={{
+                          backgroundColor: 'var(--color-surface)',
+                          border: '1px solid var(--color-border)',
+                          color: 'var(--color-text)',
+                        }}
                       >
-                        <ArrowRight className="w-3 h-3 text-cyan-400 shrink-0" />
+                        <ArrowRight className="w-3 h-3 shrink-0" style={{ color: 'var(--color-accent)' }} />
                         <span className="truncate">{act.label}</span>
                       </div>
                     ))}
@@ -407,8 +472,11 @@ export function AutomationsPage() {
               </div>
 
               {/* Bottom footer */}
-              <div className="mt-5 pt-3 border-t border-slate-800 flex items-center justify-between">
-                <span className="text-[10px] text-slate-500 font-mono">
+              <div
+                className="mt-5 pt-3 flex items-center justify-between gap-2"
+                style={{ borderTop: '1px solid var(--color-border)' }}
+              >
+                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--color-text-tertiary)' }}>
                   {rule.lastTriggeredAt
                     ? `Dernier déclenchement : ${new Date(rule.lastTriggeredAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
                     : 'En attente de condition'}
@@ -417,10 +485,15 @@ export function AutomationsPage() {
                 <button
                   onClick={() => handleEvaluate(rule)}
                   disabled={executingId === rule.id}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--color-accent-subtle)',
+                    color: 'var(--color-accent)',
+                    border: '1px solid var(--color-accent)',
+                  }}
                 >
                   <Play className={`w-3.5 h-3.5 ${executingId === rule.id ? 'animate-spin' : ''}`} />
-                  <span>{executingId === rule.id ? 'Test en cours...' : 'Exécuter les Actions'}</span>
+                  <span>{executingId === rule.id ? 'Test en cours...' : 'Exécuter les actions'}</span>
                 </button>
               </div>
             </div>
@@ -430,19 +503,22 @@ export function AutomationsPage() {
 
       {/* Create Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Zap className="w-5 h-5 text-cyan-400" />
-              Créer une Règle IF → THEN
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className="w-full max-w-lg rounded-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <h2 className="text-lg font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+              <Zap className="w-5 h-5" style={{ color: 'var(--color-accent)' }} />
+              Créer une règle SI → ALORS
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
               Spécifiez la condition logique et les actions à déclencher automatiquement.
             </p>
 
             <form onSubmit={handleCreate} className="space-y-4 mt-5">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
                   Nom de la règle
                 </label>
                 <input
@@ -450,13 +526,18 @@ export function AutomationsPage() {
                   placeholder="Ex: Soirée Détente 20h00, Protection Batterie Faible"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
                   Description
                 </label>
                 <textarea
@@ -464,23 +545,41 @@ export function AutomationsPage() {
                   placeholder="Ex: Quand il est 20h00, passe en mode silencieux, lance Spotify et baisse la luminosité."
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                 />
               </div>
 
               {/* Condition Builder */}
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider block">
-                  Condition Déclencheur (IF)
+              <div
+                className="p-3 rounded-lg space-y-3"
+                style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+              >
+                <span
+                  className="text-xs font-semibold uppercase tracking-wider block"
+                  style={{ color: 'var(--color-accent)' }}
+                >
+                  Condition déclencheur (SI)
                 </span>
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">Type de capteur</label>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                      Type de capteur
+                    </label>
                     <select
                       value={newCondType}
                       onChange={(e) => setNewCondType(e.target.value as any)}
-                      className="w-full px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200"
+                      className="w-full px-2 py-1.5 rounded-lg text-xs"
+                      style={{
+                        backgroundColor: 'var(--color-input-bg)',
+                        border: '1px solid var(--color-input-border)',
+                        color: 'var(--color-text)',
+                      }}
                     >
                       <option value="time">Heure (Horloge)</option>
                       <option value="battery">Niveau Batterie</option>
@@ -489,11 +588,18 @@ export function AutomationsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">Opérateur</label>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                      Opérateur
+                    </label>
                     <select
                       value={newCondOperator}
                       onChange={(e) => setNewCondOperator(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200"
+                      className="w-full px-2 py-1.5 rounded-lg text-xs"
+                      style={{
+                        backgroundColor: 'var(--color-input-bg)',
+                        border: '1px solid var(--color-input-border)',
+                        color: 'var(--color-text)',
+                      }}
                     >
                       <option value="eq">Égal à (==)</option>
                       <option value="lt">Inférieur à (&lt;)</option>
@@ -502,13 +608,20 @@ export function AutomationsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-1">Valeur cible</label>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                      Valeur cible
+                    </label>
                     <input
                       type="text"
                       value={newCondValue}
                       onChange={(e) => setNewCondValue(e.target.value)}
                       placeholder="20:00 ou 20 ou Domicile"
-                      className="w-full px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200"
+                      className="w-full px-2 py-1.5 rounded-lg text-xs"
+                      style={{
+                        backgroundColor: 'var(--color-input-bg)',
+                        border: '1px solid var(--color-input-border)',
+                        color: 'var(--color-text)',
+                      }}
                     />
                   </div>
                 </div>
@@ -516,23 +629,29 @@ export function AutomationsPage() {
 
               {/* Actions Builder */}
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
-                  Actions THEN ({actions.length})
+                <label className="block text-xs font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+                  Actions ALORS ({actions.length})
                 </label>
                 <div className="space-y-2 max-h-36 overflow-y-auto">
                   {actions.map((act, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 text-xs"
+                      className="flex items-center justify-between p-2 rounded-lg text-xs"
+                      style={{
+                        backgroundColor: 'var(--color-bg-secondary)',
+                        border: '1px solid var(--color-border)',
+                        color: 'var(--color-text)',
+                      }}
                     >
                       <div className="flex items-center gap-2">
-                        <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
+                        <ArrowRight className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
                         <span>{act.label}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setActions((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-500 hover:text-rose-400"
+                        className="hover:text-rose-500 cursor-pointer"
+                        style={{ color: 'var(--color-text-tertiary)' }}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -549,7 +668,12 @@ export function AutomationsPage() {
                         { type: 'notify', label: "Alerter l'utilisateur à l'écran", params: { title: 'Alerte Système' } },
                       ])
                     }
-                    className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700"
+                    className="text-[11px] px-2.5 py-1 rounded-md cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text-secondary)',
+                    }}
                   >
                     + Notification
                   </button>
@@ -561,26 +685,40 @@ export function AutomationsPage() {
                         { type: 'battery_saver', label: "Activer économie d'énergie", params: { state: true } },
                       ])
                     }
-                    className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700"
+                    className="text-[11px] px-2.5 py-1 rounded-md cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text-secondary)',
+                    }}
                   >
                     + Économie Batterie
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+              <div
+                className="flex items-center justify-end gap-2.5 pt-4"
+                style={{ borderTop: '1px solid var(--color-border)' }}
+              >
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-secondary)',
+                  }}
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-cyan-900/30 cursor-pointer"
+                  className="px-5 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
-                  Créer l'Automatisation
+                  Créer l'automatisation
                 </button>
               </div>
             </form>

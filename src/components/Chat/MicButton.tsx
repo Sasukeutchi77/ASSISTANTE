@@ -30,24 +30,18 @@ export function MicButton({ state, onClick, disabled, reason }: Props) {
           ? 'Inférence en cours'
           : 'Dicter un message à JARVIS'
       }
-      className={`relative p-2.5 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95 ${
+      className={`relative p-2 rounded-xl transition-colors flex items-center justify-center cursor-pointer active:scale-95 ${
         isRecording
-          ? 'bg-rose-600/30 text-rose-300 border border-rose-500/60 shadow-[0_0_15px_rgba(244,63,94,0.5)] animate-pulse'
+          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/40'
           : isTranscribing
-          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-          : 'text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 hover:border-cyan-500/30 border border-transparent'
+          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/35'
+          : 'text-[var(--color-text-secondary)] hover:text-[var(--color-accent)] hover:bg-[var(--color-accent-subtle)] border border-transparent'
       } disabled:opacity-40 disabled:cursor-not-allowed`}
     >
-      {isRecording && (
-        <span className="absolute -top-1 -right-1 flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
-        </span>
-      )}
       {isTranscribing ? (
-        <Loader2 size={16} className="animate-spin text-amber-400" />
+        <Loader2 size={16} className="animate-spin text-amber-500" />
       ) : isRecording ? (
-        <MicOff size={16} className="text-rose-400" />
+        <MicOff size={16} className="text-rose-500" />
       ) : (
         <Mic size={16} />
       )}

@@ -25,57 +25,50 @@ export const ScreenContextIndicator: React.FC = () => {
 
   const isBlocked = indicator.status === 'blocked_privacy';
   const isPaused = indicator.status === 'paused';
-  const isStreaming =
-    indicator.status === 'active' ||
-    indicator.status === 'capturing' ||
-    indicator.status === 'analyzing';
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-3 right-4 z-50 flex items-center gap-2.5 rounded-lg border px-3 py-1.5 text-xs backdrop-blur-md shadow-lg"
+      className="fixed bottom-4 right-4 z-50 flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs"
       style={{
-        background: isBlocked
-          ? 'rgba(69, 10, 10, 0.92)'
-          : isPaused
-            ? 'rgba(30, 41, 59, 0.94)'
-            : 'rgba(8, 47, 73, 0.92)',
-        borderColor: isBlocked
-          ? 'rgba(248, 113, 113, 0.45)'
-          : isPaused
-            ? 'rgba(148, 163, 184, 0.35)'
-            : 'rgba(34, 211, 238, 0.45)',
-        color: '#f1f5f9',
+        backgroundColor: 'var(--color-surface)',
+        border: `1px solid ${
+          isBlocked
+            ? 'var(--color-error)'
+            : isPaused
+            ? 'var(--color-border)'
+            : 'var(--color-accent)'
+        }`,
+        color: 'var(--color-text)',
+        boxShadow: 'var(--shadow-md)',
       }}
     >
       <button
         type="button"
         onClick={() => navigate('/screen-vision')}
-        className="flex items-center gap-2 cursor-pointer text-left hover:opacity-90 transition-opacity"
+        className="flex items-center gap-2 cursor-pointer text-left hover:opacity-85 transition-opacity"
       >
         {isBlocked ? (
-          <ShieldAlert size={14} className="text-red-400 shrink-0" />
+          <ShieldAlert size={14} style={{ color: 'var(--color-error)' }} className="shrink-0" />
         ) : isPaused ? (
-          <Pause size={14} className="text-amber-300 shrink-0" />
+          <Pause size={14} style={{ color: 'var(--color-warning)' }} className="shrink-0" />
         ) : (
-          <span className="relative flex h-2 w-2 shrink-0">
-            {isStreaming && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-            )}
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400" />
-          </span>
+          <Eye size={14} style={{ color: 'var(--color-accent)' }} className="shrink-0" />
         )}
-        <Eye size={13} className="text-cyan-300 shrink-0 hidden sm:inline" />
         <span className="font-medium whitespace-nowrap">{indicator.message}</span>
       </button>
 
-      <span className="h-3.5 w-px bg-slate-600/70" aria-hidden="true" />
+      <span className="h-3.5 w-px" style={{ backgroundColor: 'var(--color-border)' }} aria-hidden="true" />
 
       <button
         type="button"
         onClick={() => void screenContextProvider.requestQuickStop()}
-        className="flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-red-200 hover:bg-red-500/25 transition-colors cursor-pointer whitespace-nowrap"
+        className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85 cursor-pointer whitespace-nowrap"
+        style={{
+          backgroundColor: 'var(--color-error)',
+          color: '#ffffff',
+        }}
         title="Arrêter immédiatement la capture d’écran"
       >
         <Square size={10} className="fill-current" />

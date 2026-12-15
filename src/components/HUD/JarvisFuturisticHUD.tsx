@@ -40,6 +40,7 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
   const streamState = useAppStore((s) => s.streamState);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const userName = useAppStore((s) => s.userName);
 
   // Modals & Drawers state
   const [ecoMode, setEcoMode] = useState<boolean>(false);
@@ -126,7 +127,15 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
     } else {
       hologramEngine.setIdle();
     }
-  }, [isWakeWordDetected, isListeningCommand, isListening, isProcessing, streamState.isStreaming, isExecutingAction, isSpeaking]);
+  }, [
+    isWakeWordDetected,
+    isListeningCommand,
+    isListening,
+    isProcessing,
+    streamState.isStreaming,
+    isExecutingAction,
+    isSpeaking,
+  ]);
 
   const handleExecutePrompt = async (promptText: string) => {
     setIsExecutingAction(true);
@@ -145,7 +154,7 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
         });
       }
 
-      toast.info(`Exécution: "${promptText}"`);
+      toast.info(`Exécution : "${promptText}"`);
       const res = await executeVoiceAction(promptText);
       if (res?.message && targetConvId) {
         addMessage(targetConvId, {
@@ -179,101 +188,133 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
     }
   };
 
+  const greetingName = userName || localStorage.getItem('jarvis_user_name') || '';
+
   return (
     <div
-      className={`flex-1 flex flex-col h-full overflow-hidden bg-black text-slate-100 relative ${
+      className={`flex-1 flex flex-col h-full overflow-hidden relative ${
         ecoMode ? 'jarvis-eco-mode' : ''
       } ${className}`}
+      style={{
+        backgroundColor: 'var(--color-bg-primary)',
+        color: 'var(--color-text)',
+      }}
     >
-      <div className="absolute inset-0 pointer-events-none jarvis-grid-bg opacity-25 z-0" />
-      <div className="absolute top-1/3 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none z-0" />
-
       <JarvisHeaderHUD
         systemState={coreState}
         viewMode={viewMode}
         onToggleViewMode={onToggleViewMode}
         wakeWordEnabled={settings.wakeWordEnabled !== false}
-        onToggleWakeWord={() => updateSettings({ wakeWordEnabled: settings.wakeWordEnabled === false ? true : false })}
+        onToggleWakeWord={() =>
+          updateSettings({ wakeWordEnabled: settings.wakeWordEnabled === false ? true : false })
+        }
         onOpenWakeWordTester={() => setWakeWordTesterOpen(true)}
+        onOpenSettingsHUD={() => setSettingsHUDOpen(true)}
       />
 
-      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6 relative z-10 space-y-5 max-w-4xl mx-auto w-full">
-        {/* Central Hologram */}
-        <div className="flex flex-col items-center justify-center relative">
-          <div className="w-full max-w-md relative flex flex-col items-center">
-            <JarvisHologramCanvas
-              audioLevel={audioLevel}
-              ecoMode={ecoMode}
-              height={320}
-              interactive={true}
-              onCoreClick={handleToggleVoice}
-            />
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
+        <div className="max-w-5xl mx-auto space-y-6">
+          {/* Workspace Intro */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h1
+                className="text-xl sm:text-2xl font-semibold tracking-tight"
+                style={{ color: 'var(--color-text)' }}
+              >
+                {greetingName ? `Bonjour, ${greetingName}` : 'Centre de commande'}
+              </h1>
+              <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+                Contrôle vocal, raisonnement Grok et actions système Android
+              </p>
+            </div>
           </div>
-        </div>
 
-        {/* Voice Trigger & Prompt Suggestions */}
-        <div>
-          <JarvisVoiceButton
-            state={coreState}
-            isListening={isListening}
-            isSpeaking={isSpeaking}
-            transcript={transcript}
-            interimTranscript={interimTranscript}
-            onToggleListening={handleToggleVoice}
-            onSelectSuggestion={handleExecutePrompt}
-            audioLevel={audioLevel}
-          />
-        </div>
+          {/* Primary Stage: Hologram Viewport + Voice Control Card */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div
+              className="lg:col-span-6 rounded-2xl overflow-hidden flex items-center justify-center bg-[#090d14]"
+              style={{ border: '1px solid var(--color-border)' }}
+            >
+              <JarvisHologramCanvas
+                audioLevel={audioLevel}
+                ecoMode={ecoMode}
+                height={320}
+                interactive={true}
+                onCoreClick={handleToggleVoice}
+              />
+            </div>
 
-        {/* Essential Quick Actions */}
-        <div className="pt-1">
-          <JarvisQuickCommandsGrid
-            onOpenAssistant={() => setVoiceOverlayOpen(true)}
-            onOpenMessages={() => navigate('/communications')}
-            onOpenScreenVision={() => navigate('/screen-vision')}
-            onOpenNotifications={() => setNotificationsModalOpen(true)}
-            onOpenPhone={() => setPhoneModalOpen(true)}
-            onOpenAutomations={() => navigate('/automations')}
-            onOpenDevice={() => navigate('/android')}
-            onOpenSettings={() => setSettingsHUDOpen(true)}
-          />
+            <div
+              className="lg:col-span-6 rounded-2xl p-5 flex flex-col justify-between"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+              }}
+            >
+              <JarvisVoiceButton
+                state={coreState}
+                isListening={isListening}
+                isSpeaking={isSpeaking}
+                transcript={transcript}
+                interimTranscript={interimTranscript}
+                onToggleListening={handleToggleVoice}
+                onSelectSuggestion={handleExecutePrompt}
+                audioLevel={audioLevel}
+                className="h-full"
+              />
+            </div>
+          </div>
+
+          {/* Quick Actions Matrix */}
+          <section className="space-y-3">
+            <h2
+              className="text-xs font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--color-text-tertiary)' }}
+            >
+              Accès rapides
+            </h2>
+            <JarvisQuickCommandsGrid
+              onOpenAssistant={() => setVoiceOverlayOpen(true)}
+              onOpenMessages={() => navigate('/communications')}
+              onOpenScreenVision={() => navigate('/screen-vision')}
+              onOpenNotifications={() => setNotificationsModalOpen(true)}
+              onOpenPhone={() => setPhoneModalOpen(true)}
+              onOpenAutomations={() => navigate('/automations')}
+              onOpenDevice={() => navigate('/android')}
+              onOpenSettings={() => setSettingsHUDOpen(true)}
+            />
+          </section>
         </div>
       </div>
 
-      {/* ----------------- Integrated Modals & Drawers ----------------- */}
-      {/* 1. Hologram Studio Modal (Étape 4) */}
+      {/* Modals & Drawers */}
       <JarvisHologramStudioModal
         isOpen={hologramStudioOpen}
         onClose={() => setHologramStudioOpen(false)}
       />
 
-      {/* 2. Phone Dialer */}
       <PhoneDialerModal
         isOpen={phoneModalOpen}
         onClose={() => setPhoneModalOpen(false)}
         onPlaceCall={(num) => handleExecutePrompt(`Appelle le numéro ${num}`)}
       />
 
-      {/* 3. Notifications Modal */}
       <NotificationsModal
         isOpen={notificationsModalOpen}
         onClose={() => setNotificationsModalOpen(false)}
         onReadVocal={(text) => speak(text)}
       />
 
-      {/* 4. Weather Modal */}
       <WeatherModal
         isOpen={weatherModalOpen}
         onClose={() => setWeatherModalOpen(false)}
       />
 
-      {/* 5. Memory Drawer */}
       <JarvisMemoryDrawer
         isOpen={memoryDrawerOpen}
         onClose={() => setMemoryDrawerOpen(false)}
       />
 
-      {/* 6. Settings HUD */}
       <JarvisSettingsHUD
         isOpen={settingsHUDOpen}
         onClose={() => setSettingsHUDOpen(false)}
@@ -282,7 +323,6 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
         onOpenWakeWordTester={() => setWakeWordTesterOpen(true)}
       />
 
-      {/* 7. Voice Fullscreen Overlay */}
       <JarvisVoiceOverlay
         isOpen={voiceOverlayOpen}
         onClose={() => setVoiceOverlayOpen(false)}
@@ -293,13 +333,11 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
         }}
       />
 
-      {/* 8. Permission Center Modal */}
       <JarvisPermissionCenterModal
         isOpen={permissionModalOpen}
         onClose={() => setPermissionModalOpen(false)}
       />
 
-      {/* 9. Wake Word Full Cycle Tester (Étape 3) */}
       <JarvisWakeWordTester
         isOpen={wakeWordTesterOpen}
         onClose={() => setWakeWordTesterOpen(false)}
@@ -307,4 +345,3 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
     </div>
   );
 };
-

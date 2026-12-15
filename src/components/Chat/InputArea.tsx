@@ -696,20 +696,26 @@ export function InputArea() {
               <img
                 src={img}
                 alt={`Attach ${idx + 1}`}
-                className="w-14 h-14 object-cover rounded-xl border border-cyan-500/40 shadow-md"
+                className="w-14 h-14 object-cover rounded-xl"
+                style={{ border: '1px solid var(--color-border)' }}
               />
               <button
                 type="button"
                 onClick={() => removeAttachedImage(idx)}
-                className="absolute -top-1.5 -right-1.5 p-1 rounded-full bg-slate-900 text-slate-300 hover:text-white border border-slate-700 shadow-sm"
+                className="absolute -top-1.5 -right-1.5 p-1 rounded-full cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  color: 'var(--color-text)',
+                  border: '1px solid var(--color-border)',
+                }}
                 title="Supprimer l'image"
               >
                 <X size={10} />
               </button>
             </div>
           ))}
-          <span className="text-xs text-cyan-400 font-mono">
-            {attachedImages.length} image{attachedImages.length > 1 ? 's' : ''} attachée{attachedImages.length > 1 ? 's' : ''} pour Vision
+          <span className="text-xs font-mono" style={{ color: 'var(--color-accent)' }}>
+            {attachedImages.length} image{attachedImages.length > 1 ? 's' : ''} attachée{attachedImages.length > 1 ? 's' : ''}
           </span>
         </div>
       )}
@@ -720,21 +726,21 @@ export function InputArea() {
           onClick={() => setDeepResearch(!deepResearch)}
           disabled={streamState.isStreaming}
           aria-pressed={deepResearch}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:cursor-default disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
           style={{
-            background: deepResearch ? 'var(--color-accent-subtle)' : 'rgba(15, 23, 42, 0.6)',
-            border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'rgba(51, 65, 85, 0.6)'}`,
+            backgroundColor: deepResearch ? 'var(--color-accent-subtle)' : 'var(--color-surface)',
+            border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
             color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-secondary)',
           }}
           title={deepResearch ? 'Recherche approfondie activée' : 'Recherche approfondie désactivée'}
         >
-          <Search size={12} className={deepResearch ? 'text-cyan-400' : 'text-slate-400'} />
+          <Search size={12} />
           <span>Recherche approfondie</span>
         </button>
 
         {deepResearch && corpusSync.syncing && corpusSync.itemsSynced > 0 && (
           <div
-            className="text-[11px] leading-snug"
+            className="text-[11px] leading-snug tabular-nums"
             style={{ color: 'var(--color-text-tertiary)' }}
           >
             Indexation : {corpusSync.itemsSynced.toLocaleString()} éléments
@@ -742,9 +748,9 @@ export function InputArea() {
         )}
       </div>
       <div
-        className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
+        className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 transition-shadow"
         style={{
-          background: 'var(--color-input-bg)',
+          backgroundColor: 'var(--color-input-bg)',
           border: '1px solid var(--color-input-border)',
           boxShadow: 'var(--shadow-sm)',
         }}
@@ -754,7 +760,8 @@ export function InputArea() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            style={{ color: 'var(--color-text-secondary)' }}
             title="Joindre une photo ou document"
           >
             <Paperclip size={16} />
@@ -762,7 +769,8 @@ export function InputArea() {
           <button
             type="button"
             onClick={() => setCameraModalOpen(true)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-cyan-950/40 transition-colors"
+            className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            style={{ color: 'var(--color-text-secondary)' }}
             title="Prendre une photo avec la caméra"
           >
             <Camera size={16} />
@@ -774,7 +782,7 @@ export function InputArea() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedModel ? 'Message OpenJarvis ou commande vocale "Jarvis..."' : 'Pick a model first (⌘K)...'}
+          placeholder={selectedModel ? 'Écrivez un message ou une commande...' : 'Choisissez un modèle (⌘K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
@@ -783,9 +791,9 @@ export function InputArea() {
         {isCurrentChatStreaming ? (
           <button
             onClick={stopStreaming}
-            className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer"
-            style={{ background: 'var(--color-error)', color: 'var(--color-on-accent)' }}
-            title="Stop generating"
+            className="p-2 rounded-lg transition-colors shrink-0 cursor-pointer"
+            style={{ backgroundColor: 'var(--color-error)', color: 'var(--color-on-accent)' }}
+            title="Arrêter la génération"
           >
             <Square size={16} />
           </button>
@@ -800,11 +808,11 @@ export function InputArea() {
             <button
               onClick={sendMessage}
               disabled={streamState.isStreaming || (!input.trim() && attachedImages.length === 0) || modelLoading || !selectedModel}
-              title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
-              className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              title={selectedModel ? 'Envoyer' : 'Choisissez un modèle (⌘K)'}
+              className="p-2 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
-                background: (input.trim() || attachedImages.length > 0) ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-                color: (input.trim() || attachedImages.length > 0) ? 'white' : 'var(--color-text-tertiary)',
+                backgroundColor: (input.trim() || attachedImages.length > 0) ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                color: (input.trim() || attachedImages.length > 0) ? 'var(--color-on-accent)' : 'var(--color-text-tertiary)',
               }}
             >
               <Send size={16} />

@@ -113,101 +113,96 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
       ? 'Opération arrêtée.'
       : isError
       ? (errorMessage || 'Erreur de capture vocale.')
-      : 'Appuyez sur le micro pour parler.'
+      : 'Appuyez sur Parler pour commencer.'
   );
 
-  const getStateConfig = (s: VoiceAgentState) => {
+  const getStateLabel = (s: VoiceAgentState) => {
     switch (s) {
       case 'WAKE_WORD_DETECTED':
-        return {
-          label: 'Actif',
-          ambientColor: 'bg-emerald-500/20',
-          btnGradient: 'bg-gradient-to-tr from-emerald-600 to-teal-500 text-white ring-4 ring-emerald-500/30 animate-pulse',
-        };
+        return { label: 'Actif', color: 'var(--color-success)', btnBg: 'var(--color-success)' };
       case 'LISTENING_COMMAND':
       case 'LISTENING':
       case 'LISTENING_FOR_WAKE_WORD':
-        return {
-          label: 'Écoute',
-          ambientColor: 'bg-cyan-500/20',
-          btnGradient: 'bg-gradient-to-tr from-cyan-600 to-blue-500 text-white ring-4 ring-cyan-500/30 animate-pulse',
-        };
+        return { label: 'Écoute', color: 'var(--color-accent)', btnBg: 'var(--color-accent)' };
       case 'PROCESSING':
       case 'EXECUTING':
-        return {
-          label: 'Traitement',
-          ambientColor: 'bg-amber-500/20',
-          btnGradient: 'bg-gradient-to-tr from-amber-600 to-yellow-500 text-white ring-4 ring-amber-500/30',
-        };
+        return { label: 'Traitement', color: 'var(--color-warning)', btnBg: 'var(--color-warning)' };
       case 'SPEAKING':
-        return {
-          label: 'Parole',
-          ambientColor: 'bg-indigo-500/20',
-          btnGradient: 'bg-gradient-to-tr from-indigo-600 to-purple-600 text-white ring-4 ring-indigo-500/30',
-        };
+        return { label: 'Parole', color: 'var(--color-accent)', btnBg: 'var(--color-accent)' };
       case 'STOPPED':
       case 'ERROR':
         return {
           label: s === 'ERROR' ? 'Erreur' : 'Arrêté',
-          ambientColor: 'bg-rose-500/20',
-          btnGradient: 'bg-rose-600 text-white',
+          color: 'var(--color-error)',
+          btnBg: 'var(--color-error)',
         };
       case 'IDLE':
       default:
-        return {
-          label: 'En attente',
-          ambientColor: 'bg-cyan-500/5',
-          btnGradient: 'bg-gradient-to-tr from-cyan-600 to-blue-600 text-white hover:from-cyan-500 hover:to-blue-500',
-        };
+        return { label: 'En attente', color: 'var(--color-text-secondary)', btnBg: 'var(--color-accent)' };
     }
   };
 
-  const currentConfig = getStateConfig(state);
+  const currentConfig = getStateLabel(state);
 
   return (
     <div
       id="jarvis-voice-overlay-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-xl animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           resetAutoDismissTimer();
         }
       }}
     >
-      <div className="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center">
-        <div className={`w-[500px] h-[500px] rounded-full blur-[130px] transition-all duration-700 ${currentConfig.ambientColor}`} />
-      </div>
-
       <div
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-900/95 border border-slate-800 shadow-2xl p-5 flex flex-col items-center text-center"
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-5 flex flex-col items-center text-center"
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          color: 'var(--color-text)',
+          boxShadow: 'var(--shadow-md)',
+        }}
         onClick={() => resetAutoDismissTimer()}
       >
-        {/* Clean Header */}
-        <div className="w-full flex items-center justify-between pb-3 border-b border-slate-800/80 gap-2">
+        <div
+          className="w-full flex items-center justify-between pb-3 gap-2"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-100">Assistant vocal</span>
-            <span className="text-xs text-cyan-400">· {currentConfig.label}</span>
+            <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+              Assistant vocal
+            </span>
+            <span className="text-xs font-medium" style={{ color: currentConfig.color }}>
+              · {currentConfig.label}
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
             {isOfflineMode && (
-              <span className="text-xs text-amber-300 flex items-center gap-1 mr-1">
+              <span className="text-xs flex items-center gap-1 mr-1" style={{ color: 'var(--color-warning)' }}>
                 <WifiOff className="w-3.5 h-3.5" />
-                <span>Hors-ligne</span>
+                <span>Hors ligne</span>
               </span>
             )}
 
             <button
+              type="button"
               onClick={() => setShowAndroidHelp(!showAndroidHelp)}
               title="Paramètres Android de l'assistant"
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+              style={{
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text-secondary)',
+              }}
             >
               <ShieldCheck className="w-4 h-4" />
             </button>
 
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+              style={{ color: 'var(--color-text-tertiary)' }}
               aria-label="Fermer"
             >
               <X className="w-5 h-5" />
@@ -215,22 +210,39 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
           </div>
         </div>
 
-        {/* Android Assistant Setup Helper */}
         {showAndroidHelp && (
-          <div className="w-full mt-3 p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-left text-xs text-slate-300 space-y-2.5">
-            <p className="text-slate-400">
+          <div
+            className="w-full mt-3 p-3.5 rounded-xl text-left text-xs space-y-2.5"
+            style={{
+              backgroundColor: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text-secondary)',
+            }}
+          >
+            <p>
               Pour utiliser l'assistant depuis n'importe quel écran, définissez OpenJarvis comme assistant par défaut et autorisez le fonctionnement en arrière-plan.
             </p>
             <div className="flex gap-2 flex-wrap">
               <button
+                type="button"
                 onClick={() => void AndroidBridge.openAssistantSettings()}
-                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-accent)',
+                  color: 'var(--color-on-accent)',
+                }}
               >
                 Assistant par défaut
               </button>
               <button
+                type="button"
                 onClick={() => void AndroidBridge.openBatteryOptimizationSettings()}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
+                }}
               >
                 Batterie
               </button>
@@ -238,95 +250,127 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
           </div>
         )}
 
-        {/* Holographic Orb */}
-        <div className="relative my-3 w-full flex flex-col items-center justify-center">
+        {/* Hologram Viewport */}
+        <div
+          className="relative my-3 w-full rounded-xl overflow-hidden bg-[#090d14]"
+          style={{ border: '1px solid var(--color-border)' }}
+        >
           <JarvisHologramCanvas
             audioLevel={audioLevel}
-            height={220}
+            height={210}
             interactive={true}
             onCoreClick={isListening ? stopListening : startListening}
           />
-
-          <div className="mt-2 flex items-center gap-2 flex-wrap justify-center">
-            <button
-              id="btn-voice-overlay-mic"
-              onClick={isListening ? stopListening : startListening}
-              className={`px-5 py-2.5 rounded-full flex items-center gap-2 text-xs font-semibold transition-all shadow-lg active:scale-95 cursor-pointer ${currentConfig.btnGradient}`}
-            >
-              {isListening ? (
-                <>
-                  <Mic className="w-4 h-4 animate-pulse" />
-                  <span>À l'écoute</span>
-                </>
-              ) : isSpeaking ? (
-                <>
-                  <Volume2 className="w-4 h-4 animate-bounce" />
-                  <span>En train de parler</span>
-                </>
-              ) : isProcessing || isExecuting ? (
-                <>
-                  <Cpu className="w-4 h-4 animate-spin" />
-                  <span>Traitement...</span>
-                </>
-              ) : isError ? (
-                <>
-                  <AlertTriangle className="w-4 h-4" />
-                  <span>Réessayer</span>
-                </>
-              ) : (
-                <>
-                  <Mic className="w-4 h-4" />
-                  <span>Parler</span>
-                </>
-              )}
-            </button>
-
-            {(isSpeaking || isExecuting || isProcessing) && (
-              <button
-                onClick={handleEmergencyStop}
-                className="px-4 py-2.5 rounded-full bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-              >
-                <Square className="w-3.5 h-3.5 fill-current" />
-                <span>Arrêter</span>
-              </button>
-            )}
-          </div>
         </div>
 
-        {/* Audio Level Meter */}
+        <div className="flex items-center gap-2 flex-wrap justify-center">
+          <button
+            id="btn-voice-overlay-mic"
+            type="button"
+            onClick={isListening ? stopListening : startListening}
+            className="px-5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-semibold transition-opacity hover:opacity-90 active:scale-[0.99] cursor-pointer"
+            style={{
+              backgroundColor: currentConfig.btnBg,
+              color: '#ffffff',
+            }}
+          >
+            {isListening ? (
+              <>
+                <Mic className="w-4 h-4" />
+                <span>À l'écoute</span>
+              </>
+            ) : isSpeaking ? (
+              <>
+                <Volume2 className="w-4 h-4" />
+                <span>En train de parler</span>
+              </>
+            ) : isProcessing || isExecuting ? (
+              <>
+                <Cpu className="w-4 h-4 animate-spin" />
+                <span>Traitement...</span>
+              </>
+            ) : isError ? (
+              <>
+                <AlertTriangle className="w-4 h-4" />
+                <span>Réessayer</span>
+              </>
+            ) : (
+              <>
+                <Mic className="w-4 h-4" />
+                <span>Parler</span>
+              </>
+            )}
+          </button>
+
+          {(isSpeaking || isExecuting || isProcessing) && (
+            <button
+              type="button"
+              onClick={handleEmergencyStop}
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-error)',
+                color: '#ffffff',
+              }}
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>Arrêter</span>
+            </button>
+          )}
+        </div>
+
         {(isListening || isSpeaking) && (
-          <div className="w-44 h-1.5 bg-slate-800 rounded-full overflow-hidden my-1">
+          <div
+            className="w-44 h-1.5 rounded-full overflow-hidden my-2"
+            style={{ backgroundColor: 'var(--color-bg-tertiary)' }}
+          >
             <div
-              className={`h-full transition-all duration-75 rounded-full ${
-                isSpeaking ? 'bg-indigo-500' : 'bg-cyan-500'
-              }`}
-              style={{ width: `${Math.max(8, audioLevel)}%` }}
+              className="h-full transition-all duration-75 rounded-full"
+              style={{
+                width: `${Math.max(8, audioLevel)}%`,
+                backgroundColor: 'var(--color-accent)',
+              }}
             />
           </div>
         )}
 
-        {/* Live Caption */}
-        <div className="w-full mt-2.5 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 min-h-[56px] flex items-center justify-center">
-          <p className="text-sm text-slate-200 text-center leading-relaxed">
+        <div
+          className="w-full mt-2.5 p-3.5 rounded-xl min-h-[56px] flex items-center justify-center"
+          style={{
+            backgroundColor: 'var(--color-bg-secondary)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
+          <p className="text-sm text-center leading-relaxed" style={{ color: 'var(--color-text)' }}>
             {currentDisplayCaption}
           </p>
         </div>
 
-        {/* Last executed result */}
         {lastAction?.message && (
-          <div className="mt-2.5 p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/20 text-xs text-cyan-200 w-full text-left">
+          <div
+            className="mt-2.5 p-3 rounded-xl text-xs w-full text-left"
+            style={{
+              backgroundColor: 'var(--color-accent-subtle)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+            }}
+          >
             {lastAction.message}
           </div>
         )}
 
-        {/* Pending Sensitive Action Confirmation */}
         {pendingVoiceAuth && (
-          <div className="w-full mt-2.5 p-3.5 rounded-2xl bg-rose-950/35 border border-rose-500/40 space-y-2.5 text-left">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
+          <div
+            className="w-full mt-2.5 p-3.5 rounded-xl space-y-2.5 text-left"
+            style={{
+              backgroundColor: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-error)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--color-error)' }}>
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{pendingVoiceAuth.title || 'Confirmation requise'}</span>
             </div>
-            <p className="text-xs text-slate-200">
+            <p className="text-xs" style={{ color: 'var(--color-text)' }}>
               {authStatusText || pendingVoiceAuth.prompt || pendingVoiceAuth.targetDescription}
             </p>
             {!authStatusText && (
@@ -350,9 +394,10 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
                       setAuthLoading(false);
                     }
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-1.5 rounded-lg text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--color-error)' }}
                 >
-                  Autoriser & Exécuter
+                  Autoriser et exécuter
                 </button>
                 <button
                   type="button"
@@ -371,7 +416,12 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
                       setAuthLoading(false);
                     }
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-secondary)',
+                  }}
                 >
                   Annuler
                 </button>
@@ -380,28 +430,34 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
           </div>
         )}
 
-        {/* Simple Continuous Listening Footer */}
-        <div className="w-full mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
+        <div
+          className="w-full mt-4 pt-3 flex items-center justify-between text-xs"
+          style={{ borderTop: '1px solid var(--color-border)' }}
+        >
           <button
+            type="button"
             onClick={() =>
               updateSettings({
                 continuousListening: !settings.continuousListening,
                 autoListening: !settings.continuousListening,
               })
             }
-            className={`px-3 py-1.5 rounded-xl border text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
-              settings.continuousListening
-                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300 font-medium'
-                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
-            }`}
+            className="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            style={{
+              backgroundColor: settings.continuousListening ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)',
+              border: `1px solid ${settings.continuousListening ? 'var(--color-accent)' : 'var(--color-border)'}`,
+              color: settings.continuousListening ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+            }}
           >
-            <Radio className={`w-3.5 h-3.5 ${settings.continuousListening ? 'text-cyan-400 animate-pulse' : ''}`} />
+            <Radio className="w-3.5 h-3.5" />
             <span>{settings.continuousListening ? 'Écoute continue activée' : 'Écoute ponctuelle'}</span>
           </button>
 
           <button
+            type="button"
             onClick={onClose}
-            className="text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+            className="text-xs transition-colors cursor-pointer hover:opacity-80"
+            style={{ color: 'var(--color-text-secondary)' }}
           >
             Fermer
           </button>

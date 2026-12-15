@@ -59,29 +59,29 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
   const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
-      <div className="w-full max-w-sm p-5 rounded-2xl bg-slate-900 border border-cyan-500/40 shadow-2xl relative text-slate-100 hud-corner-bracket">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="w-full max-w-sm p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)]">
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="flex items-center gap-2 mb-4">
-          <Phone className="w-5 h-5 text-cyan-400" />
-          <h3 className="font-mono font-bold text-sm tracking-wider uppercase text-cyan-300">
-            NUMÉROTEUR ANDROID
+          <Phone className="w-4 h-4 text-[var(--color-accent)]" />
+          <h3 className="font-semibold text-sm tracking-tight text-[var(--color-text)]">
+            Numéroteur Android
           </h3>
         </div>
 
         {/* Display Screen */}
-        <div className="w-full h-12 px-3 rounded-xl bg-slate-950 border border-cyan-500/30 flex items-center justify-between font-mono text-lg text-cyan-300 tracking-widest mb-4">
-          <span className="truncate">{number || 'Composer...'}</span>
+        <div className="w-full h-12 px-3.5 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)] flex items-center justify-between font-mono text-lg text-[var(--color-text)] tracking-widest mb-4 tabular-nums">
+          <span className="truncate">{number || <span className="text-[var(--color-text-tertiary)] text-sm tracking-normal font-sans">Composer un numéro...</span>}</span>
           {number && (
             <button
               onClick={handleDelete}
-              className="p-1 text-slate-400 hover:text-rose-400 transition-colors"
+              className="p-1 text-[var(--color-text-secondary)] hover:text-rose-500 transition-colors cursor-pointer"
             >
               <Delete className="w-4 h-4" />
             </button>
@@ -95,7 +95,7 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
               key={d}
               type="button"
               onClick={() => handleDigit(d)}
-              className="py-3 rounded-xl bg-slate-950/80 hover:bg-cyan-950/60 border border-slate-800 hover:border-cyan-500/40 text-base font-mono font-bold text-slate-200 hover:text-cyan-300 transition-all active:scale-95 cursor-pointer shadow-sm"
+              className="py-3 rounded-xl bg-[var(--color-bg-secondary)] hover:bg-[var(--color-accent-subtle)] border border-[var(--color-border)] hover:border-[var(--color-accent)]/40 text-base font-mono font-semibold text-[var(--color-text)] hover:text-[var(--color-accent)] transition-colors active:scale-95 cursor-pointer"
             >
               {d}
             </button>
@@ -106,10 +106,10 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
         <button
           type="button"
           onClick={handleCall}
-          className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950 transition-all active:scale-95 cursor-pointer"
+          className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors active:scale-95 cursor-pointer"
         >
           <PhoneCall className="w-4 h-4" />
-          <span>LANCER L'APPEL</span>
+          <span>Lancer l'appel</span>
         </button>
       </div>
     </div>
@@ -150,7 +150,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       id: '2',
       app: 'Google Agenda',
       sender: 'Rappel Événement',
-      message: 'Revue de projet OpenJarvis dans 45 minutes.',
+      message: 'Revue de projet dans 45 minutes.',
       time: 'Il y a 20 min',
     },
     {
@@ -175,25 +175,25 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
-      <div className="w-full max-w-md p-5 rounded-2xl bg-slate-900 border border-cyan-500/40 shadow-2xl relative text-slate-100 hud-corner-bracket max-h-[85vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="w-full max-w-md p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)] max-h-[85vh] flex flex-col">
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border)] mb-4 pr-8">
           <div className="flex items-center gap-2">
-            <Bell className="w-5 h-5 text-amber-400 animate-pulse" />
-            <h3 className="font-mono font-bold text-sm tracking-wider uppercase text-cyan-300">
-              NOTIFICATIONS ANDROID
+            <Bell className="w-4 h-4 text-amber-500" />
+            <h3 className="font-semibold text-sm text-[var(--color-text)]">
+              Notifications Android
             </h3>
           </div>
           <button
             onClick={handleReadAll}
-            className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white flex items-center gap-1.5 transition-all shadow cursor-pointer active:scale-95"
+            className="px-2.5 py-1.5 rounded-lg bg-[var(--color-accent)] hover:opacity-90 text-xs font-semibold text-[var(--color-on-accent)] flex items-center gap-1.5 transition-opacity cursor-pointer active:scale-95"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>Lire tout</span>
@@ -205,16 +205,16 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           {notifications.map((n) => (
             <div
               key={n.id}
-              className="p-3 rounded-xl bg-slate-950/80 border border-slate-800/90 hover:border-cyan-500/30 transition-all space-y-1"
+              className="p-3 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)] space-y-1"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-cyan-400">
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-accent)]">
                   {n.app}
                 </span>
-                <span className="text-[10px] text-slate-500 font-mono">{n.time}</span>
+                <span className="text-[10px] text-[var(--color-text-tertiary)] font-mono">{n.time}</span>
               </div>
-              <div className="font-semibold text-xs text-slate-200">{n.sender}</div>
-              <p className="text-xs text-slate-400 leading-relaxed">{n.message}</p>
+              <div className="font-semibold text-xs text-[var(--color-text)]">{n.sender}</div>
+              <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">{n.message}</p>
             </div>
           ))}
         </div>
@@ -235,49 +235,49 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ isOpen, onClose }) =
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
-      <div className="w-full max-w-sm p-5 rounded-2xl bg-slate-900 border border-cyan-500/40 shadow-2xl relative text-slate-100 hud-corner-bracket">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="w-full max-w-sm p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)]">
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="flex items-center gap-2 mb-4">
-          <Sun className="w-5 h-5 text-yellow-400 animate-spin-slow" />
-          <h3 className="font-mono font-bold text-sm tracking-wider uppercase text-cyan-300">
-            MÉTÉO & SATELLITE
+          <Sun className="w-4 h-4 text-amber-500" />
+          <h3 className="font-semibold text-sm text-[var(--color-text)]">
+            Météo locale
           </h3>
         </div>
 
         {/* Current Weather Card */}
-        <div className="p-4 rounded-xl bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950/40 border border-cyan-500/30 mb-3 text-center">
-          <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider block mb-1">
-            LOCALISATION ACTUELLE
+        <div className="p-4 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)] mb-3 text-center">
+          <span className="text-[11px] font-mono text-[var(--color-accent)] uppercase tracking-wider block mb-1">
+            Localisation actuelle
           </span>
-          <div className="text-3xl font-black font-mono text-white mb-1">28°C</div>
-          <div className="text-xs text-slate-300">Ciel dégagé • Ensoleillé</div>
+          <div className="text-3xl font-bold font-mono text-[var(--color-text)] mb-1 tabular-nums">28°C</div>
+          <div className="text-xs text-[var(--color-text-secondary)]">Ciel dégagé • Ensoleillé</div>
         </div>
 
         {/* Stats Grid */}
         <div className="grid grid-cols-3 gap-2 text-center text-xs">
-          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <Droplets className="w-4 h-4 text-cyan-400 mx-auto mb-1" />
-            <span className="text-[10px] text-slate-400 block">Humidité</span>
-            <span className="font-bold text-slate-200">62%</span>
+          <div className="p-2.5 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">
+            <Droplets className="w-4 h-4 text-[var(--color-accent)] mx-auto mb-1" />
+            <span className="text-[10px] text-[var(--color-text-secondary)] block">Humidité</span>
+            <span className="font-semibold text-[var(--color-text)] tabular-nums">62%</span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <Wind className="w-4 h-4 text-sky-400 mx-auto mb-1" />
-            <span className="text-[10px] text-slate-400 block">Vent</span>
-            <span className="font-bold text-slate-200">14 km/h</span>
+          <div className="p-2.5 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">
+            <Wind className="w-4 h-4 text-sky-500 mx-auto mb-1" />
+            <span className="text-[10px] text-[var(--color-text-secondary)] block">Vent</span>
+            <span className="font-semibold text-[var(--color-text)] tabular-nums">14 km/h</span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-            <Sun className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-            <span className="text-[10px] text-slate-400 block">Indice UV</span>
-            <span className="font-bold text-slate-200">Modéré (4)</span>
+          <div className="p-2.5 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)]">
+            <Sun className="w-4 h-4 text-amber-500 mx-auto mb-1" />
+            <span className="text-[10px] text-[var(--color-text-secondary)] block">Indice UV</span>
+            <span className="font-semibold text-[var(--color-text)]">Modéré (4)</span>
           </div>
         </div>
       </div>

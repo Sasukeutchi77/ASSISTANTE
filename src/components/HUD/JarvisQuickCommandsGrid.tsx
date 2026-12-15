@@ -14,8 +14,6 @@ export interface QuickCommandItem {
   title: string;
   sub: string;
   icon: React.ComponentType<{ className?: string }>;
-  accentColor: string;
-  borderColor: string;
   action: () => void;
 }
 
@@ -50,62 +48,50 @@ export const JarvisQuickCommandsGrid: React.FC<JarvisQuickCommandsGridProps> = (
     {
       id: 'assistant',
       title: 'Assistant vocal',
-      sub: 'Parler en direct',
+      sub: 'Mode plein écran mains libres',
       icon: Mic,
-      accentColor: 'text-cyan-400',
-      borderColor: 'hover:border-cyan-400/60',
       action: onOpenAssistant,
     },
     {
       id: 'messages',
       title: 'Messages & Appels',
-      sub: 'SMS, WhatsApp, appels',
+      sub: 'SMS, WhatsApp et appels',
       icon: MessageSquare,
-      accentColor: 'text-emerald-400',
-      borderColor: 'hover:border-emerald-400/60',
       action: onOpenMessages,
     },
     {
       id: 'screen_vision',
       title: 'Screen Vision',
-      sub: 'Voir votre écran',
+      sub: 'Analyser l’écran en direct',
       icon: Monitor,
-      accentColor: 'text-sky-400',
-      borderColor: 'hover:border-sky-400/60',
       action: onOpenScreenVision || onOpenPhone || onOpenAssistant,
     },
     {
       id: 'notifications',
       title: 'Notifications',
-      sub: 'Alertes reçues',
+      sub: 'Alertes et résumés vocaux',
       icon: Bell,
-      accentColor: 'text-amber-400',
-      borderColor: 'hover:border-amber-400/60',
       action: onOpenNotifications,
     },
     {
       id: 'automations',
       title: 'Routines',
-      sub: 'Rappels et tâches',
+      sub: 'Rappels et règles automatiques',
       icon: Zap,
-      accentColor: 'text-orange-400',
-      borderColor: 'hover:border-orange-400/60',
       action: onOpenAutomations,
     },
     {
       id: 'device',
       title: 'Téléphone',
-      sub: 'Contrôle et réglages',
+      sub: 'Contrôle et réglages Android',
       icon: Smartphone,
-      accentColor: 'text-slate-200',
-      borderColor: 'hover:border-slate-500',
       action: onOpenDevice || onOpenSettings || onOpenPhone || onOpenAssistant,
     },
   ];
 
   return (
     <div className={`w-full select-none ${className}`}>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {commands.map((cmd) => {
           const Icon = cmd.icon;
           return (
@@ -113,20 +99,39 @@ export const JarvisQuickCommandsGrid: React.FC<JarvisQuickCommandsGridProps> = (
               key={cmd.id}
               type="button"
               onClick={cmd.action}
-              className={`group relative p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/90 text-left transition-colors flex flex-col justify-between cursor-pointer ${cmd.borderColor}`}
+              className="group p-4 rounded-xl text-left transition-colors flex flex-col justify-between gap-3 cursor-pointer hover:border-[var(--color-accent)]"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+              }}
             >
-              <div className="flex items-center justify-between w-full mb-2">
-                <div className={`p-1.5 rounded-lg bg-slate-900 border border-slate-800 ${cmd.accentColor}`}>
+              <div className="flex items-center justify-between w-full">
+                <div
+                  className="p-2 rounded-lg"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    color: 'var(--color-accent)',
+                  }}
+                >
                   <Icon className="w-4 h-4" />
                 </div>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-cyan-400 transition-colors" />
+                <ArrowUpRight
+                  className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  style={{ color: 'var(--color-text-tertiary)' }}
+                />
               </div>
 
               <div className="w-full">
-                <span className="text-xs sm:text-sm font-semibold text-slate-100 block truncate">
+                <span
+                  className="text-sm font-semibold block truncate"
+                  style={{ color: 'var(--color-text)' }}
+                >
                   {cmd.title}
                 </span>
-                <span className="text-[11px] text-slate-400 block truncate">
+                <span
+                  className="text-xs block truncate mt-0.5"
+                  style={{ color: 'var(--color-text-secondary)' }}
+                >
                   {cmd.sub}
                 </span>
               </div>

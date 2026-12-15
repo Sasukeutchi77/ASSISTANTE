@@ -112,37 +112,39 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
     switch (state) {
       case 'ACTIVE':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shadow-[0_0_10px_rgba(16,185,129,0.15)]">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
             ACTIVE
           </span>
         );
       case 'INACTIVE':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-            <span className="w-2 h-2 rounded-full bg-amber-400" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
             INACTIVE
           </span>
         );
       case 'REQUIRES_PERMISSION':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/30">
-            <span className="w-2 h-2 rounded-full bg-purple-400" />
-            REQUIRES_PERMISSION
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30">
+            AUTORISATION
           </span>
         );
       case 'REQUIRES_SPECIAL_ACCESS':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/30 shadow-[0_0_10px_rgba(244,63,94,0.15)]">
-            <span className="w-2 h-2 rounded-full bg-rose-400" />
-            REQUIRES_SPECIAL_ACCESS
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+            ACCÈS SPÉCIAL
           </span>
         );
       case 'UNAVAILABLE':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700">
-            <span className="w-2 h-2 rounded-full bg-zinc-500" />
-            UNAVAILABLE
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold"
+            style={{
+              backgroundColor: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text-tertiary)',
+            }}
+          >
+            INDISPONIBLE
           </span>
         );
     }
@@ -163,25 +165,33 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
   });
 
   return (
-    <div className={`flex flex-col h-full ${isModal ? 'bg-zinc-950 text-white p-6 max-h-[90vh] overflow-y-auto' : 'space-y-6'}`}>
+    <div
+      className={`flex flex-col h-full ${isModal ? 'p-6 max-h-[90vh] overflow-y-auto' : 'space-y-6'}`}
+      style={isModal ? { backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' } : undefined}
+    >
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-5">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.2)]">
-              <Smartphone className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                JARVIS DEVICE ACCESS
-                <span className="text-xs font-medium px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                  Android Control Center
-                </span>
-              </h1>
-              <p className="text-xs md:text-sm text-zinc-400 mt-0.5">
-                Vérification réelle en temps réel des 16 capacités système et passerelles d&apos;accès Android
-              </p>
-            </div>
+      <div
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5"
+        style={{ borderBottom: '1px solid var(--color-border)' }}
+      >
+        <div className="flex items-center gap-3">
+          <div
+            className="p-2.5 rounded-lg"
+            style={{
+              backgroundColor: 'var(--color-accent-subtle)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-accent)',
+            }}
+          >
+            <Smartphone className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
+              Accès appareil Android
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              Vérification en temps réel des 16 capacités système et passerelles d&apos;accès Android
+            </p>
           </div>
         </div>
 
@@ -190,16 +200,22 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
             id="jarvis-btn-recheck-all"
             onClick={() => loadCapabilities(true)}
             disabled={loading}
-            className="flex items-center gap-2 px-4 py-2 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-semibold rounded-lg text-xs md:text-sm transition-all shadow-[0_0_15px_rgba(6,182,212,0.25)] active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 font-medium rounded-lg text-xs transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>RÉÉVALUER TOUT</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Réévaluer tout</span>
           </button>
           {isModal && onClose && (
             <button
               id="jarvis-btn-close-device-access"
               onClick={onClose}
-              className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg text-xs md:text-sm font-medium transition cursor-pointer"
+              className="px-4 py-2 rounded-lg text-xs font-medium transition cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-bg-secondary)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+              }}
             >
               Fermer
             </button>
@@ -210,65 +226,108 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
       {/* System Telemetry Bar */}
       {report && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <div className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Système d&apos;Exploitation</div>
-            <div className="text-sm font-bold text-cyan-400 mt-1 flex items-center gap-1.5">
+          <div
+            className="p-3.5 rounded-xl"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div className="text-[11px] uppercase tracking-wider font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+              Système
+            </div>
+            <div className="text-sm font-semibold mt-1 flex items-center gap-1.5" style={{ color: 'var(--color-accent)' }}>
               <Smartphone className="w-4 h-4" />
               <span>{report.osVersion}</span>
             </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5">API Level {report.sdkInt}</div>
-          </div>
-
-          <div className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Terminal Détecté</div>
-            <div className="text-sm font-bold text-zinc-200 mt-1 truncate">{report.deviceModel}</div>
-            <div className="text-[11px] text-zinc-400 mt-0.5">
-              {report.isAndroid ? 'Android Natif / WebView' : 'Navigateur Web JARVIS'}
+            <div className="text-[11px] mt-0.5 tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
+              API Level {report.sdkInt}
             </div>
           </div>
 
-          <div className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">État Batterie</div>
-            <div className="text-sm font-bold text-zinc-200 mt-1 flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-amber-400" />
+          <div
+            className="p-3.5 rounded-xl"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div className="text-[11px] uppercase tracking-wider font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+              Terminal
+            </div>
+            <div className="text-sm font-semibold mt-1 truncate" style={{ color: 'var(--color-text)' }}>
+              {report.deviceModel}
+            </div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              {report.isAndroid ? 'Android natif' : 'Navigateur web'}
+            </div>
+          </div>
+
+          <div
+            className="p-3.5 rounded-xl"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div className="text-[11px] uppercase tracking-wider font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+              Batterie
+            </div>
+            <div className="text-sm font-semibold mt-1 flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--color-text)' }}>
+              <Zap className="w-4 h-4 text-amber-500" />
               <span>{report.battery.level}% {report.battery.charging ? '(En charge)' : ''}</span>
             </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5">Alimentation continue</div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              Alimentation continue
+            </div>
           </div>
 
-          <div className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Connectivité Réseau</div>
-            <div className="text-sm font-bold text-emerald-400 mt-1 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <div
+            className="p-3.5 rounded-xl"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div className="text-[11px] uppercase tracking-wider font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+              Connectivité
+            </div>
+            <div className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1.5">
               <span className="truncate">{report.network.type}</span>
             </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5">Profil {report.network.effectiveType || '4g'}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              Profil {report.network.effectiveType || '4g'}
+            </div>
           </div>
 
-          <div className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl col-span-2 md:col-span-1">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Bilan de Sécurité</div>
-            <div className="text-sm font-bold text-white mt-1 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-cyan-400" />
-              <span>{report.activeCount} / {report.totalCapabilities} Actives</span>
+          <div
+            className="p-3.5 rounded-xl col-span-2 md:col-span-1"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div className="text-[11px] uppercase tracking-wider font-medium" style={{ color: 'var(--color-text-tertiary)' }}>
+              Bilan
             </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5">
-              {report.requiresPermissionCount + report.requiresSpecialAccessCount} en attente de réglage
+            <div className="text-sm font-semibold mt-1 flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--color-text)' }}>
+              <ShieldCheck className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+              <span>{report.activeCount} / {report.totalCapabilities} actives</span>
+            </div>
+            <div className="text-[11px] mt-0.5 tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
+              {report.requiresPermissionCount + report.requiresSpecialAccessCount} en attente
             </div>
           </div>
         </div>
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-zinc-900/40 p-3 rounded-xl border border-zinc-800/80">
+      <div
+        className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3 rounded-xl"
+        style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+      >
         <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <Search
+            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--color-text-tertiary)' }}
+          />
           <input
             id="jarvis-search-capabilities"
             type="text"
             placeholder="Rechercher une capacité (Microphone, Overlay, Notifications, Stockage, etc.)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-xs md:text-sm text-white placeholder-zinc-400 focus:outline-none focus:border-cyan-500"
+            className="w-full pl-9 pr-4 py-2 rounded-lg text-xs md:text-sm focus:outline-none"
+            style={{
+              backgroundColor: 'var(--color-input-bg)',
+              border: '1px solid var(--color-input-border)',
+              color: 'var(--color-text)',
+            }}
           />
         </div>
 
@@ -277,7 +336,12 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
             id="jarvis-select-category-filter"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as any)}
-            className="px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-xs md:text-sm text-zinc-300 focus:outline-none focus:border-cyan-500"
+            className="px-3 py-2 rounded-lg text-xs md:text-sm focus:outline-none"
+            style={{
+              backgroundColor: 'var(--color-input-bg)',
+              border: '1px solid var(--color-input-border)',
+              color: 'var(--color-text)',
+            }}
           >
             <option value="all">Toutes catégories</option>
             <option value="hardware">Matériel & Capteurs</option>
@@ -291,7 +355,12 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
             id="jarvis-select-state-filter"
             value={stateFilter}
             onChange={(e) => setStateFilter(e.target.value as any)}
-            className="px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-xs md:text-sm text-zinc-300 focus:outline-none focus:border-cyan-500"
+            className="px-3 py-2 rounded-lg text-xs md:text-sm focus:outline-none"
+            style={{
+              backgroundColor: 'var(--color-input-bg)',
+              border: '1px solid var(--color-input-border)',
+              color: 'var(--color-text)',
+            }}
           >
             <option value="all">Tous les statuts</option>
             <option value="ACTIVE">ACTIVE (Opérationnelle)</option>
@@ -305,16 +374,26 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
 
       {/* Main Capabilities List */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          <span>Capacité Système ({filteredCapabilities.length})</span>
-          <span>Statut & Action</span>
+        <div
+          className="flex items-center justify-between px-2 text-xs font-semibold uppercase tracking-wider"
+          style={{ color: 'var(--color-text-tertiary)' }}
+        >
+          <span>Capacité système ({filteredCapabilities.length})</span>
+          <span>Statut & action</span>
         </div>
 
         {filteredCapabilities.length === 0 ? (
-          <div className="text-center py-12 border border-zinc-800 rounded-xl bg-zinc-900/30">
-            <Info className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
-            <p className="text-sm font-medium text-zinc-300">Aucune capacité ne correspond à vos filtres.</p>
-            <p className="text-xs text-zinc-400 mt-1">Modifiez vos critères de recherche ou réinitialisez les filtres.</p>
+          <div
+            className="text-center py-12 rounded-xl"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <Info className="w-8 h-8 mx-auto mb-2" style={{ color: 'var(--color-text-tertiary)' }} />
+            <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+              Aucune capacité ne correspond à vos filtres.
+            </p>
+            <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+              Modifiez vos critères de recherche ou réinitialisez les filtres.
+            </p>
           </div>
         ) : (
           filteredCapabilities.map((cap) => {
@@ -323,59 +402,80 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
               <div
                 key={cap.id}
                 id={`jarvis-capability-card-${cap.id}`}
-                className="flex flex-col md:flex-row md:items-center justify-between p-4 bg-zinc-900/70 hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 rounded-xl transition-all gap-4 group"
+                className="flex flex-col md:flex-row md:items-center justify-between p-4 rounded-xl transition-colors gap-4 group"
+                style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
               >
                 <div className="flex items-start gap-3.5 flex-1">
-                  <div className={`p-2.5 rounded-xl border transition-colors ${
-                    cap.state === 'ACTIVE'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                      : cap.state === 'REQUIRES_SPECIAL_ACCESS'
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-                        : cap.state === 'REQUIRES_PERMISSION'
-                          ? 'bg-purple-500/10 border-purple-500/30 text-purple-400'
-                          : 'bg-zinc-800 border-zinc-700 text-zinc-400'
-                  }`}>
+                  <div
+                    className={`p-2.5 rounded-lg border transition-colors ${
+                      cap.state === 'ACTIVE'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                        : cap.state === 'REQUIRES_SPECIAL_ACCESS'
+                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                          : cap.state === 'REQUIRES_PERMISSION'
+                            ? 'bg-purple-500/10 border-purple-500/30 text-purple-600 dark:text-purple-400'
+                            : ''
+                    }`}
+                    style={
+                      cap.state === 'ACTIVE' || cap.state === 'REQUIRES_SPECIAL_ACCESS' || cap.state === 'REQUIRES_PERMISSION'
+                        ? undefined
+                        : {
+                            backgroundColor: 'var(--color-bg-secondary)',
+                            borderColor: 'var(--color-border)',
+                            color: 'var(--color-text-tertiary)',
+                          }
+                    }
+                  >
                     {getCapabilityIcon(cap.iconName)}
                   </div>
 
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm md:text-base font-bold text-white tracking-wide">
+                      <span className="text-sm font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
                         {cap.name}
                       </span>
                       {cap.isSpecialAccess && (
-                        <span className="text-[10px] px-2 py-0.5 bg-rose-500/15 border border-rose-500/30 text-rose-300 font-medium rounded-full">
-                          Accès Spécial Système
+                        <span className="text-[11px] px-2 py-0.5 bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 font-medium rounded-md">
+                          Accès spécial système
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
                       {cap.description}
                     </p>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-zinc-400">
+                    <div
+                      className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px]"
+                      style={{ color: 'var(--color-text-tertiary)' }}
+                    >
                       <span>• {cap.technicalDetails}</span>
                       <span>• {cap.modernApiNotes}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between md:justify-end gap-3.5 border-t md:border-t-0 pt-3 md:pt-0 border-zinc-800">
-                  <div>
-                    {renderStateBadge(cap.state)}
-                  </div>
+                <div
+                  className="flex items-center justify-between md:justify-end gap-3 border-t md:border-t-0 pt-3 md:pt-0"
+                  style={{ borderColor: 'var(--color-border)' }}
+                >
+                  <div>{renderStateBadge(cap.state)}</div>
 
                   <button
                     id={`jarvis-btn-configure-${cap.id}`}
                     onClick={() => handleConfigure(cap)}
                     disabled={isConfiguring}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-zinc-600 text-zinc-200 hover:text-white rounded-lg text-xs font-semibold transition active:scale-95 disabled:opacity-50 cursor-pointer shadow-sm"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     {isConfiguring ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+                      <Sliders className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
                     )}
-                    <span>[CONFIGURER]</span>
+                    <span>Configurer</span>
                   </button>
                 </div>
               </div>
@@ -385,12 +485,21 @@ export function JarvisDeviceAccess({ onClose, isModal = false }: JarvisDeviceAcc
       </div>
 
       {/* Security Notice Footer */}
-      <div className="p-4 bg-zinc-900/40 border border-zinc-800 rounded-xl flex items-start gap-3 text-xs text-zinc-400">
-        <ShieldCheck className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+      <div
+        className="p-4 rounded-xl flex items-start gap-3 text-xs"
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          color: 'var(--color-text-secondary)',
+        }}
+      >
+        <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--color-accent)' }} />
         <div className="space-y-1">
-          <div className="font-semibold text-zinc-300">Architecture de Sécurité & Respect Strict des Permissions</div>
+          <div className="font-semibold" style={{ color: 'var(--color-text)' }}>
+            Architecture de sécurité & respect strict des permissions
+          </div>
           <p>
-            JARVIS vérifie dynamiquement l&apos;état matériel et logiciel de chaque API Android sans jamais utiliser de variables fictives. Toute commande nécessitant un accès non accordé refusera l&apos;exécution et vous guidera vers l&apos;écran officiel des paramètres Android correspondants.
+            Le système vérifie dynamiquement l&apos;état matériel et logiciel de chaque API Android sans utiliser de valeurs fictives. Toute commande nécessitant un accès non accordé refusera l&apos;exécution et vous guidera vers l&apos;écran officiel des paramètres Android correspondants.
           </p>
         </div>
       </div>

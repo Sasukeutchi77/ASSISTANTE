@@ -668,51 +668,21 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
         className="absolute inset-0 w-full h-full pointer-events-none"
       />
 
-      {/* Futuristic Sci-Fi State Badge */}
-      <div className="absolute bottom-2 left-1/2 transform -translate-x-1/2 flex items-center gap-2 pointer-events-none z-10 whitespace-nowrap">
-        <div className="px-3 py-1 rounded-full bg-slate-950/80 border border-cyan-500/40 backdrop-blur-md flex items-center gap-2 shadow-[0_0_15px_rgba(6,182,212,0.3)]">
-          <span
-            className={`w-2 h-2 rounded-full ${
-              telemetry.state === 'appearing'
-                ? 'bg-amber-400 animate-ping'
-                : telemetry.state === 'listening'
-                ? 'bg-cyan-400 animate-pulse'
-                : telemetry.state === 'thinking'
-                ? 'bg-amber-400 animate-spin'
-                : telemetry.state === 'speaking'
-                ? 'bg-blue-400 animate-bounce'
-                : telemetry.state === 'disappearing'
-                ? 'bg-rose-400 animate-pulse'
-                : 'bg-emerald-400'
-            }`}
-          />
-          <span className="text-[10px] font-mono font-bold tracking-widest text-cyan-300 uppercase">
-            {telemetry.state === 'appearing' && 'ÉTAT 1 : APPARITION'}
-            {telemetry.state === 'idle' && 'ÉTAT 2 : VEILLE HOLOGRAPHIQUE'}
-            {telemetry.state === 'listening' && 'ÉTAT 3 : ÉCOUTE ACTIVE'}
-            {telemetry.state === 'thinking' && 'ÉTAT 4 : RÉFLEXION NEURONALE'}
-            {telemetry.state === 'speaking' && 'ÉTAT 5 : PAROLE AUDIO-RÉACTIVE'}
-            {telemetry.state === 'disappearing' && 'ÉTAT 6 : FIN / DÉSACTIVATION'}
-            {telemetry.state === 'hidden' && 'HOLOGRAPHIC OFFLINE'}
+      {/* Restrained State Caption */}
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-none z-10 whitespace-nowrap">
+        <div className="px-3 py-1 rounded-md bg-slate-950/75 border border-slate-800/90 backdrop-blur-sm flex items-center gap-2">
+          <span className="text-[11px] font-medium tracking-tight text-slate-200">
+            {telemetry.state === 'appearing' && 'Initialisation'}
+            {telemetry.state === 'idle' && 'En veille'}
+            {telemetry.state === 'listening' && 'Écoute active'}
+            {telemetry.state === 'thinking' && 'Analyse en cours'}
+            {telemetry.state === 'speaking' && 'Synthèse vocale'}
+            {telemetry.state === 'disappearing' && 'Mise en veille'}
+            {telemetry.state === 'hidden' && 'Inactif'}
           </span>
-          {telemetry.state === 'speaking' && telemetry.energyLevel && telemetry.energyLevel !== 'SILENCE' && (
-            <span
-              className={`text-[8px] font-mono px-1.5 py-0.5 rounded font-bold border ${
-                telemetry.energyLevel === 'PEAK'
-                  ? 'bg-red-950/80 text-red-300 border-red-500 animate-pulse'
-                  : telemetry.energyLevel === 'HIGH'
-                  ? 'bg-amber-950/80 text-amber-300 border-amber-500'
-                  : telemetry.energyLevel === 'MEDIUM'
-                  ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500'
-                  : 'bg-slate-900/80 text-slate-300 border-slate-700'
-              }`}
-            >
-              LEVEL: {telemetry.energyLevel}
-            </span>
-          )}
           {telemetry.autoDegraded && (
-            <span className="text-[8px] font-mono text-amber-400 bg-amber-950/60 px-1 rounded border border-amber-500/40">
-              OPTIMISATION ANDROID
+            <span className="text-[10px] font-mono text-amber-300">
+              · Éco
             </span>
           )}
         </div>

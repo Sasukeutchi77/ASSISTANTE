@@ -14,16 +14,16 @@ export function ResearchTimeline({ traces, isLive }: Props) {
   if (!traces || traces.length === 0) return null;
 
   return (
-    <div className="mb-4 rounded-xl border border-cyan-500/20 bg-cyan-950/10 p-3 text-xs">
+    <div className="mb-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 text-xs">
       <div 
         onClick={() => setCollapsed(!collapsed)}
-        className="flex items-center justify-between cursor-pointer font-medium text-cyan-300"
+        className="flex items-center justify-between cursor-pointer font-medium text-[var(--color-text)]"
       >
         <div className="flex items-center gap-2">
-          <Globe className="w-4 h-4 text-cyan-400" />
-          <span>Décomposition & Recherches en direct ({traces.length})</span>
+          <Globe className="w-4 h-4 text-[var(--color-accent)]" />
+          <span>Décomposition & Recherches ({traces.length})</span>
         </div>
-        <button className="text-cyan-400 hover:text-cyan-200">
+        <button className="text-[var(--color-text-secondary)] hover:text-[var(--color-text)]">
           {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
         </button>
       </div>
@@ -35,28 +35,28 @@ export function ResearchTimeline({ traces, isLive }: Props) {
             return (
               <div 
                 key={trace.id} 
-                className="p-2 rounded-lg bg-slate-900/80 border border-slate-800 flex items-start gap-2.5"
+                className="p-2.5 rounded-lg bg-[var(--color-bg-secondary)] border border-[var(--color-border)] flex items-start gap-2.5"
               >
                 <div className="mt-0.5">
                   {isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 text-[var(--color-accent)] animate-spin" />
                   ) : (
-                    <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-200 truncate">
+                    <span className="font-semibold text-[var(--color-text)] truncate">
                       {trace.query}
                     </span>
                     {trace.numHits !== undefined && (
-                      <span className="text-[10px] text-cyan-400 shrink-0 font-mono">
+                      <span className="text-[10px] text-[var(--color-accent)] shrink-0 font-mono tabular-nums">
                         {trace.numHits} sources
                       </span>
                     )}
                   </div>
                   {trace.topTitles && trace.topTitles.length > 0 && (
-                    <ul className="mt-1 space-y-0.5 text-[11px] text-slate-400 list-disc list-inside">
+                    <ul className="mt-1 space-y-0.5 text-[11px] text-[var(--color-text-secondary)] list-disc list-inside">
                       {trace.topTitles.slice(0, 2).map((t, idx) => (
                         <li key={idx} className="truncate">{t}</li>
                       ))}

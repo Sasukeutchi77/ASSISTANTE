@@ -7,7 +7,6 @@ import {
   Edit2,
   Shield,
   Clock,
-  Sparkles,
   CheckCircle2,
   Heart,
   Cpu,
@@ -37,7 +36,7 @@ const TIERS: { id: MemoryTier | 'ALL'; label: string; icon: React.ComponentType<
   { id: 'user_preferences', label: 'Préférences & Habitudes', icon: Heart },
   { id: 'project', label: 'Mémoire Projets', icon: FolderGit2 },
   { id: 'long_term', label: 'Long-Term Memory', icon: Brain },
-  { id: 'semantic', label: 'Mémoire Sémantique', icon: Sparkles },
+  { id: 'semantic', label: 'Mémoire Sémantique', icon: Search },
   { id: 'short_term', label: 'Short-Term / Session', icon: Clock },
   { id: 'temporary', label: 'Mémoire Temporaire', icon: Zap },
 ];
@@ -236,40 +235,51 @@ export function MemoryPage() {
       )}
 
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/60 border border-cyan-500/20 p-6 rounded-2xl backdrop-blur-xl shadow-xl shadow-cyan-950/20">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shadow-inner">
-            <Brain size={30} className="animate-pulse" />
+      <div
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-xl"
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+        }}
+      >
+        <div className="flex items-center gap-3.5">
+          <div
+            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-accent)',
+            }}
+          >
+            <Brain size={22} />
           </div>
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl font-bold tracking-tight text-white">
-                JARVIS Long-Term Memory System
-              </h1>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono border border-cyan-500/30">
-                Phase 7 • Multi-Layer Memory Engine
-              </span>
-            </div>
-            <p className="text-sm text-neutral-400 mt-1">
-              Mémoire sémantique locale, rétention des préférences, contexte projet et autorité explicite sans enregistrement automatique intrusif.
+            <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
+              Mémoire contextuelle
+            </h1>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              Préférences, contexte de projet et faits mémorisés localement
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={handleToggleSystem}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
-              systemEnabled
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30'
-                : 'bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20'
-            }`}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: systemEnabled ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)',
+              border: `1px solid ${systemEnabled ? 'var(--color-accent)' : 'var(--color-border)'}`,
+              color: systemEnabled ? 'var(--color-accent)' : 'var(--color-error)',
+            }}
           >
-            <Activity size={16} />
-            {systemEnabled ? 'Mémoire Active' : 'Mémoire En Pause'}
+            <Activity size={14} />
+            {systemEnabled ? 'Mémoire active' : 'Mémoire en pause'}
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setEditingEntry(null);
               setModalTitle('');
@@ -280,83 +290,73 @@ export function MemoryPage() {
               setModalEncrypted(false);
               setShowAddModal(true);
             }}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-sm transition-all shadow-lg shadow-cyan-500/25"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--color-accent)',
+              color: 'var(--color-on-accent)',
+            }}
           >
-            <Plus size={16} />
-            Ajouter un Souvenir
+            <Plus size={14} />
+            Ajouter un souvenir
           </button>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-neutral-800 gap-2">
-        <button
-          onClick={() => setActiveTab('memories')}
-          className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-all ${
-            activeTab === 'memories'
-              ? 'border-cyan-400 text-cyan-300 bg-cyan-500/5'
-              : 'border-transparent text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <Brain size={16} />
-          Registre Mémoriel ({memories.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('projects')}
-          className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-all ${
-            activeTab === 'projects'
-              ? 'border-cyan-400 text-cyan-300 bg-cyan-500/5'
-              : 'border-transparent text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <FolderGit2 size={16} />
-          Mémoire Projets ({projects.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('tester')}
-          className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-all ${
-            activeTab === 'tester'
-              ? 'border-cyan-400 text-cyan-300 bg-cyan-500/5'
-              : 'border-transparent text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <Terminal size={16} />
-          Simulateur Vocal & Commandes Clés
-        </button>
-
-        <button
-          onClick={() => setActiveTab('stats')}
-          className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-all ${
-            activeTab === 'stats'
-              ? 'border-cyan-400 text-cyan-300 bg-cyan-500/5'
-              : 'border-transparent text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <Cpu size={16} />
-          Télémétrie & Architecture Vectorielle
-        </button>
+      <div className="flex gap-2 overflow-x-auto" style={{ borderBottom: '1px solid var(--color-border)' }}>
+        {[
+          { id: 'memories', label: `Registre mémoriel (${memories.length})`, icon: Brain },
+          { id: 'projects', label: `Mémoire projets (${projects.length})`, icon: FolderGit2 },
+          { id: 'tester', label: 'Simulateur vocal', icon: Terminal },
+          { id: 'stats', label: 'Architecture & statistiques', icon: Cpu },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as any)}
+              className="flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer"
+              style={{
+                borderColor: active ? 'var(--color-accent)' : 'transparent',
+                color: active ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+              }}
+            >
+              <Icon size={15} />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: MEMORIES EXPLORER */}
       {activeTab === 'memories' && (
         <div className="space-y-6">
           {/* Controls: Tiers & Categories Filter */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
             {/* Search Input */}
             <div className="md:col-span-6 relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" size={18} />
+              <Search
+                className="absolute left-3.5 top-1/2 -translate-y-1/2"
+                size={16}
+                style={{ color: 'var(--color-text-tertiary)' }}
+              />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Recherche sémantique vectorielle (ex: 'café', 'code', 'sécurité', 'briefing')..."
-                className="w-full pl-10 pr-4 py-2.5 bg-neutral-900 border border-neutral-800 focus:border-cyan-500 rounded-xl text-sm text-white placeholder-neutral-500 focus:outline-none transition-colors"
+                placeholder="Recherche sémantique (ex: 'café', 'code', 'sécurité')..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg text-sm focus:outline-none transition-colors"
+                style={{
+                  backgroundColor: 'var(--color-input-bg)',
+                  border: '1px solid var(--color-input-border)',
+                  color: 'var(--color-text)',
+                }}
               />
               {isSearching && (
                 <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
-                  <RefreshCw size={16} className="animate-spin text-cyan-400" />
+                  <RefreshCw size={15} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
                 </div>
               )}
             </div>
@@ -366,7 +366,12 @@ export function MemoryPage() {
               <select
                 value={selectedTier}
                 onChange={(e) => setSelectedTier(e.target.value as any)}
-                className="w-full px-3 py-2.5 bg-neutral-900 border border-neutral-800 focus:border-cyan-500 rounded-xl text-sm text-white focus:outline-none"
+                className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--color-input-bg)',
+                  border: '1px solid var(--color-input-border)',
+                  color: 'var(--color-text)',
+                }}
               >
                 {TIERS.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -381,7 +386,12 @@ export function MemoryPage() {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value as any)}
-                className="w-full px-3 py-2.5 bg-neutral-900 border border-neutral-800 focus:border-cyan-500 rounded-xl text-sm text-white focus:outline-none"
+                className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--color-input-bg)',
+                  border: '1px solid var(--color-input-border)',
+                  color: 'var(--color-text)',
+                }}
               >
                 {CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -394,14 +404,21 @@ export function MemoryPage() {
 
           {/* Semantic Results Indicator */}
           {semanticResults && (
-            <div className="flex items-center justify-between px-4 py-2.5 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-xs text-cyan-300">
+            <div
+              className="flex items-center justify-between px-4 py-2.5 rounded-lg text-xs"
+              style={{
+                backgroundColor: 'var(--color-accent-subtle)',
+                border: '1px solid var(--color-accent)',
+                color: 'var(--color-accent)',
+              }}
+            >
               <span className="flex items-center gap-2">
-                <Sparkles size={14} className="text-cyan-400" />
-                Index Sémantique : {semanticResults.length} souvenir(s) corrélé(s) pour « {searchQuery} »
+                <Search size={14} />
+                Index sémantique : {semanticResults.length} souvenir(s) corrélé(s) pour « {searchQuery} »
               </span>
               <button
                 onClick={() => setSearchQuery('')}
-                className="text-cyan-400 hover:text-cyan-200 underline font-medium"
+                className="underline font-medium cursor-pointer"
               >
                 Réinitialiser la recherche
               </button>
@@ -411,11 +428,16 @@ export function MemoryPage() {
           {/* Memories Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {displayedEntries.length === 0 ? (
-              <div className="md:col-span-2 text-center py-16 bg-neutral-900/50 border border-neutral-800 rounded-2xl">
-                <Brain className="w-12 h-12 text-neutral-600 mx-auto mb-3" />
-                <h3 className="text-base font-semibold text-neutral-300">Aucun souvenir trouvé</h3>
-                <p className="text-xs text-neutral-500 mt-1 max-w-sm mx-auto">
-                  Demandez à JARVIS vocalement <span className="text-cyan-400">« JARVIS, retiens ceci »</span> ou ajoutez-en manuellement.
+              <div
+                className="md:col-span-2 text-center py-14 rounded-xl"
+                style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+              >
+                <Brain className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--color-text-tertiary)' }} />
+                <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+                  Aucun souvenir trouvé
+                </h3>
+                <p className="text-xs mt-1 max-w-sm mx-auto" style={{ color: 'var(--color-text-secondary)' }}>
+                  Demandez vocalement « retiens ceci » ou ajoutez-en un manuellement.
                 </p>
               </div>
             ) : (
@@ -424,31 +446,47 @@ export function MemoryPage() {
                 return (
                   <div
                     key={entry.id}
-                    className="p-5 bg-neutral-900/70 border border-neutral-800 hover:border-cyan-500/40 transition-all rounded-2xl space-y-3 relative group shadow-md"
+                    className="p-5 rounded-xl space-y-3 relative group transition-colors"
+                    style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
                   >
                     {/* Header */}
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                          <span
+                            className="text-[11px] font-semibold px-2 py-0.5 rounded-md"
+                            style={{
+                              backgroundColor: 'var(--color-accent-subtle)',
+                              color: 'var(--color-accent)',
+                              border: '1px solid var(--color-border)',
+                            }}
+                          >
                             {entry.category}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded-md bg-neutral-800 text-neutral-400 font-mono">
+                          <span
+                            className="text-[11px] px-2 py-0.5 rounded-md font-mono"
+                            style={{
+                              backgroundColor: 'var(--color-bg-secondary)',
+                              color: 'var(--color-text-secondary)',
+                            }}
+                          >
                             {entry.tier}
                           </span>
                           {entry.isEncrypted && (
-                            <span className="text-xs flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            <span className="text-[11px] flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
                               <Shield size={11} /> Chiffré
                             </span>
                           )}
                           {semanticScore !== undefined && (
-                            <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
                               Score: {(semanticScore * 100).toFixed(0)}%
                             </span>
                           )}
                         </div>
                         {entry.title && (
-                          <h4 className="text-sm font-semibold text-white mt-1.5">{entry.title}</h4>
+                          <h4 className="text-sm font-semibold mt-1.5" style={{ color: 'var(--color-text)' }}>
+                            {entry.title}
+                          </h4>
                         )}
                       </div>
 
@@ -465,14 +503,16 @@ export function MemoryPage() {
                             setModalTags(entry.tags.join(', '));
                             setShowAddModal(true);
                           }}
-                          className="p-1.5 hover:bg-neutral-800 text-neutral-400 hover:text-cyan-300 rounded-lg transition-colors"
+                          className="p-1.5 rounded-lg transition-colors cursor-pointer"
+                          style={{ color: 'var(--color-text-secondary)' }}
                           title="Modifier"
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={() => handleDelete(entry.id)}
-                          className="p-1.5 hover:bg-red-500/10 text-neutral-400 hover:text-red-400 rounded-lg transition-colors"
+                          className="p-1.5 hover:bg-red-500/10 hover:text-red-500 rounded-lg transition-colors cursor-pointer"
+                          style={{ color: 'var(--color-text-secondary)' }}
                           title="Supprimer"
                         >
                           <Trash2 size={14} />
@@ -481,20 +521,30 @@ export function MemoryPage() {
                     </div>
 
                     {/* Content */}
-                    <p className="text-sm text-neutral-300 leading-relaxed bg-black/20 p-3 rounded-xl border border-white/5 font-sans">
+                    <p
+                      className="text-sm leading-relaxed p-3 rounded-lg font-sans"
+                      style={{
+                        backgroundColor: 'var(--color-bg-secondary)',
+                        border: '1px solid var(--color-border-subtle)',
+                        color: 'var(--color-text)',
+                      }}
+                    >
                       {entry.content}
                     </p>
 
                     {/* Footer & Meta */}
-                    <div className="flex items-center justify-between text-xs text-neutral-500 pt-1">
+                    <div
+                      className="flex items-center justify-between text-xs pt-1"
+                      style={{ color: 'var(--color-text-tertiary)' }}
+                    >
                       <div className="flex items-center gap-2 flex-wrap">
                         {entry.tags.map((tag) => (
-                          <span key={tag} className="text-neutral-400 hover:text-cyan-400">
+                          <span key={tag} style={{ color: 'var(--color-text-secondary)' }}>
                             #{tag}
                           </span>
                         ))}
                       </div>
-                      <span>
+                      <span className="tabular-nums">
                         {new Date(entry.createdAt).toLocaleDateString('fr-FR', {
                           day: 'numeric',
                           month: 'short',
@@ -513,7 +563,7 @@ export function MemoryPage() {
           <div className="flex justify-end pt-4">
             <button
               onClick={() => setShowClearConfirm(true)}
-              className="text-xs text-red-400/80 hover:text-red-400 flex items-center gap-1.5 transition-colors"
+              className="text-xs text-red-500 hover:underline flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Trash2 size={13} />
               Purger l'ensemble de la mémoire locale
@@ -525,36 +575,51 @@ export function MemoryPage() {
       {/* TAB 2: PROJECTS MEMORY */}
       {activeTab === 'projects' && (
         <div className="space-y-6">
-          <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl p-6 space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <FolderGit2 className="text-cyan-400" size={20} />
-                  Mémoire de Contexte Projet
-                </h2>
-                <p className="text-xs text-neutral-400 mt-1">
-                  Synthèse structurée des objectifs, choix d'architecture et décisions clés retenues par JARVIS pour vos projets.
-                </p>
-              </div>
+          <div
+            className="rounded-xl p-6 space-y-6"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <div>
+              <h2 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                <FolderGit2 style={{ color: 'var(--color-accent)' }} size={18} />
+                Mémoire de contexte projet
+              </h2>
+              <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+                Synthèse structurée des objectifs, choix d'architecture et décisions clés retenues pour vos projets.
+              </p>
             </div>
 
             {projects.map((proj) => (
-              <div key={proj.projectId} className="space-y-5 border-t border-neutral-800 pt-5">
+              <div
+                key={proj.projectId}
+                className="space-y-5 pt-5"
+                style={{ borderTop: '1px solid var(--color-border)' }}
+              >
                 <div>
-                  <h3 className="text-base font-semibold text-cyan-300">{proj.projectName}</h3>
-                  <p className="text-sm text-neutral-300 mt-1 italic">{proj.description}</p>
+                  <h3 className="text-base font-semibold" style={{ color: 'var(--color-accent)' }}>
+                    {proj.projectName}
+                  </h3>
+                  <p className="text-sm mt-1 italic" style={{ color: 'var(--color-text-secondary)' }}>
+                    {proj.description}
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Highlights */}
-                  <div className="p-4 bg-neutral-950/60 border border-neutral-800 rounded-xl space-y-2">
-                    <h4 className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Cpu size={14} /> Piliers d'Architecture
+                  <div
+                    className="p-4 rounded-xl space-y-2"
+                    style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                  >
+                    <h4
+                      className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5"
+                      style={{ color: 'var(--color-accent)' }}
+                    >
+                      <Cpu size={14} /> Piliers d'architecture
                     </h4>
-                    <ul className="space-y-1.5 text-xs text-neutral-300">
+                    <ul className="space-y-1.5 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                       {proj.architectureHighlights.map((h, i) => (
                         <li key={i} className="flex items-start gap-2">
-                          <span className="text-cyan-400">•</span>
+                          <span style={{ color: 'var(--color-accent)' }}>•</span>
                           <span>{h}</span>
                         </li>
                       ))}
@@ -562,14 +627,17 @@ export function MemoryPage() {
                   </div>
 
                   {/* Milestones */}
-                  <div className="p-4 bg-neutral-950/60 border border-neutral-800 rounded-xl space-y-2">
-                    <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Activity size={14} /> Jalons & Progression
+                  <div
+                    className="p-4 rounded-xl space-y-2"
+                    style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                  >
+                    <h4 className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Activity size={14} /> Jalons & progression
                     </h4>
-                    <ul className="space-y-1.5 text-xs text-neutral-300">
+                    <ul className="space-y-1.5 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                       {proj.activeMilestones.map((m, i) => (
                         <li key={i} className="flex items-start gap-2">
-                          <span className="text-amber-400">•</span>
+                          <span className="text-amber-500">•</span>
                           <span>{m}</span>
                         </li>
                       ))}
@@ -578,14 +646,17 @@ export function MemoryPage() {
                 </div>
 
                 {/* Key Decisions */}
-                <div className="p-4 bg-neutral-950/60 border border-neutral-800 rounded-xl space-y-2">
-                  <h4 className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck size={14} /> Décisions Clés & Règles Invariables
+                <div
+                  className="p-4 rounded-xl space-y-2"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                >
+                  <h4 className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck size={14} /> Décisions clés & règles invariables
                   </h4>
-                  <ul className="space-y-1.5 text-xs text-neutral-300">
+                  <ul className="space-y-1.5 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                     {proj.keyDecisions.map((d, i) => (
                       <li key={i} className="flex items-start gap-2">
-                        <span className="text-emerald-400">•</span>
+                        <span className="text-emerald-500">•</span>
                         <span>{d}</span>
                       </li>
                     ))}
@@ -594,11 +665,18 @@ export function MemoryPage() {
 
                 {/* Stack */}
                 <div className="flex items-center gap-2 flex-wrap text-xs">
-                  <span className="text-neutral-400 font-semibold">Technologies :</span>
+                  <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+                    Technologies :
+                  </span>
                   {proj.techStack.map((tech) => (
                     <span
                       key={tech}
-                      className="px-2.5 py-1 rounded-md bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 font-mono"
+                      className="px-2.5 py-1 rounded-md font-mono"
+                      style={{
+                        backgroundColor: 'var(--color-accent-subtle)',
+                        color: 'var(--color-accent)',
+                        border: '1px solid var(--color-border)',
+                      }}
                     >
                       {tech}
                     </span>
@@ -613,53 +691,80 @@ export function MemoryPage() {
       {/* TAB 3: VOICE COMMANDS SIMULATOR & TESTER */}
       {activeTab === 'tester' && (
         <div className="space-y-6">
-          <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl p-6 space-y-6">
+          <div
+            className="rounded-xl p-6 space-y-6"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Terminal className="text-cyan-400" size={20} />
-                Simulateur de Commandes Mémorielles Explicites
+              <h2 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                <Terminal style={{ color: 'var(--color-accent)' }} size={18} />
+                Simulateur de commandes mémorielles explicites
               </h2>
-              <p className="text-xs text-neutral-400 mt-1">
+              <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
                 Testez les commandes vocales de mémorisation, d'oubli sélectif et de rappel de connaissances.
               </p>
             </div>
 
             {/* Presets */}
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+              <span
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
                 Exemples de commandes supportées :
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 <button
                   onClick={() => handleExecuteVoiceCommand('JARVIS, retiens ceci : je préfère coder en TypeScript strict')}
-                  className="p-3 bg-neutral-950 border border-neutral-800 hover:border-cyan-500/50 rounded-xl text-left text-xs text-cyan-300 hover:text-cyan-200 transition-colors"
+                  className="p-3 rounded-lg text-left text-xs transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-accent)',
+                  }}
                 >
-                  <span className="font-bold block mb-1">« Retiens ceci »</span>
-                  « JARVIS, retiens ceci : je préfère coder en TypeScript strict »
+                  <span className="font-semibold block mb-1">« Retiens ceci »</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>
+                    « retiens ceci : je préfère coder en TypeScript strict »
+                  </span>
                 </button>
 
                 <button
                   onClick={() => handleExecuteVoiceCommand('Qu\'est-ce que tu sais sur mon projet ?')}
-                  className="p-3 bg-neutral-950 border border-neutral-800 hover:border-cyan-500/50 rounded-xl text-left text-xs text-cyan-300 hover:text-cyan-200 transition-colors"
+                  className="p-3 rounded-lg text-left text-xs transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-accent)',
+                  }}
                 >
-                  <span className="font-bold block mb-1">« Mon projet »</span>
-                  « Qu'est-ce que tu sais sur mon projet ? »
+                  <span className="font-semibold block mb-1">« Mon projet »</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>
+                    « Qu'est-ce que tu sais sur mon projet ? »
+                  </span>
                 </button>
 
                 <button
                   onClick={() => handleExecuteVoiceCommand('Quelles sont mes préférences ?')}
-                  className="p-3 bg-neutral-950 border border-neutral-800 hover:border-cyan-500/50 rounded-xl text-left text-xs text-cyan-300 hover:text-cyan-200 transition-colors"
+                  className="p-3 rounded-lg text-left text-xs transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-accent)',
+                  }}
                 >
-                  <span className="font-bold block mb-1">« Mes préférences »</span>
-                  « Quelles sont mes préférences et habitudes ? »
+                  <span className="font-semibold block mb-1">« Mes préférences »</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>
+                    « Quelles sont mes préférences et habitudes ? »
+                  </span>
                 </button>
 
                 <button
                   onClick={() => handleExecuteVoiceCommand('JARVIS, oublie ceci : TypeScript strict')}
-                  className="p-3 bg-neutral-950 border border-neutral-800 hover:border-red-500/50 rounded-xl text-left text-xs text-red-300 hover:text-red-200 transition-colors"
+                  className="p-3 rounded-lg text-left text-xs border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300 transition-colors cursor-pointer"
                 >
-                  <span className="font-bold block mb-1">« Oublie ceci »</span>
-                  « JARVIS, oublie ceci : TypeScript strict »
+                  <span className="font-semibold block mb-1">« Oublie ceci »</span>
+                  « oublie ceci : TypeScript strict »
                 </button>
               </div>
             </div>
@@ -671,13 +776,19 @@ export function MemoryPage() {
                 value={testVoiceQuery}
                 onChange={(e) => setTestVoiceQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleExecuteVoiceCommand()}
-                placeholder="Entrez une commande vocale (ex: 'JARVIS, retiens que mon mot de passe wifi est Secur3...')"
-                className="flex-1 px-4 py-3 bg-neutral-950 border border-neutral-800 focus:border-cyan-500 rounded-xl text-sm text-white placeholder-neutral-500 focus:outline-none font-mono"
+                placeholder="Entrez une commande vocale..."
+                className="flex-1 px-4 py-2.5 rounded-lg text-sm focus:outline-none font-mono"
+                style={{
+                  backgroundColor: 'var(--color-input-bg)',
+                  border: '1px solid var(--color-input-border)',
+                  color: 'var(--color-text)',
+                }}
               />
               <button
                 onClick={() => handleExecuteVoiceCommand()}
                 disabled={isExecutingCommand || !testVoiceQuery.trim()}
-                className="px-6 py-3 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-black font-semibold text-sm rounded-xl transition-all flex items-center gap-2"
+                className="px-5 py-2.5 disabled:opacity-50 font-medium text-sm rounded-lg transition-opacity hover:opacity-90 flex items-center gap-2 cursor-pointer"
+                style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 {isExecutingCommand ? <RefreshCw size={16} className="animate-spin" /> : <Zap size={16} />}
                 Exécuter
@@ -686,24 +797,34 @@ export function MemoryPage() {
 
             {/* Response Preview */}
             {testVoiceResponse && (
-              <div className="p-5 bg-neutral-950 border border-cyan-500/30 rounded-2xl space-y-4 animate-fade-in">
-                <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+              <div
+                className="p-5 rounded-xl space-y-4"
+                style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-accent)' }}
+              >
+                <div
+                  className="flex items-center justify-between pb-3 flex-wrap gap-2"
+                  style={{ borderBottom: '1px solid var(--color-border)' }}
+                >
                   <div className="flex items-center gap-2">
                     <span
-                      className={`w-2.5 h-2.5 rounded-full ${
-                        testVoiceResponse.success ? 'bg-emerald-400' : 'bg-red-400'
+                      className={`w-2 h-2 rounded-full ${
+                        testVoiceResponse.success ? 'bg-emerald-500' : 'bg-red-500'
                       }`}
                     />
-                    <span className="text-xs font-bold uppercase tracking-wider text-neutral-300">
-                      Action Résolue : <span className="text-cyan-400">{testVoiceResponse.action}</span>
+                    <span
+                      className="text-xs font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--color-text-secondary)' }}
+                    >
+                      Action résolue :{' '}
+                      <span style={{ color: 'var(--color-accent)' }}>{testVoiceResponse.action}</span>
                     </span>
                   </div>
-                  <span className="text-xs text-neutral-500 font-mono">
-                    Spoken: « {testVoiceResponse.spokenSummary} »
+                  <span className="text-xs font-mono" style={{ color: 'var(--color-text-tertiary)' }}>
+                    Vocal : « {testVoiceResponse.spokenSummary} »
                   </span>
                 </div>
 
-                <div className="prose prose-invert max-w-none text-sm text-neutral-200 whitespace-pre-wrap font-sans">
+                <div className="text-sm whitespace-pre-wrap font-sans" style={{ color: 'var(--color-text)' }}>
                   {testVoiceResponse.message}
                 </div>
               </div>
@@ -716,35 +837,78 @@ export function MemoryPage() {
       {activeTab === 'stats' && stats && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-1">
-              <span className="text-xs text-neutral-400">Total Souvenirs</span>
-              <p className="text-2xl font-bold text-white font-mono">{stats.totalCount}</p>
+            <div
+              className="p-5 rounded-xl space-y-1"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                Total souvenirs
+              </span>
+              <p className="text-2xl font-semibold tabular-nums font-mono" style={{ color: 'var(--color-text)' }}>
+                {stats.totalCount}
+              </p>
             </div>
-            <div className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-1">
-              <span className="text-xs text-neutral-400">Mémorisés Explicitement</span>
-              <p className="text-2xl font-bold text-cyan-400 font-mono">{stats.explicitCount}</p>
+            <div
+              className="p-5 rounded-xl space-y-1"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                Mémorisés explicitement
+              </span>
+              <p className="text-2xl font-semibold tabular-nums font-mono" style={{ color: 'var(--color-accent)' }}>
+                {stats.explicitCount}
+              </p>
             </div>
-            <div className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-1">
-              <span className="text-xs text-neutral-400">Chiffrés Sécurisés</span>
-              <p className="text-2xl font-bold text-emerald-400 font-mono">{stats.encryptedCount}</p>
+            <div
+              className="p-5 rounded-xl space-y-1"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                Chiffrés sécurisés
+              </span>
+              <p className="text-2xl font-semibold tabular-nums font-mono text-emerald-500">
+                {stats.encryptedCount}
+              </p>
             </div>
-            <div className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-1">
-              <span className="text-xs text-neutral-400">Utilisation Stockage</span>
-              <p className="text-2xl font-bold text-indigo-400 font-mono">{stats.storageUsageKb} Ko</p>
+            <div
+              className="p-5 rounded-xl space-y-1"
+              style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+            >
+              <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                Utilisation stockage
+              </span>
+              <p className="text-2xl font-semibold tabular-nums font-mono text-indigo-500 dark:text-indigo-400">
+                {stats.storageUsageKb} Ko
+              </p>
             </div>
           </div>
 
           {/* Architecture Breakdown */}
-          <div className="p-6 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-4">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Layers className="text-cyan-400" size={16} />
-              Paliers de Mémoire JARVIS (Memory Tiers)
+          <div
+            className="p-6 rounded-xl space-y-4"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <h3
+              className="text-sm font-semibold uppercase tracking-wider flex items-center gap-2"
+              style={{ color: 'var(--color-text)' }}
+            >
+              <Layers style={{ color: 'var(--color-accent)' }} size={16} />
+              Paliers de mémoire
             </h3>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {Object.entries(stats.byTier).map(([tier, count]) => (
-                <div key={tier} className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl flex items-center justify-between">
-                  <span className="text-xs font-mono text-neutral-300">{tier}</span>
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400">
+                <div
+                  key={tier}
+                  className="p-3.5 rounded-lg flex items-center justify-between"
+                  style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                >
+                  <span className="text-xs font-mono" style={{ color: 'var(--color-text)' }}>
+                    {tier}
+                  </span>
+                  <span
+                    className="text-xs font-semibold px-2 py-0.5 rounded tabular-nums"
+                    style={{ backgroundColor: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
+                  >
                     {count}
                   </span>
                 </div>
@@ -752,20 +916,26 @@ export function MemoryPage() {
             </div>
           </div>
 
-          <div className="p-6 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-4">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Cpu className="text-cyan-400" size={16} />
-              Moteur Vectoriel Sémantique
+          <div
+            className="p-6 rounded-xl space-y-3"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <h3
+              className="text-sm font-semibold uppercase tracking-wider flex items-center gap-2"
+              style={{ color: 'var(--color-text)' }}
+            >
+              <Cpu style={{ color: 'var(--color-accent)' }} size={16} />
+              Moteur vectoriel sémantique
             </h3>
-            <div className="text-xs text-neutral-300 space-y-2">
+            <div className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
               <p>
-                - <strong>Backend Actif</strong> : <code className="text-cyan-400">{stats.vectorBackend}</code>
+                - <strong>Backend actif</strong> : <code style={{ color: 'var(--color-accent)' }}>{stats.vectorBackend}</code>
               </p>
               <p>
                 - <strong>Algorithme</strong> : Vecteurs denses 64D unit-normalized, hachage trigrammes contextuels + Similarité Cosinus instantanée.
               </p>
               <p>
-                - <strong>Garantie de Confidentialité</strong> : Zéro exfiltration cloud sans consentement. Indexation et purge en temps réel sur l'appareil.
+                - <strong>Garantie de confidentialité</strong> : Zéro exfiltration cloud sans consentement. Indexation et purge en temps réel sur l'appareil.
               </p>
             </div>
           </div>
@@ -774,32 +944,49 @@ export function MemoryPage() {
 
       {/* MODAL: ADD / EDIT MEMORY */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-neutral-900 border border-neutral-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Brain size={20} className="text-cyan-400" />
-              {editingEntry ? 'Modifier le Souvenir' : 'Nouveau Souvenir Explicite'}
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className="w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <h2 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+              <Brain size={18} style={{ color: 'var(--color-accent)' }} />
+              {editingEntry ? 'Modifier le souvenir' : 'Nouveau souvenir explicite'}
             </h2>
 
             <form onSubmit={handleSaveEntry} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-neutral-400 mb-1">Titre (Optionnel)</label>
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                  Titre (optionnel)
+                </label>
                 <input
                   type="text"
                   value={modalTitle}
                   onChange={(e) => setModalTitle(e.target.value)}
                   placeholder="Ex : Préférence de synthèse vocale"
-                  className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-neutral-400 mb-1">Palier Mémoriel</label>
+                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                    Palier mémoriel
+                  </label>
                   <select
                     value={modalTier}
                     onChange={(e) => setModalTier(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500"
+                    className="w-full px-3 py-2 rounded-lg text-xs focus:outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     {TIERS.filter((t) => t.id !== 'ALL').map((t) => (
                       <option key={t.id} value={t.id}>
@@ -810,11 +997,18 @@ export function MemoryPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-neutral-400 mb-1">Catégorie</label>
+                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                    Catégorie
+                  </label>
                   <select
                     value={modalCategory}
                     onChange={(e) => setModalCategory(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500"
+                    className="w-full px-3 py-2 rounded-lg text-xs focus:outline-none"
+                    style={{
+                      backgroundColor: 'var(--color-input-bg)',
+                      border: '1px solid var(--color-input-border)',
+                      color: 'var(--color-text)',
+                    }}
                   >
                     {CATEGORIES.filter((c) => c.id !== 'ALL').map((c) => (
                       <option key={c.id} value={c.id}>
@@ -826,25 +1020,39 @@ export function MemoryPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-neutral-400 mb-1">Contenu à Retenir</label>
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                  Contenu à retenir
+                </label>
                 <textarea
                   value={modalContent}
                   onChange={(e) => setModalContent(e.target.value)}
-                  placeholder="Ex : L'utilisateur préfère recevoir des synthèses sous forme de puces avec les métriques essentielles..."
+                  placeholder="Ex : L'utilisateur préfère recevoir des synthèses sous forme de puces..."
                   rows={4}
-                  className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500 placeholder-neutral-500"
+                  className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-neutral-400 mb-1">Tags (Séparés par des virgules)</label>
+                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                  Tags (séparés par des virgules)
+                </label>
                 <input
                   type="text"
                   value={modalTags}
                   onChange={(e) => setModalTags(e.target.value)}
                   placeholder="style, vocal, priorite"
-                  className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-input-bg)',
+                    border: '1px solid var(--color-input-border)',
+                    color: 'var(--color-text)',
+                  }}
                 />
               </div>
 
@@ -854,30 +1062,37 @@ export function MemoryPage() {
                   id="modal-encrypted-check"
                   checked={modalEncrypted}
                   onChange={(e) => setModalEncrypted(e.target.checked)}
-                  className="rounded border-neutral-700 bg-neutral-800 text-cyan-500 focus:ring-cyan-500"
+                  className="rounded accent-sky-500 cursor-pointer"
                 />
                 <label
                   htmlFor="modal-encrypted-check"
-                  className="text-xs text-neutral-300 flex items-center gap-1 cursor-pointer"
+                  className="text-xs flex items-center gap-1 cursor-pointer"
+                  style={{ color: 'var(--color-text-secondary)' }}
                 >
-                  <Shield size={13} className="text-emerald-400" />
-                  Activer le chiffrement renforcé (Secret / Identifiant sensible)
+                  <Shield size={13} className="text-emerald-500" />
+                  Activer le chiffrement renforcé (secret / identifiant sensible)
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3">
+              <div className="flex items-center justify-end gap-2.5 pt-3">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl text-sm text-neutral-400 hover:text-white"
+                  className="px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-bg-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-secondary)',
+                  }}
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-sm transition-colors shadow-lg shadow-cyan-500/20"
+                  className="px-5 py-2 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
+                  style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
-                  {editingEntry ? 'Mettre à Jour' : 'Consigner le Souvenir'}
+                  {editingEntry ? 'Mettre à jour' : 'Consigner le souvenir'}
                 </button>
               </div>
             </form>
@@ -887,25 +1102,35 @@ export function MemoryPage() {
 
       {/* CLEAR CONFIRM MODAL */}
       {showClearConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-neutral-900 border border-red-500/40 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3 text-red-400">
-              <AlertTriangle size={24} />
-              <h2 className="text-base font-bold text-white">Effacer toute la mémoire ?</h2>
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className="w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4"
+            style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-error)' }}
+          >
+            <div className="flex items-center gap-3 text-red-500">
+              <AlertTriangle size={22} />
+              <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>
+                Effacer toute la mémoire ?
+              </h2>
             </div>
-            <p className="text-xs text-neutral-400 leading-relaxed">
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
               Cette action supprimera irréversiblement tous les souvenirs, préférences et vecteurs sémantiques.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 onClick={() => setShowClearConfirm(false)}
-                className="px-4 py-2 rounded-xl text-xs text-neutral-400 hover:text-white"
+                className="px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-bg-secondary)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text-secondary)',
+                }}
               >
                 Annuler
               </button>
               <button
                 onClick={handleClearAll}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-xs transition-colors"
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs transition-colors cursor-pointer"
               >
                 Confirmer la suppression
               </button>

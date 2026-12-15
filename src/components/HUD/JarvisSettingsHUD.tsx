@@ -38,32 +38,52 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-      <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-2xl flex flex-col space-y-4 text-slate-200 max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+      <div
+        className="w-full max-w-md rounded-2xl p-5 flex flex-col space-y-4 max-h-[90vh] overflow-y-auto"
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          color: 'var(--color-text)',
+          boxShadow: 'var(--shadow-md)',
+        }}
+      >
+        <div
+          className="flex items-center justify-between pb-3"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
           <div>
-            <h3 className="text-base font-semibold text-slate-100">Réglages rapides</h3>
-            <p className="text-xs text-slate-400">Voix, mot-clé et économie d'énergie</p>
+            <h3 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>
+              Réglages rapides
+            </h3>
+            <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+              Voix, mot-clé et économie d’énergie
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            style={{ color: 'var(--color-text-tertiary)' }}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Language & Speech Rate */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-cyan-400" /> Langue
+            <label className="text-xs font-medium flex items-center gap-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+              <Globe className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} /> Langue
             </label>
             <select
               value={settings.voiceLanguage}
               onChange={(e) => updateSettings({ voiceLanguage: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 outline-none"
+              className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+              style={{
+                backgroundColor: 'var(--color-bg-secondary)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+              }}
             >
               <option value="fr-FR">Français</option>
               <option value="en-US">English (US)</option>
@@ -73,10 +93,12 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                <Volume2 className="w-3.5 h-3.5 text-cyan-400" /> Vitesse
+              <label className="text-xs font-medium flex items-center gap-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+                <Volume2 className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} /> Vitesse
               </label>
-              <span className="text-xs font-mono text-cyan-400 tabular-nums">{settings.voiceRate}x</span>
+              <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--color-accent)' }}>
+                {settings.voiceRate}x
+              </span>
             </div>
             <input
               type="range"
@@ -85,42 +107,60 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
               step="0.05"
               value={settings.voiceRate}
               onChange={(e) => updateSettings({ voiceRate: parseFloat(e.target.value) })}
-              className="w-full accent-cyan-500 mt-2"
+              className="w-full accent-[var(--color-accent)] mt-2"
             />
           </div>
         </div>
 
-        {/* Auto Vocalize */}
-        <div className="flex items-center justify-between py-2 border-t border-b border-slate-800/80">
-          <span className="text-xs font-medium text-slate-200">Lire les réponses à voix haute</span>
+        <div
+          className="flex items-center justify-between py-2.5"
+          style={{
+            borderTop: '1px solid var(--color-border-subtle)',
+            borderBottom: '1px solid var(--color-border-subtle)',
+          }}
+        >
+          <span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+            Lire les réponses à voix haute
+          </span>
           <button
             type="button"
             onClick={() => updateSettings({ autoVocalize: !settings.autoVocalize })}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              settings.autoVocalize
-                ? 'bg-cyan-500 text-slate-950'
-                : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-            }`}
+            className="px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: settings.autoVocalize ? 'var(--color-accent)' : 'var(--color-bg-secondary)',
+              color: settings.autoVocalize ? 'var(--color-on-accent)' : 'var(--color-text-secondary)',
+              border: `1px solid ${settings.autoVocalize ? 'var(--color-accent)' : 'var(--color-border)'}`,
+            }}
           >
             {settings.autoVocalize ? 'Activé' : 'Désactivé'}
           </button>
         </div>
 
-        {/* Wake Word */}
-        <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+        <div
+          className="p-3.5 rounded-xl space-y-3"
+          style={{
+            backgroundColor: 'var(--color-bg-secondary)',
+            border: '1px solid var(--color-border)',
+          }}
+        >
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="text-xs font-semibold text-slate-200">Mot-clé « Hey JARVIS »</h4>
-              <p className="text-[11px] text-slate-400">Déclencher l'assistant à la voix</p>
+              <h4 className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>
+                Mot-clé « Hey JARVIS »
+              </h4>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                Déclencher l’assistant à la voix
+              </p>
             </div>
             <button
               type="button"
               onClick={() => updateSettings({ wakeWordEnabled: settings.wakeWordEnabled === false })}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                settings.wakeWordEnabled !== false
-                  ? 'bg-cyan-500 text-slate-950'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
+              className="px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              style={{
+                backgroundColor: settings.wakeWordEnabled !== false ? 'var(--color-accent)' : 'var(--color-surface)',
+                color: settings.wakeWordEnabled !== false ? 'var(--color-on-accent)' : 'var(--color-text-secondary)',
+                border: `1px solid ${settings.wakeWordEnabled !== false ? 'var(--color-accent)' : 'var(--color-border)'}`,
+              }}
             >
               {settings.wakeWordEnabled !== false ? 'Activé' : 'Désactivé'}
             </button>
@@ -128,13 +168,18 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-[11px] text-slate-400 flex items-center gap-1">
-                <Radio className="w-3 h-3 text-cyan-400" /> Phrase d'appel
+              <label className="text-[11px] flex items-center gap-1" style={{ color: 'var(--color-text-secondary)' }}>
+                <Radio className="w-3 h-3" style={{ color: 'var(--color-accent)' }} /> Phrase d’appel
               </label>
               <select
                 value={settings.wakeWord || 'Hey JARVIS'}
                 onChange={(e) => updateSettings({ wakeWord: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 outline-none"
+                className="w-full px-2.5 py-1.5 rounded-lg text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
+                }}
               >
                 <option value="Hey JARVIS">"Hey JARVIS"</option>
                 <option value="JARVIS">"JARVIS"</option>
@@ -145,10 +190,10 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Sliders className="w-3 h-3 text-cyan-400" /> Sensibilité
+                <label className="text-[11px] flex items-center gap-1" style={{ color: 'var(--color-text-secondary)' }}>
+                  <Sliders className="w-3 h-3" style={{ color: 'var(--color-accent)' }} /> Sensibilité
                 </label>
-                <span className="text-[11px] font-mono text-cyan-400 tabular-nums">
+                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--color-accent)' }}>
                   {Math.round((settings.wakeWordSensitivity || 0.85) * 100)}%
                 </span>
               </div>
@@ -159,7 +204,7 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
                 step="0.05"
                 value={settings.wakeWordSensitivity || 0.85}
                 onChange={(e) => updateSettings({ wakeWordSensitivity: parseFloat(e.target.value) })}
-                className="w-full accent-cyan-500 mt-1.5"
+                className="w-full accent-[var(--color-accent)] mt-1.5"
               />
             </div>
           </div>
@@ -171,45 +216,68 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
                 onClose();
                 onOpenWakeWordTester();
               }}
-              className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-cyan-300 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-accent)',
+              }}
             >
-              <Zap className="w-3.5 h-3.5 text-cyan-400" />
+              <Zap className="w-3.5 h-3.5" />
               Tester la détection vocale
             </button>
           )}
         </div>
 
-        {/* Model & Eco Mode */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+          <div
+            className="flex items-center justify-between p-3 rounded-xl"
+            style={{
+              backgroundColor: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
             <div className="flex items-center gap-2.5">
-              <BatteryCharging className={`w-4 h-4 ${ecoMode ? 'text-emerald-400' : 'text-slate-400'}`} />
+              <BatteryCharging
+                className="w-4 h-4"
+                style={{ color: ecoMode ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}
+              />
               <div>
-                <h4 className="text-xs font-medium text-slate-200">Mode économie d'énergie</h4>
-                <p className="text-[11px] text-slate-400">Allège les animations visuelles</p>
+                <h4 className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                  Mode économie d’énergie
+                </h4>
+                <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                  Allège les animations visuelles
+                </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => onToggleEcoMode(!ecoMode)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                ecoMode
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
+              className="px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              style={{
+                backgroundColor: ecoMode ? 'var(--color-success)' : 'var(--color-surface)',
+                color: ecoMode ? '#ffffff' : 'var(--color-text-secondary)',
+                border: `1px solid ${ecoMode ? 'var(--color-success)' : 'var(--color-border)'}`,
+              }}
             >
               {ecoMode ? 'Activé' : 'Désactivé'}
             </button>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5 text-cyan-400" /> Modèle
+            <label className="text-xs font-medium flex items-center gap-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+              <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} /> Modèle
             </label>
             <select
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 outline-none"
+              className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+              style={{
+                backgroundColor: 'var(--color-bg-secondary)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
+              }}
             >
               {models.length > 0 ? (
                 models.map((m) => (
@@ -229,7 +297,6 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
           </div>
         </div>
 
-        {/* Footer Actions */}
         <div className="flex items-center gap-2 pt-2">
           <button
             type="button"
@@ -237,14 +304,24 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
               onClose();
               navigate('/settings');
             }}
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-border)',
+              color: 'var(--color-text)',
+            }}
           >
             <span>Tous les paramètres</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
+            className="flex-1 py-2 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--color-accent)',
+              color: 'var(--color-on-accent)',
+            }}
           >
             Terminer
           </button>
