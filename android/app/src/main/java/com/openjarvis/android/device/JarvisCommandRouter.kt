@@ -338,6 +338,26 @@ class JarvisCommandRouter {
             )
         }
 
+        // 15B. Direct Spotify / Music Launch ("mets de la musique", "je veux écouter ... sur Spotify", "joue du jazz")
+        val isMediaStop = normalized.contains("pause") || normalized.contains("coupe la musique") || normalized.contains("arrete la musique") || normalized.contains("stop la musique")
+        if (!isMediaStop && !normalized.contains("youtube") && (normalized.contains("spotify") || normalized.contains("musique") || normalized.contains("chanson") || normalized.startsWith("joue ") || normalized.startsWith("ecoute ") || normalized.contains("ecouter de la musique"))) {
+            val musicQuery = raw
+                .replace(Regex("^(jarvis|assistant)[\\s,:]*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(je veux|j'aimerais|peux-tu|tu peux|s'il te plait|stp)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(écouter|ecouter|écoute|ecoute|mets|mettre|joue|jouer|lance|lancer|ouvre|ouvrir)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(de la musique|la musique|du son|une chanson|un morceau|quelque chose|de l'audio)\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s*(sur|avec|dans)\\s+spotify\\b", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\bspotify\\b", RegexOption.IGNORE_CASE), "")
+                .trim()
+
+            return ParsedCommandIntent(
+                actionType = DeviceActionType.OPEN_APP,
+                securityLevel = ActionSecurityLevel.SAFE_ACTION,
+                primaryParam = "spotify",
+                secondaryParam = musicQuery
+            )
+        }
+
         // 16. App Launch: "ouvre WhatsApp", "lance YouTube", "démarre Spotify", etc.
         if (normalized.startsWith("ouvre ") || normalized.startsWith("lance ") || normalized.startsWith("demarre ") || normalized.startsWith("start ") || normalized.startsWith("open ")) {
             val appQuery = raw

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
@@ -84,15 +86,21 @@ fun DeviceControlDiagnosticsCard() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Text(
-                            text = "DIAGNOSTIC DU CONTRÔLE APPAREIL",
+                            text = "CONTRÔLE DE L'APPAREIL",
                             color = JarvisCyan,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Vérification des APIs Android officielles & permissions",
+                            text = "Vérification des fonctions et autorisations du téléphone",
                             color = JarvisTextSecondary,
                             fontSize = 11.sp
                         )
@@ -120,7 +128,9 @@ fun DeviceControlDiagnosticsCard() {
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
                         ) {
                             val iconColor = when (cap.state) {
                                 CapabilityState.AVAILABLE -> JarvisGreen
@@ -134,7 +144,7 @@ fun DeviceControlDiagnosticsCard() {
                                 tint = iconColor,
                                 modifier = Modifier.padding(end = 8.dp)
                             )
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(cap.name, color = JarvisTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text(cap.description, color = JarvisTextSecondary, fontSize = 10.sp)
                             }
@@ -168,7 +178,7 @@ fun DeviceControlDiagnosticsCard() {
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Interactive Test Triggers
-                Text("Tests Rapides des Contrôleurs Matériels :", color = JarvisCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Tests rapides du téléphone :", color = JarvisCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -182,9 +192,10 @@ fun DeviceControlDiagnosticsCard() {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.15f)),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Torche ON", color = JarvisTextPrimary, fontSize = 10.sp)
+                        Text("Torche ON", color = JarvisTextPrimary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     Button(
@@ -196,9 +207,10 @@ fun DeviceControlDiagnosticsCard() {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.15f)),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Torche OFF", color = JarvisTextPrimary, fontSize = 10.sp)
+                        Text("Torche OFF", color = JarvisTextPrimary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     Button(
@@ -210,9 +222,10 @@ fun DeviceControlDiagnosticsCard() {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.15f)),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Batterie", color = JarvisTextPrimary, fontSize = 10.sp)
+                        Text("Batterie", color = JarvisTextPrimary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -229,9 +242,10 @@ fun DeviceControlDiagnosticsCard() {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.15f)),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Volume 60%", color = JarvisTextPrimary, fontSize = 10.sp)
+                        Text("Volume 60%", color = JarvisTextPrimary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     Button(
@@ -243,9 +257,10 @@ fun DeviceControlDiagnosticsCard() {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.15f)),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Caméra", color = JarvisTextPrimary, fontSize = 10.sp)
+                        Text("Caméra", color = JarvisTextPrimary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     Button(
@@ -254,9 +269,10 @@ fun DeviceControlDiagnosticsCard() {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = if (showHistory) JarvisCyan else MaterialTheme.colorScheme.surface),
                         shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Historique", color = JarvisTextPrimary, fontSize = 10.sp)
+                        Text("Historique", color = JarvisTextPrimary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -284,7 +300,7 @@ fun DeviceControlDiagnosticsCard() {
                             .padding(12.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Confirmation Requise (${conf.actionType}) :", color = JarvisAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Confirmation requise :", color = JarvisAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             Text(conf.prompt, color = JarvisTextPrimary, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
@@ -318,7 +334,7 @@ fun DeviceControlDiagnosticsCard() {
                 if (showHistory) {
                     val records = JarvisActionHistory.getAll()
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Journal d'Audit des Actions Système :", color = JarvisCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Historique des actions :", color = JarvisCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         if (records.isEmpty()) {
                             Text("Aucune commande système enregistrée pour l'instant.", color = JarvisTextSecondary, fontSize = 11.sp)
                         } else {

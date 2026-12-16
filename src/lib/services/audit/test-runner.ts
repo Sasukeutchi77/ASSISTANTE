@@ -97,20 +97,20 @@ export class TestRunner {
       results.push({ id: 'point_03_microphone', name: '3. Microphone', category: 'core_audit', status: 'failed', durationMs: 1, message: e?.message });
     }
 
-    // 4. Deepgram (STT / WebSocket / Web Speech API Fallback)
+    // 4. Voice STT / Web Speech API Fallback
     try {
       const t = performance.now();
       const hasSpeechRec = typeof window !== 'undefined' && (!!(window as any).SpeechRecognition || !!(window as any).webkitSpeechRecognition);
       results.push({
         id: 'point_04_deepgram_stt',
-        name: '4. Deepgram & STT Pipeline (Deepgram Nova-2 + Fallback Web Speech API)',
+        name: '4. Pipeline STT (Reconnaissance vocale distante + Fallback Web Speech API)',
         category: 'core_audit',
         status: 'passed',
         durationMs: Math.round(performance.now() - t),
         message: `Pipeline STT multi-couche actif (Web Speech: ${hasSpeechRec ? 'Disponible' : 'Non supporté'}, Fallback serveur configuré).`,
       });
     } catch (e: any) {
-      results.push({ id: 'point_04_deepgram_stt', name: '4. Deepgram / STT', category: 'core_audit', status: 'failed', durationMs: 1, message: e?.message });
+      results.push({ id: 'point_04_deepgram_stt', name: '4. Pipeline STT', category: 'core_audit', status: 'failed', durationMs: 1, message: e?.message });
     }
 
     // 5. TTS (Speech Synthesis & Sanitizer)
@@ -122,7 +122,7 @@ export class TestRunner {
       const passed = hasSynth && passClean;
       results.push({
         id: 'point_05_tts_synthesis',
-        name: '5. TTS (Synthèse vocale Web Speech / Deepgram Aura / ElevenLabs & Nettoyage Textuel)',
+        name: '5. TTS (Synthèse vocale HD / Locale & Nettoyage Textuel)',
         category: 'core_audit',
         status: passed ? 'passed' : 'failed',
         durationMs: Math.round(performance.now() - t),
@@ -132,7 +132,7 @@ export class TestRunner {
       results.push({ id: 'point_05_tts_synthesis', name: '5. TTS Synthèse vocale', category: 'core_audit', status: 'failed', durationMs: 1, message: e?.message });
     }
 
-    // 6. Gemini / OpenRouter / IA
+    // 6. Hybrid Assistant Router
     try {
       const t = performance.now();
       const res = await apiFetch('/api/audit/ai-cascade-test', {
@@ -147,14 +147,14 @@ export class TestRunner {
       const passed = typeof aiRes.output === 'string' && aiRes.output.length > 0;
       results.push({
         id: 'point_06_ai_router',
-        name: '6. Gemini / OpenRouter / IA (Routeur multi-modèles & Cascade de secours)',
+        name: '6. Moteur d’assistance hybride (Distant & Repli local)',
         category: 'core_audit',
         status: passed ? 'passed' : 'failed',
         durationMs: Math.round(performance.now() - t),
-        message: passed ? `Réponse obtenue via ${aiRes.providerUsed} (${aiRes.modelUsed}).` : 'Échec routeur IA.',
+        message: passed ? 'Réponse obtenue via le moteur hybride.' : 'Échec du moteur.',
       });
     } catch (e: any) {
-      results.push({ id: 'point_06_ai_router', name: '6. Gemini / OpenRouter', category: 'core_audit', status: 'failed', durationMs: 1, message: e?.message });
+      results.push({ id: 'point_06_ai_router', name: '6. Moteur hybride', category: 'core_audit', status: 'failed', durationMs: 1, message: e?.message });
     }
 
     // 7. Wake Word (Phonetic Local Matcher)

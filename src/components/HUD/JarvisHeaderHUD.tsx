@@ -18,7 +18,6 @@ interface JarvisHeaderHUDProps {
   onOpenPermissionCenter?: () => void;
   wakeWordEnabled?: boolean;
   onToggleWakeWord?: () => void;
-  onOpenWakeWordTester?: () => void;
   onOpenHologramStudio?: () => void;
   onOpenSettingsHUD?: () => void;
   className?: string;
@@ -30,7 +29,6 @@ export const JarvisHeaderHUD: React.FC<JarvisHeaderHUDProps> = ({
   onToggleViewMode,
   wakeWordEnabled = true,
   onToggleWakeWord,
-  onOpenWakeWordTester,
   onOpenSettingsHUD,
   className = '',
 }) => {
@@ -72,25 +70,25 @@ export const JarvisHeaderHUD: React.FC<JarvisHeaderHUDProps> = ({
 
   return (
     <header
-      className={`h-12 w-full pr-4 ${
-        sidebarOpen ? 'pl-4' : 'pl-14'
-      } flex items-center justify-between gap-3 text-xs select-none relative z-30 transition-all shrink-0 ${className}`}
+      className={`h-14 md:h-12 w-full pr-3 sm:pr-4 ${
+        sidebarOpen ? 'pl-3 sm:pl-4' : 'pl-14'
+      } flex items-center justify-between gap-2 sm:gap-3 text-xs select-none relative z-30 transition-all shrink-0 ${className}`}
       style={{
         backgroundColor: 'var(--color-surface)',
         borderBottom: '1px solid var(--color-border)',
       }}
     >
       {/* Left: Workspace Title & Active State */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <span
-          className="text-sm font-semibold tracking-tight whitespace-nowrap shrink-0"
+          className="text-sm font-semibold tracking-tight whitespace-nowrap truncate"
           style={{ color: 'var(--color-text)', fontFamily: 'var(--font-display)' }}
         >
           Assistant
         </span>
         {status && (
           <span
-            className="text-xs font-medium whitespace-nowrap shrink-0"
+            className="text-xs font-medium whitespace-nowrap truncate"
             style={{ color: status.color }}
           >
             · {status.text}
@@ -98,21 +96,22 @@ export const JarvisHeaderHUD: React.FC<JarvisHeaderHUDProps> = ({
         )}
         {!isOnline && (
           <span
-            className="flex items-center gap-1 text-xs whitespace-nowrap"
+            className="flex items-center gap-1 text-xs whitespace-nowrap shrink-0"
             style={{ color: 'var(--color-error)' }}
+            title="Hors ligne"
           >
             <WifiOff className="w-3.5 h-3.5" />
-            <span>Hors ligne</span>
+            <span className="hidden sm:inline">Hors ligne</span>
           </span>
         )}
       </div>
 
       {/* Right: Clean Single-Line Controls */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button
           type="button"
-          onClick={onToggleWakeWord || onOpenWakeWordTester}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          onClick={onToggleWakeWord}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] md:min-h-0 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
           style={{
             backgroundColor: wakeWordEnabled ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)',
             border: `1px solid ${wakeWordEnabled ? 'var(--color-accent)' : 'var(--color-border)'}`,
@@ -122,14 +121,14 @@ export const JarvisHeaderHUD: React.FC<JarvisHeaderHUDProps> = ({
         >
           <Radio className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Mot-clé</span>
-          <span>{wakeWordEnabled ? 'Activé' : 'Désactivé'}</span>
+          <span>{wakeWordEnabled ? 'Actif' : 'Inactif'}</span>
         </button>
 
         {onOpenSettingsHUD && (
           <button
             type="button"
             onClick={onOpenSettingsHUD}
-            className="p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 hover:bg-[var(--color-bg-secondary)]"
+            className="p-2 md:p-1.5 min-h-[38px] min-w-[38px] md:min-h-0 md:min-w-0 flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 hover:bg-[var(--color-bg-secondary)]"
             style={{
               border: '1px solid var(--color-border)',
               color: 'var(--color-text-secondary)',
@@ -144,7 +143,7 @@ export const JarvisHeaderHUD: React.FC<JarvisHeaderHUDProps> = ({
         <button
           type="button"
           onClick={onToggleViewMode}
-          className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
+          className="px-3 py-1.5 min-h-[38px] md:min-h-0 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
           style={{
             backgroundColor: 'var(--color-accent)',
             color: 'var(--color-on-accent)',

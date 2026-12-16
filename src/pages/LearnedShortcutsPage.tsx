@@ -129,23 +129,21 @@ export const LearnedShortcutsPage: React.FC = () => {
   const suggestedPatterns = patterns.filter((p) => p.status === 'suggested');
 
   return (
-    <div id="learned-shortcuts-page" className="flex flex-col flex-1 h-full overflow-y-auto bg-slate-950 text-slate-100 p-6 md:p-8">
+    <div id="learned-shortcuts-page" className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden bg-slate-950 text-slate-100 p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-gradient-to-br from-violet-600 to-indigo-700 rounded-xl text-white shadow-lg shadow-violet-500/20">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-violet-600 to-indigo-700 rounded-xl text-white shadow-lg shadow-violet-500/20 shrink-0">
               <BrainCircuit className="w-6 h-6" />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-                Apprentissage des Raccourcis & Habitudes
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30 font-medium">
-                  IA Prédictive
-                </span>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                Raccourcis & Habitudes
               </h1>
-              <p className="text-sm text-slate-400 mt-0.5">
-                JARVIS analyse vos commandes répétées et vous propose automatiquement de créer des raccourcis ultra-rapides.
+              <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                L’assistant repère vos commandes fréquentes et vous propose des raccourcis directs en un clic.
               </p>
             </div>
           </div>
@@ -155,7 +153,7 @@ export const LearnedShortcutsPage: React.FC = () => {
           <button
             id="btn-new-shortcut"
             onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white rounded-xl text-sm font-medium transition-all shadow-md shadow-violet-600/20"
+            className="flex items-center justify-center gap-2 px-4 min-h-[42px] bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white rounded-xl text-sm font-medium transition-all shadow-md shadow-violet-600/20"
           >
             <Plus className="w-4 h-4" />
             Nouveau Raccourci
@@ -165,26 +163,26 @@ export const LearnedShortcutsPage: React.FC = () => {
 
       {/* Notification banner */}
       {notification && (
-        <div className="mt-4 p-4 rounded-xl bg-violet-950/80 border border-violet-600/50 text-violet-200 flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-3">
-            <Sparkles className="w-5 h-5 text-violet-400 animate-pulse shrink-0" />
+        <div className="mt-4 p-4 rounded-xl bg-violet-950/80 border border-violet-600/50 text-violet-200 flex items-center justify-between gap-3 shadow-lg">
+          <div className="flex items-center gap-3 min-w-0">
+            <Sparkles className="w-5 h-5 text-violet-400 shrink-0" />
             <span className="text-sm font-medium">{notification}</span>
           </div>
-          <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-white">
+          <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-white p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Section 1: Detected Habit Proposals (Prompt condition: "Tu fais souvent cette action. Veux-tu créer le raccourci...") */}
-      <div className="mt-8">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-amber-400" />
+      {/* Section 1: Detected Habit Proposals */}
+      <div className="mt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
             <h2 className="text-lg font-semibold text-white">
-              Habitudes Détectées & Suggestions en Attente
+              Habitudes détectées
             </h2>
-            <span className="ml-2 px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
               {suggestedPatterns.length} suggestion{suggestedPatterns.length > 1 ? 's' : ''}
             </span>
           </div>
@@ -193,7 +191,7 @@ export const LearnedShortcutsPage: React.FC = () => {
         {suggestedPatterns.length === 0 ? (
           <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-center text-slate-400 text-sm">
             <BrainCircuit className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-            Aucune nouvelle suggestion en attente. JARVIS surveille vos commandes vocales régulières en arrière-plan.
+            Aucune nouvelle suggestion en attente. Vos commandes habituelles apparaîtront ici automatiquement.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -201,11 +199,11 @@ export const LearnedShortcutsPage: React.FC = () => {
               <div
                 key={pat.id}
                 id={`habit-card-${pat.id}`}
-                className="relative overflow-hidden p-5 rounded-2xl bg-gradient-to-br from-slate-900/90 via-slate-900 to-violet-950/40 border border-violet-500/40 shadow-xl shadow-violet-950/20 flex flex-col justify-between"
+                className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-900/90 via-slate-900 to-violet-950/40 border border-violet-500/40 shadow-xl shadow-violet-950/20 flex flex-col justify-between"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">
                         Répété {pat.count} fois
                       </span>
@@ -224,14 +222,14 @@ export const LearnedShortcutsPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* The JARVIS proactive speech proposal quote */}
+                {/* Proposal quote */}
                 <div className="mt-3 p-3.5 rounded-xl bg-violet-950/50 border border-violet-700/40 text-violet-200 text-xs sm:text-sm italic">
-                  💬 <span className="font-semibold text-white not-italic">JARVIS propose :</span> « Tu fais souvent cette action. Veux-tu créer le raccourci <strong className="text-violet-300 not-italic">"{pat.suggestedShortcutName}"</strong> ? »
+                  <span className="font-semibold text-white not-italic">Suggestion :</span> « Tu fais souvent cette action. Veux-tu créer le raccourci <strong className="text-violet-300 not-italic">"{pat.suggestedShortcutName}"</strong> ? »
                 </div>
 
-                {/* Séquence d'actions incluses */}
+                {/* Actions incluses */}
                 <div className="mt-3">
-                  <span className="text-xs text-slate-400 font-medium block mb-1.5">Actions qui seront liées au raccourci :</span>
+                  <span className="text-xs text-slate-400 font-medium block mb-1.5">Actions liées au raccourci :</span>
                   <div className="space-y-1.5">
                     {pat.actions.map((act, idx) => (
                       <div key={idx} className="flex items-center gap-2 text-xs text-slate-300 bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-750">
@@ -243,10 +241,10 @@ export const LearnedShortcutsPage: React.FC = () => {
                 </div>
 
                 {/* Action buttons */}
-                <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
+                <div className="mt-4 pt-3 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <button
                     onClick={() => handleDismiss(pat.id)}
-                    className="px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+                    className="px-3 min-h-[40px] text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors text-center"
                   >
                     Ignorer cette fois
                   </button>
@@ -254,10 +252,10 @@ export const LearnedShortcutsPage: React.FC = () => {
                   <button
                     id={`btn-approve-${pat.id}`}
                     onClick={() => handleApprove(pat)}
-                    className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md shadow-emerald-600/20"
+                    className="flex items-center justify-center gap-2 px-4 min-h-[42px] bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md shadow-emerald-600/20"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Créer le raccourci "{pat.suggestedShortcutName}"
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Créer « {pat.suggestedShortcutName} »</span>
                   </button>
                 </div>
               </div>
@@ -298,10 +296,10 @@ export const LearnedShortcutsPage: React.FC = () => {
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={() => handleDeleteShortcut(sc.id)}
-                      className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
+                      className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors"
                       title="Supprimer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -335,7 +333,7 @@ export const LearnedShortcutsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="mt-5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between">
+              <div className="mt-5 pt-3.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-500">
                   Exécuté {sc.frequency} fois
                 </span>
@@ -344,7 +342,7 @@ export const LearnedShortcutsPage: React.FC = () => {
                   id={`btn-test-${sc.id}`}
                   onClick={() => handleExecuteShortcut(sc)}
                   disabled={executingId === sc.id}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600/20 hover:bg-violet-600 text-violet-300 hover:text-white rounded-xl text-xs font-semibold transition-all border border-violet-500/30"
+                  className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-violet-600/20 hover:bg-violet-600 text-violet-300 hover:text-white rounded-xl text-xs font-semibold transition-all border border-violet-500/30"
                 >
                   <Play className={`w-3.5 h-3.5 ${executingId === sc.id ? 'animate-spin' : ''}`} />
                   {executingId === sc.id ? 'Exécution...' : 'Tester le raccourci'}
@@ -357,22 +355,22 @@ export const LearnedShortcutsPage: React.FC = () => {
 
       {/* Modal for manual shortcut */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-white">Nouveau Raccourci Vocal</h3>
-              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-white p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateCustom} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Nom du Raccourci (Ex: MODE DEV)</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Nom du Raccourci (Ex: MODE FOCUS)</label>
                 <input
                   type="text"
                   required
-                  placeholder="MODE DEV"
+                  placeholder="MODE FOCUS"
                   value={modalName}
                   onChange={(e) => setModalName(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500"
@@ -380,11 +378,11 @@ export const LearnedShortcutsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Déclencheur Vocal (Ex: active le mode dev)</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Déclencheur Vocal (Ex: active le mode focus)</label>
                 <input
                   type="text"
                   required
-                  placeholder="active le mode dev"
+                  placeholder="active le mode focus"
                   value={modalTrigger}
                   onChange={(e) => setModalTrigger(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500"
@@ -402,17 +400,17 @@ export const LearnedShortcutsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2">
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-sm font-medium transition-colors"
+                  className="px-4 min-h-[42px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-sm font-medium transition-colors"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-sm font-semibold transition-colors shadow-md shadow-violet-600/30"
+                  className="px-4 min-h-[42px] bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-sm font-semibold transition-colors shadow-md shadow-violet-600/30"
                 >
                   Créer le Raccourci
                 </button>
@@ -421,6 +419,7 @@ export const LearnedShortcutsPage: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -83,7 +83,7 @@ const ONBOARDING_PERMISSIONS: OnboardingPermissionItem[] = [
     stepNumber: 5,
     name: "Capture d'Écran Ponctuelle",
     whyNeeded: "Permet d'analyser visuellement des schémas, photos et graphiques affichés.",
-    consequenceIfDenied: "L'analyse multimodale d'écran par Vision IA ne sera pas disponible.",
+    consequenceIfDenied: "L'analyse visuelle de l'écran ne sera pas disponible.",
     icon: Monitor,
     isSpecialSettings: true,
   },
@@ -321,7 +321,7 @@ export function SetupScreen({ onReady }: Props) {
 
   return (
     <div
-      className="min-h-screen w-screen flex items-center justify-center p-4 sm:p-8 overflow-y-auto"
+      className="min-h-dvh w-full max-w-full flex items-center justify-center p-3 sm:p-8 overflow-y-auto overflow-x-hidden"
       style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
     >
       <div
@@ -334,11 +334,9 @@ export function SetupScreen({ onReady }: Props) {
       >
         {/* Left Editorial Rail */}
         <aside
-          className="md:col-span-4 p-6 sm:p-8 flex flex-col justify-between gap-6"
+          className="md:col-span-4 p-5 sm:p-8 flex flex-col justify-between gap-5 border-b md:border-b-0 md:border-r border-[var(--color-border)]"
           style={{
             backgroundColor: 'var(--color-bg-secondary)',
-            borderBottom: '1px solid var(--color-border)',
-            borderRight: '1px solid var(--color-border)',
           }}
         >
           <div className="space-y-5">
@@ -361,7 +359,7 @@ export function SetupScreen({ onReady }: Props) {
             </div>
 
             <p className="text-xs leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
-              Assistant vocal hybride propulsé par Grok et le contrôle natif Android. Paramétrez votre profil et vos garanties de sécurité avant de commencer.
+              Assistant vocal hybride avec contrôle natif Android intégré. Paramétrez votre profil et vos garanties de sécurité avant de commencer.
             </p>
           </div>
 
@@ -410,7 +408,7 @@ export function SetupScreen({ onReady }: Props) {
         </aside>
 
         {/* Right Interactive Workspace */}
-        <section className="md:col-span-8 p-6 sm:p-8 flex flex-col justify-center max-h-[85vh] overflow-y-auto">
+        <section className="md:col-span-8 p-5 sm:p-8 flex flex-col justify-center md:max-h-[85dvh] md:overflow-y-auto min-w-0">
           {step === 'name' && (
             <div className="space-y-6">
               <div className="space-y-1.5">
@@ -490,7 +488,7 @@ export function SetupScreen({ onReady }: Props) {
                       placeholder="Code PIN ou phrase vocale (ex : 4920)"
                       value={securityCode}
                       onChange={(e) => setSecurityCode(e.target.value)}
-                      className="w-full rounded-xl pl-10 pr-24 py-3 text-sm font-mono tracking-wider outline-none"
+                      className="w-full rounded-xl pl-10 pr-28 py-3 text-sm font-mono tracking-wider outline-none"
                       style={{
                         backgroundColor: 'var(--color-bg-secondary)',
                         border: '1px solid var(--color-border)',
@@ -500,7 +498,7 @@ export function SetupScreen({ onReady }: Props) {
                     <button
                       type="button"
                       onClick={startVoiceCodeListening}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                       style={{
                         backgroundColor: isListeningCode ? 'var(--color-error)' : 'var(--color-surface)',
                         color: isListeningCode ? '#ffffff' : 'var(--color-text)',
@@ -518,14 +516,14 @@ export function SetupScreen({ onReady }: Props) {
                     </p>
                   )}
 
-                  <div className="flex items-center flex-wrap gap-1.5 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                  <div className="flex items-center flex-wrap gap-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                     <span>Suggestions :</span>
                     {['4920', '1042', '7700'].map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setSecurityCode(preset)}
-                        className="px-2.5 py-1 rounded-md font-mono transition-colors cursor-pointer"
+                        className="px-3 py-1.5 rounded-md font-mono transition-colors cursor-pointer"
                         style={{
                           backgroundColor: 'var(--color-bg-secondary)',
                           border: '1px solid var(--color-border)',
@@ -538,7 +536,7 @@ export function SetupScreen({ onReady }: Props) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 pt-1">
+                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -547,7 +545,7 @@ export function SetupScreen({ onReady }: Props) {
                       setStep('permissions');
                       checkAllPermissionStatuses();
                     }}
-                    className="px-4 py-3 rounded-xl font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-4 py-3 min-h-[44px] rounded-xl font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: 'var(--color-bg-secondary)',
                       border: '1px solid var(--color-border)',
@@ -558,7 +556,7 @@ export function SetupScreen({ onReady }: Props) {
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-3 px-4 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer"
+                    className="flex-1 py-3 px-4 min-h-[44px] rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer"
                     style={{
                       backgroundColor: 'var(--color-accent)',
                       color: 'var(--color-on-accent)',
@@ -611,7 +609,7 @@ export function SetupScreen({ onReady }: Props) {
                 </button>
               </div>
 
-              <div className="overflow-y-auto space-y-2 pr-1 max-h-[340px]">
+              <div className="md:overflow-y-auto space-y-2 md:pr-1 md:max-h-[340px]">
                 {(showAllPermissions ? ONBOARDING_PERMISSIONS : ONBOARDING_PERMISSIONS.slice(0, 2)).map((item) => {
                   const status = permissionStates[item.id] || 'prompt';
                   const isGranted = status === 'granted';
@@ -620,7 +618,7 @@ export function SetupScreen({ onReady }: Props) {
                   return (
                     <div
                       key={item.id}
-                      className="p-3.5 rounded-xl flex items-start justify-between gap-3 transition-colors"
+                      className="p-3.5 rounded-xl flex flex-col sm:flex-row sm:items-start justify-between gap-3 transition-colors"
                       style={{
                         backgroundColor: 'var(--color-bg-secondary)',
                         border: `1px solid ${isGranted ? 'var(--color-success)' : 'var(--color-border)'}`,
@@ -647,10 +645,10 @@ export function SetupScreen({ onReady }: Props) {
                         </div>
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="shrink-0 self-end sm:self-center">
                         {isGranted ? (
                           <div
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium"
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium"
                             style={{ color: 'var(--color-success)', backgroundColor: 'var(--color-surface)' }}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -660,13 +658,13 @@ export function SetupScreen({ onReady }: Props) {
                           <button
                             type="button"
                             onClick={() => handleRequestSinglePermission(item.id)}
-                            className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1 cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap"
+                            className="px-3.5 py-2 min-h-[38px] rounded-lg font-medium text-xs flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap"
                             style={{
                               backgroundColor: 'var(--color-accent)',
                               color: 'var(--color-on-accent)',
                             }}
                           >
-                            <ExternalLink className="w-3 h-3" />
+                            <ExternalLink className="w-3.5 h-3.5" />
                             <span>Activer</span>
                           </button>
                         )}
@@ -678,7 +676,7 @@ export function SetupScreen({ onReady }: Props) {
                 <button
                   type="button"
                   onClick={() => setShowAllPermissions((v) => !v)}
-                  className="w-full py-2.5 px-3 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-medium transition-colors cursor-pointer"
                   style={{
                     backgroundColor: 'var(--color-surface)',
                     border: '1px solid var(--color-border)',
@@ -694,7 +692,7 @@ export function SetupScreen({ onReady }: Props) {
               <button
                 type="button"
                 onClick={handleProceedToFinal}
-                className="w-full py-3 px-4 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer"
+                className="w-full py-3 px-4 min-h-[44px] rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer"
                 style={{
                   backgroundColor: 'var(--color-accent)',
                   color: 'var(--color-on-accent)',
@@ -717,7 +715,7 @@ export function SetupScreen({ onReady }: Props) {
                   OpenJarvis est configuré
                 </h2>
                 <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
-                  Votre profil (<strong style={{ color: 'var(--color-text)' }}>{userName}</strong>), le routeur IA Grok et les modules locaux Android sont prêts à fonctionner ensemble.
+                  Votre profil (<strong style={{ color: 'var(--color-text)' }}>{userName}</strong>), le moteur d’assistance et les modules locaux Android sont prêts à fonctionner ensemble.
                 </p>
               </div>
 

@@ -147,7 +147,7 @@ export function ContextPage() {
   const [simBattery, setSimBattery] = useState(84);
   const [simCharging, setSimCharging] = useState(false);
   const [simNetworkType, setSimNetworkType] = useState('wifi');
-  const [simSsid, setSimSsid] = useState('JARVIS-Home-5G');
+  const [simSsid, setSimSsid] = useState('Wi-Fi Domicile 5G');
   const [simCity, setSimCity] = useState('Paris');
   const [simApp, setSimApp] = useState('com.whatsapp');
   const [simAppName, setSimAppName] = useState('WhatsApp');
@@ -320,18 +320,18 @@ export function ContextPage() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] overflow-y-auto">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       {/* Header Bar */}
-      <div className="p-6 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
+      <div className="p-4 sm:p-6 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20 shrink-0">
               <Compass className="w-6 h-6" />
             </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Context Awareness Engine</h1>
-              <p className="text-sm text-[var(--color-text-secondary)]">
-                Conscience contextuelle active (Heure, Batterie, Réseau, Localisation, Appli, Agenda)
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight">Contexte de l’appareil</h1>
+              <p className="text-xs sm:text-sm text-[var(--color-text-secondary)]">
+                Heure, batterie, réseau, position, application active et agenda en direct
               </p>
             </div>
           </div>
@@ -341,21 +341,21 @@ export function ContextPage() {
           <button
             onClick={() => fetchContextData(true)}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--color-bg-primary)] hover:bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] text-sm font-medium transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3.5 min-h-[42px] rounded-lg bg-[var(--color-bg-primary)] hover:bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] text-sm font-medium transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Actualiser Snapshot
+            Actualiser
           </button>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)]/50 px-6 gap-2">
+      <div className="flex overflow-x-auto border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)]/50 px-3.5 sm:px-6 gap-1 sm:gap-2">
         {[
           { id: 'overview', label: 'Vue Globale', icon: Layers },
-          { id: 'playground', label: 'Testeur d’Intentions', icon: Sparkles },
-          { id: 'simulation', label: 'Simulateur Matériel & Capteurs', icon: Sliders },
-          { id: 'providers', label: 'Fournisseurs & Permissions', icon: ShieldCheck },
+          { id: 'playground', label: 'Test rapide', icon: Sparkles },
+          { id: 'simulation', label: 'Simulateur capteurs', icon: Sliders },
+          { id: 'providers', label: 'Sources & Permissions', icon: ShieldCheck },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -363,13 +363,13 @@ export function ContextPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 min-h-[44px] text-xs sm:text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'border-blue-500 text-blue-500 bg-blue-500/5'
                   : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               {tab.label}
             </button>
           );
@@ -377,27 +377,27 @@ export function ContextPage() {
       </div>
 
       {/* Main Content Area */}
-      <div className="p-6 space-y-6 max-w-7xl w-full mx-auto">
+      <div className="p-3.5 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl w-full min-w-0 mx-auto">
         {activeTab === 'overview' && snapshot && (
-          <div className="space-y-6">
+          <div className="space-y-5 sm:space-y-6">
             {/* Freshness Banner */}
-            <div className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className={`w-3 h-3 rounded-full ${snapshot.freshness.cached ? 'bg-amber-500' : 'bg-emerald-500'} animate-pulse`} />
+            <div className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${snapshot.freshness.cached ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                 <span className="text-sm font-medium">
-                  {snapshot.freshness.cached ? `Données en cache (${Math.round(snapshot.freshness.cacheAgeMs / 1000)}s)` : 'Snapshot temps réel frais'}
+                  {snapshot.freshness.cached ? `Données en cache (${Math.round(snapshot.freshness.cacheAgeMs / 1000)}s)` : 'Données en direct'}
                 </span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
-                  TTL: {snapshot.freshness.ttlMs / 1000}s
+                  Actualisation : {snapshot.freshness.ttlMs / 1000}s
                 </span>
                 {snapshot.freshness.batteryOptimized && (
                   <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                    Mode Économie de Batterie Actif (Throttling)
+                    Mode économie d’énergie actif
                   </span>
                 )}
               </div>
-              <span className="text-xs text-[var(--color-text-secondary)] font-mono">
-                ID: {snapshot.id}
+              <span className="text-xs text-[var(--color-text-secondary)] font-mono truncate max-w-full">
+                Réf : {snapshot.id}
               </span>
             </div>
 
@@ -481,7 +481,7 @@ export function ContextPage() {
                   </div>
                 </div>
                 <div className="text-xs px-2 py-1 rounded bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)] w-fit">
-                  {snapshot.location.permissionGranted ? `Source: ${snapshot.location.source}` : 'FINE_LOCATION refusée'}
+                  {snapshot.location.permissionGranted ? `Source : ${snapshot.location.source}` : 'Autorisation position refusée'}
                 </div>
               </div>
             </div>
@@ -493,27 +493,27 @@ export function ContextPage() {
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold flex items-center gap-2">
                     <Smartphone className="w-4 h-4 text-blue-500" />
-                    Application en Premier Plan
+                    Application au Premier Plan
                   </h3>
                 </div>
                 {snapshot.activeApp.permissionGranted ? (
                   <div className="space-y-2 text-sm">
-                    <div className="flex justify-between py-1 border-b border-[var(--color-border)]/50">
+                    <div className="flex justify-between gap-2 py-1 border-b border-[var(--color-border)]/50">
                       <span className="text-[var(--color-text-secondary)]">Nom :</span>
-                      <span className="font-medium">{snapshot.activeApp.appName || 'JARVIS Hub'}</span>
+                      <span className="font-medium text-right">{snapshot.activeApp.appName || 'ASSISTANTE'}</span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-[var(--color-border)]/50">
-                      <span className="text-[var(--color-text-secondary)]">Package :</span>
-                      <span className="font-mono text-xs">{snapshot.activeApp.packageName || 'com.openjarvis'}</span>
+                    <div className="flex justify-between gap-2 py-1 border-b border-[var(--color-border)]/50">
+                      <span className="text-[var(--color-text-secondary)] shrink-0">Identifiant :</span>
+                      <span className="font-mono text-xs truncate">{snapshot.activeApp.packageName || 'fr.assistante.android'}</span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-[var(--color-border)]/50">
-                      <span className="text-[var(--color-text-secondary)]">Durée au premier plan :</span>
+                    <div className="flex justify-between gap-2 py-1 border-b border-[var(--color-border)]/50">
+                      <span className="text-[var(--color-text-secondary)]">Durée d’utilisation :</span>
                       <span>{snapshot.activeApp.foregroundDurationSec || 12}s</span>
                     </div>
                   </div>
                 ) : (
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    Permission APPLICATION_LAUNCH ou accessibilité non accordée.
+                    Autorisation d’accès à l’application active ou d’accessibilité non accordée.
                   </p>
                 )}
               </div>
@@ -573,7 +573,7 @@ export function ContextPage() {
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold flex items-center gap-2 text-sm">
                   <Volume2 className="w-4 h-4 text-blue-500" />
-                  Synthèse Vocale JARVIS
+                  Résumé vocal
                 </h3>
               </div>
               <p className="text-sm p-3 rounded-lg bg-[var(--color-bg-tertiary)] italic">
@@ -586,10 +586,10 @@ export function ContextPage() {
         {/* Tab 2: Intent Synthesis Playground */}
         {activeTab === 'playground' && (
           <div className="space-y-6">
-            <div className="p-6 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] space-y-4">
-              <h2 className="text-lg font-bold">Banc d'Essai des Requêtes Contextuelles</h2>
+            <div className="p-4 sm:p-6 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] space-y-4">
+              <h2 className="text-lg font-bold">Test rapide des questions contextuelles</h2>
               <p className="text-sm text-[var(--color-text-secondary)]">
-                Testez la résolution directe des questions contextuelles avec les données réelles et vérifiées du moteur (Zéro hallucination).
+                Vérifiez les réponses calculées directement à partir des capteurs et données réelles de votre appareil.
               </p>
 
               {/* Preset Quick Chips */}
@@ -608,7 +608,7 @@ export function ContextPage() {
                       setTestQuery(preset);
                       handleTestSynthesis(preset);
                     }}
-                    className="text-xs px-3 py-1.5 rounded-lg bg-[var(--color-bg-primary)] hover:bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] transition-colors cursor-pointer"
+                    className="text-xs px-3 min-h-[38px] rounded-lg bg-[var(--color-bg-primary)] hover:bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] transition-colors cursor-pointer"
                   >
                     {preset}
                   </button>
@@ -616,18 +616,18 @@ export function ContextPage() {
               </div>
 
               {/* Custom Input */}
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={testQuery}
                   onChange={(e) => setTestQuery(e.target.value)}
                   placeholder="Tapez une question contextuelle..."
-                  className="flex-1 px-4 py-2.5 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full min-w-0 flex-1 px-4 py-2.5 min-h-[44px] rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-sm focus:outline-none focus:border-blue-500"
                 />
                 <button
                   onClick={() => handleTestSynthesis()}
                   disabled={synthesizing || !testQuery.trim()}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <Send className="w-4 h-4" />
                   Analyser
@@ -636,19 +636,17 @@ export function ContextPage() {
 
               {/* Synthesis Output */}
               {synthesisResult && (
-                <div className="mt-6 p-5 rounded-xl bg-[var(--color-bg-primary)] border border-[var(--color-border)] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded bg-blue-500/10 text-blue-500 border border-blue-500/20">
-                        Intention : {synthesisResult.intent}
-                      </span>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                        Confiance : {Math.round(synthesisResult.confidence * 100)}%
-                      </span>
-                      <span className="text-xs px-2 py-1 rounded bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)]">
-                        Agent suggéré : {synthesisResult.suggestedAgentId}
-                      </span>
-                    </div>
+                <div className="mt-6 p-4 sm:p-5 rounded-xl bg-[var(--color-bg-primary)] border border-[var(--color-border)] space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                      Intention : {synthesisResult.intent}
+                    </span>
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                      Confiance : {Math.round(synthesisResult.confidence * 100)}%
+                    </span>
+                    <span className="text-xs px-2 py-1 rounded bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)]">
+                      Module suggéré : {synthesisResult.suggestedAgentId}
+                    </span>
                   </div>
 
                   {synthesisResult.reply && (
@@ -659,13 +657,13 @@ export function ContextPage() {
 
                   {synthesisResult.enrichedQuery && (
                     <div className="p-3 rounded-lg bg-purple-500/10 border border-purple-500/20 text-xs text-purple-400">
-                      <strong>Requête Enrichie (Grounding) :</strong> {synthesisResult.enrichedQuery}
+                      <strong>Requête enrichie :</strong> {synthesisResult.enrichedQuery}
                     </div>
                   )}
 
                   {synthesisResult.spokenSummary && (
                     <div className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)] italic">
-                      <Volume2 className="w-3.5 h-3.5 text-blue-500" />
+                      <Volume2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                       Vocal : "{synthesisResult.spokenSummary}"
                     </div>
                   )}
@@ -785,11 +783,11 @@ export function ContextPage() {
                     <option value="com.google.android.apps.maps">Google Maps</option>
                     <option value="com.google.android.youtube">YouTube</option>
                     <option value="com.spotify.music">Spotify</option>
-                    <option value="com.openjarvis.assistant">JARVIS Control Hub</option>
+                    <option value="fr.assistante.android">ASSISTANTE</option>
                   </select>
                   <button
                     onClick={handleApplyAppSim}
-                    className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs transition-colors cursor-pointer"
+                    className="w-full min-h-[40px] py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs transition-colors cursor-pointer"
                   >
                     Définir App Premier Plan
                   </button>
@@ -809,17 +807,17 @@ export function ContextPage() {
                   placeholder="Titre de la notification"
                   value={simNotifTitle}
                   onChange={(e) => setSimNotifTitle(e.target.value)}
-                  className="p-2 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-xs"
+                  className="p-2.5 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-xs min-w-0 w-full"
                 />
                 <input
                   type="text"
                   placeholder="Contenu / Message"
                   value={simNotifSnippet}
                   onChange={(e) => setSimNotifSnippet(e.target.value)}
-                  className="p-2 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-xs"
+                  className="p-2.5 rounded-lg bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-xs min-w-0 w-full"
                 />
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="flex items-center gap-2 text-xs cursor-pointer">
                   <input
                     type="checkbox"
@@ -829,7 +827,7 @@ export function ContextPage() {
                   />
                   Marquer comme urgente
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={async () => {
                       await apiFetch('/api/context/notifications/simulate', {
@@ -840,13 +838,13 @@ export function ContextPage() {
                       toast.info('Notifications effacées');
                       fetchContextData(true);
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] hover:bg-[var(--color-bg-tertiary)] text-xs transition-colors cursor-pointer"
+                    className="px-3 min-h-[40px] rounded-lg border border-[var(--color-border)] hover:bg-[var(--color-bg-tertiary)] text-xs transition-colors cursor-pointer"
                   >
                     Effacer Tout
                   </button>
                   <button
                     onClick={handleInjectNotification}
-                    className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs transition-colors cursor-pointer"
+                    className="px-4 min-h-[40px] rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs transition-colors cursor-pointer"
                   >
                     Injecter Notification
                   </button>
@@ -860,9 +858,9 @@ export function ContextPage() {
         {activeTab === 'providers' && (
           <div className="space-y-4">
             <div className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-              <h2 className="text-sm font-bold">Gouvernance des Fournisseurs de Contexte</h2>
+              <h2 className="text-sm font-bold">Autorisations des sources contextuelles</h2>
               <p className="text-xs text-[var(--color-text-secondary)] mt-1">
-                Activez ou désactivez les capteurs individuels. La désactivation purge immédiatement le cache et coupe toute collecte.
+                Activez ou désactivez chaque capteur Android. La désactivation efface immédiatement les données en cache.
               </p>
             </div>
 
@@ -870,10 +868,10 @@ export function ContextPage() {
               {providers.map((p) => (
                 <div
                   key={p.source}
-                  className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex items-start justify-between gap-4"
+                  className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex items-start justify-between gap-3"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-sm">{p.name}</span>
                       <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[var(--color-bg-tertiary)] text-[var(--color-text-secondary)]">
                         {p.source}
@@ -881,9 +879,9 @@ export function ContextPage() {
                     </div>
                     <p className="text-xs text-[var(--color-text-secondary)]">{p.description}</p>
                     {p.requiredPermission && (
-                      <div className="flex items-center gap-1.5 text-[11px] pt-1">
-                        <span className="text-[var(--color-text-secondary)]">Permission requise :</span>
-                        <span className={`font-mono ${p.hasPermission ? 'text-emerald-500 font-medium' : 'text-amber-500 font-medium'}`}>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-1">
+                        <span className="text-[var(--color-text-secondary)]">Autorisation :</span>
+                        <span className={`font-mono break-all ${p.hasPermission ? 'text-emerald-500 font-medium' : 'text-amber-500 font-medium'}`}>
                           {p.requiredPermission} ({p.hasPermission ? 'Accordée' : 'Non accordée'})
                         </span>
                       </div>
@@ -892,7 +890,7 @@ export function ContextPage() {
 
                   <button
                     onClick={() => handleToggleProvider(p.source, p.isEnabled)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`px-3 min-h-[40px] rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
                       p.isEnabled
                         ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:bg-emerald-500/20'
                         : 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'

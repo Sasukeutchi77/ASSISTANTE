@@ -142,31 +142,32 @@ export function SmartHomePage() {
   };
 
   return (
-    <div id="smart-home-page" className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+    <div id="smart-home-page" className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-cyan-950/40 border border-cyan-500/30 shadow-lg shadow-cyan-950/20">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-cyan-500/20 text-cyan-400 border border-cyan-500/40">
-              <Radio className="w-3.5 h-3.5 animate-pulse" />
-              STARK DOMOTICS CORE
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-cyan-950/40 border border-cyan-500/30 shadow-lg shadow-cyan-950/20 min-w-0">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-semibold bg-cyan-500/20 text-cyan-400 border border-cyan-500/40">
+              <Radio className="w-3.5 h-3.5" />
+              DOMOTIQUE CONNECTÉE
             </span>
             <span className="text-xs text-slate-400 font-mono">Matter / Zigbee / Hue Bridge</span>
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
-            Contrôle Domotique & Équipements
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-white tracking-tight">
+            Contrôle domotique et équipements
           </h1>
-          <p className="text-sm text-slate-400 max-w-2xl">
-            Gestion unifiée de vos éclairages, thermostats, serrures et prises intelligentes. Contrôlable directement par la voix de JARVIS.
+          <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+            Gestion unifiée de vos éclairages, thermostats, serrures et prises connectées par commande vocale.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             id="btn-refresh-smart-home"
             onClick={fetchDevices}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+            className="flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-xl text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -174,15 +175,15 @@ export function SmartHomePage() {
           <button
             id="btn-all-lights-off"
             onClick={() => handleQuickAction('all_lights_off')}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition-all shadow-sm"
+            className="flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-xl text-xs font-medium bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition-all shadow-sm"
           >
             <Power className="w-3.5 h-3.5" />
-            Éteindre toutes les lumières
+            Tout éteindre
           </button>
           <button
             id="btn-all-lights-on"
             onClick={() => handleQuickAction('all_lights_on')}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition-all shadow-sm"
+            className="flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-xl text-xs font-medium bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition-all shadow-sm"
           >
             <Sparkles className="w-3.5 h-3.5" />
             Tout allumer
@@ -191,24 +192,24 @@ export function SmartHomePage() {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1 min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Appareils Actifs</span>
-            <Zap className="w-4 h-4 text-cyan-400" />
+            <span>Appareils actifs</span>
+            <Zap className="w-4 h-4 text-cyan-400 shrink-0" />
           </div>
           <div className="text-2xl font-bold text-white font-mono">
             {activeCount} <span className="text-xs text-slate-500 font-sans">/ {devices.length}</span>
           </div>
           <div className="text-[11px] text-emerald-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Connectés & synchronisés
+            <CheckCircle2 className="w-3 h-3 shrink-0" /> Connectés et synchronisés
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1">
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1 min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Thermostat Central</span>
-            <Thermometer className="w-4 h-4 text-rose-400" />
+            <span>Thermostat central</span>
+            <Thermometer className="w-4 h-4 text-rose-400 shrink-0" />
           </div>
           <div className="text-2xl font-bold text-white font-mono">
             {thermostatDevice?.value || 21}°C
@@ -216,19 +217,19 @@ export function SmartHomePage() {
           <div className="text-[11px] text-cyan-400">Régulation automatique active</div>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1">
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1 min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Sécurité & Accès</span>
-            <Lock className="w-4 h-4 text-emerald-400" />
+            <span>Sécurité et accès</span>
+            <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
           </div>
           <div className="text-2xl font-bold text-emerald-400 font-mono">Verrouillé</div>
-          <div className="text-[11px] text-slate-400">Serrure entrée sécurisée</div>
+          <div className="text-[11px] text-slate-400">Serrure d'entrée sécurisée</div>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1">
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur-sm space-y-1 min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Protocoles Actifs</span>
-            <Radio className="w-4 h-4 text-indigo-400" />
+            <span>Protocoles actifs</span>
+            <Radio className="w-4 h-4 text-indigo-400 shrink-0" />
           </div>
           <div className="text-2xl font-bold text-indigo-300 font-mono">Matter / Hue</div>
           <div className="text-[11px] text-slate-400">Latence moyenne &lt; 15ms</div>
@@ -236,7 +237,7 @@ export function SmartHomePage() {
       </div>
 
       {/* Room Tabs Filter */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <div className="w-full max-w-full flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
         {rooms.map((r) => {
           const isSelected = selectedRoom === r.id;
           const count =
@@ -248,7 +249,7 @@ export function SmartHomePage() {
               key={r.id}
               id={`room-tab-${r.id}`}
               onClick={() => setSelectedRoom(r.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
+              className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
                 isSelected
                   ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-md shadow-cyan-500/10'
                   : 'bg-slate-900/40 hover:bg-slate-800 text-slate-400 border-slate-800'
@@ -256,7 +257,7 @@ export function SmartHomePage() {
             >
               <span>{r.name}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
                   isSelected ? 'bg-cyan-500/30 text-cyan-200' : 'bg-slate-800 text-slate-400'
                 }`}
               >
@@ -409,9 +410,10 @@ export function SmartHomePage() {
           </div>
           <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 text-slate-300">
             <span className="text-cyan-400 font-mono font-semibold">"Mode travail"</span>
-            <p className="text-[11px] text-slate-400 mt-0.5">Éclairage bureau à 100% et Lo-Fi</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Éclairage bureau à 100% et ambiance calme</p>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

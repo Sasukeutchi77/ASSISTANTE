@@ -28,7 +28,7 @@ export function ChatPage() {
 
   return (
     <div
-      className="flex-1 flex flex-col h-full overflow-hidden relative"
+      className="flex-1 flex flex-col h-full min-h-0 overflow-hidden relative"
       style={{
         backgroundColor: 'var(--color-bg-primary)',
         color: 'var(--color-text)',
@@ -42,7 +42,7 @@ export function ChatPage() {
         />
       ) : (
         <div
-          className="flex-1 flex flex-col h-full overflow-hidden relative"
+          className="flex-1 flex flex-col h-full min-h-0 overflow-hidden relative"
           style={{
             backgroundColor: 'var(--color-bg-primary)',
             color: 'var(--color-text)',
@@ -50,23 +50,23 @@ export function ChatPage() {
         >
           {/* Top Bar */}
           <header
-            className={`h-12 w-full pr-4 ${
-              sidebarOpen ? 'pl-4' : 'pl-14'
-            } flex items-center justify-between z-20 transition-all shrink-0`}
+            className={`h-14 md:h-12 w-full pr-3 sm:pr-4 ${
+              sidebarOpen ? 'pl-3 sm:pl-4' : 'pl-14'
+            } flex items-center justify-between gap-2 z-20 transition-all shrink-0`}
             style={{
               backgroundColor: 'var(--color-surface)',
               borderBottom: '1px solid var(--color-border)',
             }}
           >
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-xs min-w-0">
               <span
-                className="text-sm font-semibold tracking-tight"
+                className="text-sm font-semibold tracking-tight truncate"
                 style={{ color: 'var(--color-text)', fontFamily: 'var(--font-display)' }}
               >
                 Discussion
               </span>
               {messages.length > 0 && (
-                <span className="tabular-nums" style={{ color: 'var(--color-text-tertiary)' }}>
+                <span className="tabular-nums whitespace-nowrap shrink-0" style={{ color: 'var(--color-text-tertiary)' }}>
                   · {messages.length} messages
                 </span>
               )}
@@ -75,7 +75,7 @@ export function ChatPage() {
             <button
               type="button"
               onClick={() => setViewMode('hud')}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 min-h-[38px] md:min-h-0 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: 'var(--color-accent)',
                 color: 'var(--color-on-accent)',
@@ -87,7 +87,7 @@ export function ChatPage() {
           </header>
 
           {/* Messages Stream */}
-          <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 space-y-4 max-w-3xl mx-auto w-full z-10">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-6 sm:py-6 space-y-4 max-w-3xl mx-auto w-full z-10">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center max-w-sm mx-auto py-16">
                 <div

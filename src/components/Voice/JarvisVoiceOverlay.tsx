@@ -155,7 +155,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
       }}
     >
       <div
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-5 flex flex-col items-center text-center"
+        className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center"
         style={{
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
@@ -168,20 +168,20 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
           className="w-full flex items-center justify-between pb-3 gap-2"
           style={{ borderBottom: '1px solid var(--color-border)' }}
         >
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-semibold truncate" style={{ color: 'var(--color-text)' }}>
               Assistant vocal
             </span>
-            <span className="text-xs font-medium" style={{ color: currentConfig.color }}>
+            <span className="text-xs font-medium whitespace-nowrap" style={{ color: currentConfig.color }}>
               · {currentConfig.label}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {isOfflineMode && (
               <span className="text-xs flex items-center gap-1 mr-1" style={{ color: 'var(--color-warning)' }}>
                 <WifiOff className="w-3.5 h-3.5" />
-                <span>Hors ligne</span>
+                <span className="hidden sm:inline">Hors ligne</span>
               </span>
             )}
 
@@ -189,7 +189,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
               type="button"
               onClick={() => setShowAndroidHelp(!showAndroidHelp)}
               title="Paramètres Android de l'assistant"
-              className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+              className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
               style={{
                 border: '1px solid var(--color-border)',
                 color: 'var(--color-text-secondary)',
@@ -201,7 +201,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+              className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
               style={{ color: 'var(--color-text-tertiary)' }}
               aria-label="Fermer"
             >
@@ -268,7 +268,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
             id="btn-voice-overlay-mic"
             type="button"
             onClick={isListening ? stopListening : startListening}
-            className="px-5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-semibold transition-opacity hover:opacity-90 active:scale-[0.99] cursor-pointer"
+            className="px-5 py-2.5 min-h-[44px] rounded-xl flex items-center gap-2 text-xs font-semibold transition-opacity hover:opacity-90 active:scale-[0.99] cursor-pointer"
             style={{
               backgroundColor: currentConfig.btnBg,
               color: '#ffffff',
@@ -431,7 +431,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
         )}
 
         <div
-          className="w-full mt-4 pt-3 flex items-center justify-between text-xs"
+          className="w-full mt-4 pt-3 flex items-center justify-between gap-2 flex-wrap text-xs"
           style={{ borderTop: '1px solid var(--color-border)' }}
         >
           <button
@@ -442,7 +442,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
                 autoListening: !settings.continuousListening,
               })
             }
-            className="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-2 min-h-[40px] rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             style={{
               backgroundColor: settings.continuousListening ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)',
               border: `1px solid ${settings.continuousListening ? 'var(--color-accent)' : 'var(--color-border)'}`,
@@ -456,7 +456,7 @@ export const JarvisVoiceOverlay: React.FC<JarvisVoiceOverlayProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-xs transition-colors cursor-pointer hover:opacity-80"
+            className="px-3 py-2 min-h-[40px] text-xs transition-colors cursor-pointer hover:opacity-80"
             style={{ color: 'var(--color-text-secondary)' }}
           >
             Fermer

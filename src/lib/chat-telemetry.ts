@@ -9,7 +9,6 @@ export function engineFromCompletionChunk(chunk: any): string | undefined {
 export function resolveChatEngine({
   routedEngine,
   serverEngine,
-  selectedModel,
   selectedOwner,
 }: {
   routedEngine?: string;
@@ -17,9 +16,13 @@ export function resolveChatEngine({
   selectedModel?: string;
   selectedOwner?: string;
 }): string {
-  if (routedEngine) return routedEngine;
-  if (selectedOwner === 'cloud') return 'Cloud Engine (Gemini)';
-  if (selectedModel?.startsWith('gemini')) return 'Gemini Cloud Multimodal';
-  if (selectedOwner === 'local') return 'On-Device Accelerated Engine';
-  return serverEngine || 'OpenJarvis Core Engine';
+  const raw = routedEngine || serverEngine || '';
+  const lower = raw.toLowerCase();
+  if (lower.includes('local') || lower.includes('on-device') || selectedOwner === 'local') {
+    return 'Moteur local';
+  }
+  if (lower.includes('hybrid') || lower.includes('hybride')) {
+    return 'Moteur hybride';
+  }
+  return 'Moteur assistant';
 }

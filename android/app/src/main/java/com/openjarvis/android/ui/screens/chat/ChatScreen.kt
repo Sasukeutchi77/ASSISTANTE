@@ -216,7 +216,7 @@ fun ChatScreen(
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Text(
-                                text = if (isUser) "VOUS" else "J.A.R.V.I.S.",
+                                text = if (isUser) "VOUS" else "ASSISTANT",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -248,7 +248,7 @@ fun ChatScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (agentState == AgentState.THINKING) "JARVIS raisonne..." else "Exécution de l'outil natif...",
+                                text = if (agentState == AgentState.THINKING) "Réflexion en cours..." else "Exécution en cours...",
                                 color = JarvisTextSecondary,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp
@@ -277,7 +277,7 @@ fun ChatScreen(
                     onValueChange = { inputPrompt = it },
                     placeholder = {
                         Text(
-                            text = "Écrire à J.A.R.V.I.S...",
+                            text = "Écrire un message...",
                             fontFamily = FontFamily.SansSerif,
                             fontSize = 13.sp,
                             color = JarvisTextMuted

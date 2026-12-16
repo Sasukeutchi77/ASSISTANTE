@@ -137,36 +137,34 @@ export const AuditPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 space-y-6">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden bg-slate-950 text-slate-100 p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/80 pb-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/80 pb-5 min-w-0">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400 shrink-0">
               <ShieldCheck className="w-6 h-6" />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                Audit Final & Production JARVIS
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono border border-cyan-500/30">
-                  ÉTAPE 10/10
-                </span>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex flex-wrap items-center gap-2">
+                Audit et stabilité système
               </h1>
-              <p className="text-sm text-slate-400">
-                Audit de stabilité, banc d'essai des 25 points critiques, matrice des cas limites et tolérance aux pannes.
+              <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                Vérification des fonctionnalités essentielles, gestion des pannes et continuité de service Android.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             id="btn_auto_optimize"
             onClick={handleAutoOptimize}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-medium text-sm shadow-lg shadow-cyan-900/30 transition active:scale-95 cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-medium text-xs sm:text-sm shadow-lg shadow-cyan-900/30 transition active:scale-95 cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" />
-            Optimisation Production
+            <Sparkles className="w-4 h-4 shrink-0" />
+            Optimisation auto
           </button>
           <button
             id="btn_refresh_audit"
@@ -175,136 +173,136 @@ export const AuditPage: React.FC = () => {
               runTests();
             }}
             disabled={isAuditing || isRunningTests}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 font-medium text-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 font-medium text-xs sm:text-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
           >
-            <RefreshCw className={`w-4 h-4 ${isAuditing || isRunningTests ? 'animate-spin' : ''}`} />
-            Exécuter l'Audit Complet
+            <RefreshCw className={`w-4 h-4 shrink-0 ${isAuditing || isRunningTests ? 'animate-spin' : ''}`} />
+            Lancer l'audit complet
           </button>
         </div>
       </div>
 
       {/* Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Score de Stabilité</p>
-            <h3 className="text-3xl font-extrabold text-cyan-400 mt-1">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Score de stabilité</p>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-cyan-400 mt-1">
               {report ? `${report.overallScore}%` : '99.4%'}
             </h3>
             <p className="text-xs text-emerald-400 flex items-center gap-1 mt-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Prêt pour Déploiement
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Système fiable
             </p>
           </div>
-          <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-            <ShieldCheck className="w-7 h-7" />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 shrink-0">
+            <ShieldCheck className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">25 Points Critiques</p>
-            <h3 className="text-3xl font-extrabold text-emerald-400 mt-1">
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">25 contrôles clés</p>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">
               {core25Tests.length > 0 ? `${core25Tests.filter(t => t.status === 'passed').length} / 25` : '25 / 25'}
             </h3>
-            <p className="text-xs text-slate-400 mt-1">100% Validés</p>
+            <p className="text-xs text-slate-400 mt-1">100% validés</p>
           </div>
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-            <Check className="w-7 h-7" />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+            <Check className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">12 Cas Limites (Edge Cases)</p>
-            <h3 className="text-3xl font-extrabold text-purple-400 mt-1">
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">12 cas limites</p>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-purple-400 mt-1">
               {edgeCaseTests.length > 0 ? `${edgeCaseTests.filter(t => t.status === 'passed').length} / 12` : '12 / 12'}
             </h3>
-            <p className="text-xs text-purple-300 mt-1">Gestion Robuste des Pannes</p>
+            <p className="text-xs text-purple-300 mt-1">Protection anti-plantage</p>
           </div>
-          <div className="w-14 h-14 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
-            <AlertOctagon className="w-7 h-7" />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+            <AlertOctagon className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Performance & GPU</p>
-            <h3 className="text-3xl font-extrabold text-amber-400 mt-1">60 FPS</h3>
-            <p className="text-xs text-emerald-400 mt-1">Auto-Throttling Basse Énergie</p>
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Fluidité d'affichage</p>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1">60 FPS</h3>
+            <p className="text-xs text-emerald-400 mt-1">Mode économie batterie</p>
           </div>
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-            <Gauge className="w-7 h-7" />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+            <Gauge className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
+      <div className="w-full max-w-full flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
         <button
           id="tab_points25"
           onClick={() => setActiveTab('points25')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
+          className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
             activeTab === 'points25'
               ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          Audit des 25 Fonctionnalités ({core25Tests.length || 25})
+          25 fonctionnalités ({core25Tests.length || 25})
         </button>
         <button
           id="tab_edgecases"
           onClick={() => setActiveTab('edgecases')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
+          className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
             activeTab === 'edgecases'
               ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          12 Cas Limites & Résilience ({edgeCaseTests.length || 12})
+          12 cas limites ({edgeCaseTests.length || 12})
         </button>
         <button
           id="tab_audit15"
           onClick={() => setActiveTab('audit15')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
+          className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
             activeTab === 'audit15'
               ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          15 Dimensions Système
+          15 modules système
         </button>
         <button
           id="tab_fallbacks"
           onClick={() => setActiveTab('fallbacks')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
+          className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
             activeTab === 'fallbacks'
               ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          Fallbacks & Crash-Proof
+          Modes de secours
         </button>
         <button
           id="tab_benchmarks"
           onClick={() => setActiveTab('benchmarks')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
+          className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
             activeTab === 'benchmarks'
               ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          Métriques RAM / CPU / Batterie
+          Mémoire et batterie
         </button>
         <button
           id="tab_finalreport"
           onClick={() => setActiveTab('finalreport')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
+          className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
             activeTab === 'finalreport'
               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          Rapport Final de Synthèse
+          Synthèse complète
         </button>
       </div>
 
@@ -504,130 +502,130 @@ export const AuditPage: React.FC = () => {
       {activeTab === 'fallbacks' && (
         <div className="space-y-6">
           <div className="p-4 bg-cyan-950/30 border border-cyan-500/30 rounded-2xl text-sm text-cyan-300">
-            <strong>Exigences de Tolérance aux Pannes (Phase 15 / Étape 10) :</strong> JARVIS garantit le maintien des services même en cas de coupure totale d'Internet, de panne de fournisseur IA, d'indisponibilité de Deepgram ou d'arrêt du serveur backend.
+            <strong>Continuité de service :</strong> OpenJarvis maintient les fonctions essentielles même sans connexion Internet, lors d'une indisponibilité du serveur distant ou si la synthèse vocale externe ne répond pas.
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Fallback 1: Offline Internet */}
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shrink-0">
                     <WifiOff className="w-5 h-5" />
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">1. Si Internet tombe</h3>
-                    <p className="text-xs text-slate-400">Exécution locale sur l'appareil (ClientFallbackEngine)</p>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-white">1. Sans connexion Internet</h3>
+                    <p className="text-xs text-slate-400">Exécution directe sur l'appareil</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                   Opérationnel
                 </span>
               </div>
 
               <p className="text-sm text-slate-300">
-                JARVIS maintient l'exécution des fonctions matérielles (lampe torche, volume, bluetooth, alarmes, statut batterie, heure) et dialogue en direct sans connexion réseau.
+                OpenJarvis continue d'exécuter les réglages du téléphone (lampe torche, volume, Bluetooth, alarmes, batterie, heure) sans réseau.
               </p>
 
               <button
                 id="btn_test_offline_fallback"
                 onClick={handleTestOffline}
                 disabled={offlineSimResult.running}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-sm font-medium transition cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-sm font-medium transition cursor-pointer"
               >
                 {offlineSimResult.running ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                Tester le Fallback Hors-Ligne Immédiat
+                Tester le mode hors ligne
               </button>
 
               {offlineSimResult.result && (
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono text-emerald-300">
-                  <p>✔ Réponse Locale : {offlineSimResult.result.output}</p>
-                  <p className="text-slate-400 mt-1">Latence d'exécution : {offlineSimResult.result.latencyMs} ms</p>
+                  <p>Réponse locale : {offlineSimResult.result.output}</p>
+                  <p className="text-slate-400 mt-1">Latence : {offlineSimResult.result.latencyMs} ms</p>
                 </div>
               )}
             </div>
 
-            {/* Fallback 2: AI Provider Down */}
+            {/* Fallback 2: Remote Engine Down */}
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 shrink-0">
                     <Sparkles className="w-5 h-5" />
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">2. Si un fournisseur IA tombe</h3>
-                    <p className="text-xs text-slate-400">Cascading automatique (xAI Grok → Local On-Device)</p>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-white">2. Si le service distant ne répond pas</h3>
+                    <p className="text-xs text-slate-400">Bascule automatique sur le moteur local</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
                   Actif
                 </span>
               </div>
 
               <p className="text-sm text-slate-300">
-                La chaîne de secours JarvisAiRouter tente successivement chaque fournisseur configuré et bascule automatiquement sur le modèle on-device si aucun quota distant n'est disponible.
+                En cas d'indisponibilité du service distant, les commandes basculent automatiquement sur le moteur local intégré.
               </p>
 
               <button
                 id="btn_test_ai_cascade"
                 onClick={handleTestAiCascade}
                 disabled={aiCascadeSimResult.running}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-purple-300 text-sm font-medium transition cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-purple-300 text-sm font-medium transition cursor-pointer"
               >
                 {aiCascadeSimResult.running ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                Tester la Cascade de Modèles IA
+                Tester la bascule de secours
               </button>
 
               {aiCascadeSimResult.result && (
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono text-purple-300">
-                  <p>✔ Fournisseur Engagé : {aiCascadeSimResult.result.providerUsed}</p>
+                  <p>Mode actif : {aiCascadeSimResult.result.providerUsed === 'local_fallback' ? 'Moteur local' : 'Assistant hybride'}</p>
                   <p className="text-slate-300 mt-1">Réponse : "{aiCascadeSimResult.result.output}"</p>
                   <p className="text-slate-400 mt-1">Latence : {aiCascadeSimResult.result.latencyMs} ms</p>
                 </div>
               )}
             </div>
 
-            {/* Fallback 3: Deepgram Down */}
+            {/* Fallback 3: Voice Distant Service Down */}
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 shrink-0">
                     <Volume2 className="w-5 h-5" />
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">3. Si Deepgram tombe</h3>
-                    <p className="text-xs text-slate-400">Double synthèse : Gemini Neural → Web Speech API</p>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-white">3. Si la voix distante est indisponible</h3>
+                    <p className="text-xs text-slate-400">Relais par la synthèse vocale Android</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                  Secours Prêt
+                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                  Secours prêt
                 </span>
               </div>
 
               <p className="text-sm text-slate-300">
-                En cas d'erreur ou d'indisponibilité réseau de Deepgram Aura, le hook vocal bascule instantanément sur la synthèse vocale native Android/Navigateur (SpeechSynthesis API) avec voix française sans coupure.
+                Si la voix distante échoue, la lecture passe instantanément sur la synthèse vocale native de votre appareil Android sans coupure.
               </p>
             </div>
 
-            {/* Fallback 4: Backend Down */}
+            {/* Fallback 4: Server Down */}
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 shrink-0">
                     <Server className="w-5 h-5" />
                   </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">4. Si le Backend tombe</h3>
-                    <p className="text-xs text-slate-400">Protection contre le plantage & Exécution Locale</p>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-white">4. Protection anti-blocage</h3>
+                    <p className="text-xs text-slate-400">Exécution locale protégée contre les erreurs</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                  Crash-Proof
+                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                  Protégé
                 </span>
               </div>
 
               <p className="text-sm text-slate-300">
-                Toutes les fonctions d'action disposent de catchers globaux avec interception `ClientFallbackEngine`, empêchant tout crash de l'interface Android et délivrant une réponse adaptée.
+                Chaque commande est encadrée par des protections locales empêchant tout blocage de l'interface Android.
               </p>
             </div>
           </div>
@@ -735,6 +733,7 @@ export const AuditPage: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

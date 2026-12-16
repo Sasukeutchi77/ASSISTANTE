@@ -12,9 +12,6 @@ import { useAppStore } from '../lib/store';
 import { fetchServerInfo, fetchMorningBriefing, executeVoiceAction } from '../lib/api';
 
 export function DashboardPage() {
-  const models = useAppStore((s) => s.models);
-  const selectedModel = useAppStore((s) => s.selectedModel);
-  const setSelectedModel = useAppStore((s) => s.setSelectedModel);
   const morningBriefing = useAppStore((s) => s.morningBriefing);
   const setServerInfo = useAppStore((s) => s.setServerInfo);
   const setMorningBriefing = useAppStore((s) => s.setMorningBriefing);
@@ -60,24 +57,24 @@ export function DashboardPage() {
 
   return (
     <div
-      className="flex-1 overflow-y-auto p-4 md:p-8"
+      className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
     >
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
+      <div className="max-w-4xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
-              Résumé quotidien
+              Résumé du jour
             </h1>
             <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
-              Briefing du jour et commandes rapides
+              Aperçu quotidien et commandes rapides
             </p>
           </div>
           <button
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 min-h-[40px] rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             style={{
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
@@ -92,16 +89,16 @@ export function DashboardPage() {
         {/* Morning Briefing */}
         {morningBriefing && (
           <div
-            className="p-5 rounded-xl space-y-4"
+            className="p-4 sm:p-5 rounded-xl space-y-4"
             style={{
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
             }}
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <div className="text-xs font-medium" style={{ color: 'var(--color-accent)' }}>
-                  Briefing du jour
+                  Résumé du matin
                 </div>
                 <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
                   {morningBriefing.greeting}
@@ -113,8 +110,8 @@ export function DashboardPage() {
 
               <button
                 type="button"
-                onClick={() => handleTestCommand('Donne-moi le briefing du matin')}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+                onClick={() => handleTestCommand('Donne-moi le résumé du matin')}
+                className="px-4 min-h-[42px] rounded-lg text-xs font-medium flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-opacity hover:opacity-90 self-start md:self-center"
                 style={{
                   backgroundColor: 'var(--color-accent)',
                   color: 'var(--color-on-accent)',
@@ -137,7 +134,7 @@ export function DashboardPage() {
                 }}
               >
                 <Sun className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <span className="font-semibold block" style={{ color: 'var(--color-text)' }}>
                     Météo {morningBriefing.weather.location}
                   </span>
@@ -155,7 +152,7 @@ export function DashboardPage() {
                 }}
               >
                 <Calendar className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--color-accent)' }} />
-                <div>
+                <div className="min-w-0">
                   <span className="font-semibold block" style={{ color: 'var(--color-text)' }}>
                     Rappels
                   </span>
@@ -173,7 +170,7 @@ export function DashboardPage() {
                 }}
               >
                 <Brain className="w-4 h-4 text-indigo-400 mt-0.5 shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <span className="font-semibold block" style={{ color: 'var(--color-text)' }}>
                     Habitudes
                   </span>
@@ -188,25 +185,25 @@ export function DashboardPage() {
 
         {/* Quick Command Box */}
         <div
-          className="p-5 rounded-xl space-y-3"
+          className="p-4 sm:p-5 rounded-xl space-y-3"
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border)',
           }}
         >
           <h2 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
-            <Radio className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+            <Radio className="w-4 h-4 shrink-0" style={{ color: 'var(--color-accent)' }} />
             Commande rapide
           </h2>
 
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
               value={testCmd}
               onChange={(e) => setTestCmd(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleTestCommand()}
               placeholder="Ex : Envoie un message à Sophie pour lui dire que j'arrive..."
-              className="flex-1 px-3.5 py-2 rounded-lg text-xs focus:outline-none"
+              className="w-full min-w-0 flex-1 px-3.5 py-2.5 min-h-[44px] rounded-lg text-xs focus:outline-none"
               style={{
                 backgroundColor: 'var(--color-bg-secondary)',
                 border: '1px solid var(--color-border)',
@@ -217,7 +214,7 @@ export function DashboardPage() {
               type="button"
               onClick={() => handleTestCommand()}
               disabled={executing}
-              className="px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+              className="px-4 min-h-[44px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50 shrink-0"
               style={{
                 backgroundColor: 'var(--color-accent)',
                 color: 'var(--color-on-accent)',
@@ -241,41 +238,6 @@ export function DashboardPage() {
             </div>
           )}
         </div>
-
-        {/* Model Switcher */}
-        {models.length > 0 && (
-          <div
-            className="p-5 rounded-xl"
-            style={{
-              backgroundColor: 'var(--color-surface)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            <h2 className="text-sm font-semibold mb-3" style={{ color: 'var(--color-text)' }}>
-              Modèle actif
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {models.map((m) => {
-                const isSelected = m.id === selectedModel;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedModel(m.id)}
-                    className="p-3 rounded-lg text-left transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: isSelected ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)',
-                      border: `1px solid ${isSelected ? 'var(--color-accent)' : 'var(--color-border)'}`,
-                      color: 'var(--color-text)',
-                    }}
-                  >
-                    <div className="font-medium text-xs truncate">{m.name || m.id}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

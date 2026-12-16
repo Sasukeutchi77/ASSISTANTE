@@ -160,7 +160,7 @@ fun VoiceHudScreen(
         "Donne-moi le briefing du matin",
         "Quels sont mes rappels aujourd'hui ?",
         "Allume la lampe torche",
-        "Recherche les actualités IA"
+        "Recherche les actualités du jour"
     )
 
     val quickCommands = listOf(
@@ -182,7 +182,7 @@ fun VoiceHudScreen(
         ),
         QuickCommandTile(
             id = "screen_vision",
-            title = "Screen Vision",
+            title = "Vision d'écran",
             subtitle = "Voir votre écran",
             icon = Icons.Default.Tv,
             accentColor = JarvisSky400,
@@ -255,6 +255,9 @@ fun VoiceHudScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -271,22 +274,24 @@ fun VoiceHudScreen(
                     )
                     Text(
                         text = when {
-                            isListening -> "TRANSCRIPTION AUDIO EN DIRECT"
-                            isThinking -> "RAISONNEMENT J.A.R.V.I.S."
-                            isSpeaking -> "SYNTHÈSE VOCALE J.A.R.V.I.S."
-                            else -> "TERMINAL VOCAL PRÊT"
+                            isListening -> "ÉCOUTE EN DIRECT"
+                            isThinking -> "RÉFLEXION EN COURS"
+                            isSpeaking -> "LECTURE VOCALE"
+                            else -> "PRÊT À ÉCOUTER"
                         },
                         color = JarvisCyan400,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 10.sp,
-                        letterSpacing = 1.4.sp
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 if (audioLevel > 5f) {
                     Text(
-                        text = "MIC RMS: ${audioLevel.roundToInt()}%",
+                        text = "MICRO : ${audioLevel.roundToInt()}%",
                         color = JarvisEmerald400,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp
@@ -394,9 +399,9 @@ fun VoiceHudScreen(
                     Column {
                         Text(
                             text = when {
-                                isListening -> "JARVIS VOUS ÉCOUTE..."
+                                isListening -> "JE VOUS ÉCOUTE..."
                                 isSpeaking -> "INTERROMPRE LA PAROLE"
-                                else -> "PARLEZ À JARVIS"
+                                else -> "PARLER À L'ASSISTANT"
                             },
                             color = Color(0xFFA5F3FC),
                             fontFamily = FontFamily.Monospace,

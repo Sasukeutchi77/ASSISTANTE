@@ -116,7 +116,7 @@ export function WebSearchPage() {
       const data = json.data || json;
       if (data.results) {
         setResults(data.results);
-        setSourceInfo(data.category ? `Tavily (${data.category})` : 'Tavily Live Index');
+        setSourceInfo(data.category ? `Index Web (${data.category})` : 'Index Web en direct');
         setFromCache(!!data.fromCache);
         if (data.searchPlan) setSearchPlan(data.searchPlan);
 
@@ -226,37 +226,38 @@ export function WebSearchPage() {
   ];
 
   return (
-    <div id="web-search-page" className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+    <div id="web-search-page" className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-sky-950/40 border border-sky-500/30 shadow-lg shadow-sky-950/20">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-sky-500/20 text-sky-400 border border-sky-500/40">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-sky-950/40 border border-sky-500/30 shadow-lg shadow-sky-950/20 min-w-0">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-semibold bg-sky-500/20 text-sky-400 border border-sky-500/40">
               <Globe className="w-3.5 h-3.5" />
-              JARVIS PHASE 8 — WEB RESEARCH AGENT
+              RECHERCHE WEB EN DIRECT
             </span>
-            <span className="text-xs text-slate-400 font-mono">Tavily Grounding • Cache TTL • Triple Taxonomie Factuelle</span>
+            <span className="text-xs text-slate-400 font-mono">Indexation temps réel • Cache local • Sources vérifiées</span>
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
-            Recherche Web & Agent d’Investigation
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-white tracking-tight">
+            Recherche Web et lecture d'articles
           </h1>
-          <p className="text-sm text-slate-400 max-w-2xl">
-            Pipeline complet : Question ➔ Planification ➔ Recherche Web (Tavily) ➔ Extraction & Validation ➔ Analyse IA ➔ Synthèse tripartite (Trouvé, Déduit, Inconnu).
+          <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+            Recherche d'informations récentes, vérification des sources et synthèse structurée (Faits, Déductions, Points inconnus).
           </p>
         </div>
 
         {/* Cache Stats & Tab Switch */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-300">
-            <Database className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Cache: {cacheStats.size} req ({cacheStats.hits} hits)</span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-300">
+            <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>Cache : {cacheStats.size} req ({cacheStats.hits} hits)</span>
             {cacheStats.size > 0 && (
               <button
                 onClick={handleClearCache}
                 title="Vider le cache"
                 className="p-1 rounded hover:text-red-400 transition-colors"
               >
-                <Trash2 className="w-3 h-3" />
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -264,7 +265,7 @@ export function WebSearchPage() {
           <div className="flex items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
             <button
               onClick={() => setActiveTab('search')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'search'
                   ? 'bg-sky-500 text-slate-950 shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -275,14 +276,14 @@ export function WebSearchPage() {
             </button>
             <button
               onClick={() => setActiveTab('url_reader')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'url_reader'
                   ? 'bg-sky-500 text-slate-950 shadow-md'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              Extracteur URL
+              Lecture URL
             </button>
           </div>
         </div>
@@ -291,14 +292,14 @@ export function WebSearchPage() {
       {/* SEARCH TAB CONTENT */}
       {activeTab === 'search' && (
         <div className="space-y-6">
-          {/* Phase 8 Quick Command Shortcuts */}
+          {/* Quick Command Shortcuts */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-400 font-mono">
+            <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-400 font-mono">
               <span className="flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-sky-400" />
-                COMMANDES OFFICIELLES PHASE 8 :
+                RACCOURCIS DE RECHERCHE :
               </span>
-              <span>Cliquez pour déclencher le pipeline</span>
+              <span>Appuyez pour lancer une recherche</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {commandPresets.map((preset, idx) => {
@@ -310,11 +311,11 @@ export function WebSearchPage() {
                       setQuery(preset.query);
                       handleSearch(preset.query);
                     }}
-                    className={`flex items-start gap-2.5 p-3 rounded-xl border text-left transition-all hover:scale-[1.01] ${preset.color}`}
+                    className={`flex items-start gap-2.5 p-3 min-h-[54px] rounded-xl border text-left transition-all hover:scale-[1.01] min-w-0 ${preset.color}`}
                   >
                     <IconComponent className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-bold">{preset.label}</div>
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-xs font-bold truncate">{preset.label}</div>
                       <div className="text-[11px] text-slate-400 line-clamp-1">"{preset.query}"</div>
                     </div>
                   </button>
@@ -324,26 +325,26 @@ export function WebSearchPage() {
           </div>
 
           {/* Search Input Bar */}
-          <form onSubmit={(e) => handleSearch(undefined, e)} className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <form onSubmit={(e) => handleSearch(undefined, e)} className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
               <input
                 id="input-web-search"
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Ex : Recherche les dernières nouvelles, Compare ces téléphones, Trouve les informations officielles..."
-                className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 shadow-inner"
+                placeholder="Ex : Recherche les dernières nouvelles, Compare ces téléphones..."
+                className="w-full pl-11 pr-4 py-3.5 min-h-[48px] rounded-2xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 shadow-inner"
               />
             </div>
             <button
               id="btn-execute-web-search"
               type="submit"
               disabled={searching}
-              className="px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center gap-2 transition-all shadow-md shadow-sky-500/20"
+              className="px-6 py-3.5 min-h-[48px] rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-500/20 w-full sm:w-auto shrink-0"
             >
               <RefreshCw className={`w-4 h-4 ${searching ? 'animate-spin' : ''}`} />
-              {searching ? 'Recherche en cours...' : 'Lancer l’Agent'}
+              {searching ? 'Recherche en cours...' : 'Rechercher'}
             </button>
           </form>
 
@@ -375,17 +376,17 @@ export function WebSearchPage() {
 
           {/* 3-Tier Fact Taxonomy Display (Information trouvée / Déduite / Inconnue) */}
           {structuredAnalysis && (
-            <div className="p-5 rounded-2xl bg-slate-900/90 border border-cyan-500/40 shadow-xl space-y-4 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-cyan-400" />
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-cyan-500/40 shadow-xl space-y-4 animate-in fade-in duration-200">
+              <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck className="w-5 h-5 text-cyan-400 shrink-0" />
                   <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
-                    Analyse Factuelle de l'Agent JARVIS (Zéro Hallucination)
+                    Analyse factuelle vérifiée
                   </h3>
                 </div>
                 {fromCache && (
                   <span className="text-[11px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
-                    ⚡ Servi depuis le cache
+                    Servi depuis le cache
                   </span>
                 )}
               </div>
@@ -393,51 +394,51 @@ export function WebSearchPage() {
               {/* 3 Columns / Grid */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {/* 1. Information Trouvée */}
-                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/30 space-y-2">
+                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-emerald-500/30 space-y-2 min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 font-mono">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>📌 INFORMATION TROUVÉE</span>
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>INFORMATION TROUVÉE</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">Faits certifiés et prouvés par les sources directes.</p>
+                  <p className="text-[11px] text-slate-400">Faits confirmés par les sources directes.</p>
                   <ul className="space-y-1.5 text-xs text-slate-200">
                     {structuredAnalysis.foundFacts.map((fact, i) => (
                       <li key={i} className="flex items-start gap-1.5">
                         <span className="text-emerald-400 text-xs mt-0.5">•</span>
-                        <span>{fact}</span>
+                        <span className="break-words">{fact}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
                 {/* 2. Information Déduite */}
-                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-cyan-500/30 space-y-2">
+                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-cyan-500/30 space-y-2 min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-400 font-mono">
-                    <Sparkles className="w-4 h-4" />
-                    <span>💡 INFORMATION DÉDUITE</span>
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>INFORMATION DÉDUITE</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">Analyses comparatives, déductions logiques et tendances.</p>
+                  <p className="text-[11px] text-slate-400">Analyses comparatives et tendances.</p>
                   <ul className="space-y-1.5 text-xs text-slate-200">
                     {structuredAnalysis.deducedInsights.map((insight, i) => (
                       <li key={i} className="flex items-start gap-1.5">
                         <span className="text-cyan-400 text-xs mt-0.5">•</span>
-                        <span>{insight}</span>
+                        <span className="break-words">{insight}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
                 {/* 3. Information Inconnue */}
-                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-amber-500/30 space-y-2">
+                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-amber-500/30 space-y-2 min-w-0">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400 font-mono">
-                    <HelpCircle className="w-4 h-4" />
-                    <span>❓ INFORMATION INCONNUE</span>
+                    <HelpCircle className="w-4 h-4 shrink-0" />
+                    <span>INFORMATION INCONNUE</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">Données non confirmées ou non publiées publiquement.</p>
+                  <p className="text-[11px] text-slate-400">Données non confirmées dans les extraits.</p>
                   <ul className="space-y-1.5 text-xs text-slate-200">
                     {structuredAnalysis.unknownAspects.map((unknown, i) => (
                       <li key={i} className="flex items-start gap-1.5">
                         <span className="text-amber-400 text-xs mt-0.5">•</span>
-                        <span>{unknown}</span>
+                        <span className="break-words">{unknown}</span>
                       </li>
                     ))}
                   </ul>
@@ -522,10 +523,10 @@ export function WebSearchPage() {
           </div>
 
           {results.length === 0 && !searching && (
-            <div className="text-center py-12 border border-dashed border-slate-800 rounded-2xl bg-slate-900/30 space-y-2">
+            <div className="text-center py-12 px-4 border border-dashed border-slate-800 rounded-2xl bg-slate-900/30 space-y-2">
               <Globe className="w-10 h-10 text-slate-600 mx-auto" />
               <p className="text-sm text-slate-400 font-medium">
-                Lancez une recherche ci-dessus ou cliquez sur une commande Phase 8 pour activer l'Agent d'Investigation.
+                Lancez une recherche ci-dessus ou choisissez un raccourci pour démarrer.
               </p>
             </div>
           )}
@@ -536,49 +537,49 @@ export function WebSearchPage() {
       {activeTab === 'url_reader' && (
         <div className="space-y-6">
           {/* URL Input Bar */}
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Globe className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
               <input
                 id="input-url-browse"
                 type="url"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Collez une adresse URL (ex. https://technews.com/article)..."
-                className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500"
+                placeholder="Collez une adresse URL (ex : https://exemple.com/article)..."
+                className="w-full pl-11 pr-4 py-3.5 min-h-[48px] rounded-2xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500"
               />
             </div>
             <button
               onClick={() => handleBrowseUrl()}
               disabled={browsing}
-              className="px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center gap-2 transition-all shadow-md shadow-sky-500/20"
+              className="px-6 py-3.5 min-h-[48px] rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-500/20 w-full sm:w-auto shrink-0"
             >
               <RefreshCw className={`w-4 h-4 ${browsing ? 'animate-spin' : ''}`} />
-              {browsing ? 'Extraction IA...' : 'Analyser la page'}
+              {browsing ? 'Analyse en cours...' : 'Analyser la page'}
             </button>
           </div>
 
           {/* Browse Result Card */}
           {browseResult && (
-            <div className="p-6 rounded-2xl bg-slate-900/80 border border-sky-500/40 shadow-xl space-y-5 animate-in fade-in duration-200">
+            <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/80 border border-sky-500/40 shadow-xl space-y-5 animate-in fade-in duration-200 min-w-0">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-800 pb-4">
-                <div>
-                  <span className="text-xs font-mono text-sky-400">RAPPORT DE SYNTHÈSE MULTIMODALE</span>
-                  <h2 className="text-xl font-bold text-white">{browseResult.title}</h2>
+                <div className="min-w-0">
+                  <span className="text-xs font-mono text-sky-400">RAPPORT DE SYNTHÈSE</span>
+                  <h2 className="text-xl font-bold text-white break-words">{browseResult.title}</h2>
                   <a
                     href={browseResult.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-slate-400 hover:text-sky-300 font-mono flex items-center gap-1 mt-1"
+                    className="text-xs text-slate-400 hover:text-sky-300 font-mono flex items-center gap-1 mt-1 break-all"
                   >
-                    <span>{browseResult.url}</span>
-                    <ExternalLink className="w-3 h-3" />
+                    <span className="truncate">{browseResult.url}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
                 </div>
 
                 <button
                   onClick={() => handleSaveToMemory(browseResult.title, browseResult.vocalSummary)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-semibold transition-all"
+                  className="flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-semibold transition-all shrink-0"
                 >
                   <PlusCircle className="w-4 h-4" />
                   Enregistrer en mémoire
@@ -588,9 +589,9 @@ export function WebSearchPage() {
               {/* Vocal Summary Box */}
               <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 flex items-start gap-3">
                 <Volume2 className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <span className="text-[11px] font-mono uppercase text-slate-400">Synthèse vocale JARVIS</span>
-                  <p className="text-sm text-slate-200 font-medium italic">"{browseResult.vocalSummary}"</p>
+                <div className="space-y-1 min-w-0">
+                  <span className="text-[11px] font-mono uppercase text-slate-400">Synthèse vocale</span>
+                  <p className="text-sm text-slate-200 font-medium italic break-words">"{browseResult.vocalSummary}"</p>
                 </div>
               </div>
 
@@ -601,7 +602,7 @@ export function WebSearchPage() {
                   {browseResult.keyPoints.map((pt, i) => (
                     <div key={i} className="flex items-center gap-2 p-3 rounded-xl bg-slate-950/50 border border-slate-800 text-xs text-slate-300">
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>{pt}</span>
+                      <span className="break-words">{pt}</span>
                     </div>
                   ))}
                 </div>
@@ -610,7 +611,7 @@ export function WebSearchPage() {
               {/* Full Content */}
               <div className="pt-3 border-t border-slate-800 space-y-2">
                 <h4 className="text-xs font-mono text-slate-400 uppercase tracking-wider">Contenu détaillé</h4>
-                <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800/80 text-xs text-slate-300 leading-relaxed whitespace-pre-line font-sans">
+                <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800/80 text-xs text-slate-300 leading-relaxed whitespace-pre-line font-sans break-words">
                   {browseResult.content}
                 </div>
               </div>
@@ -618,6 +619,7 @@ export function WebSearchPage() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

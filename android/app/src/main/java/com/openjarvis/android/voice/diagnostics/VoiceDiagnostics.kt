@@ -170,19 +170,18 @@ object VoiceDiagnostics {
         val hasAnyAi = hasHybridBackend || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank() || lanUrl.isNotBlank()
 
         val aiDetails = buildList {
-            if (hasHybridBackend) add("Backend Hybride xAI Grok: configuré ($lanUrl)")
-            if (geminiKey.isNotBlank()) add("Gemini: configuré")
-            if (openAiKey.isNotBlank()) add("OpenAI: configuré")
-            if (anthropicKey.isNotBlank()) add("Anthropic: configuré")
+            if (hasHybridBackend) add("Backend Hybride: configuré ($lanUrl)")
             if (!hasHybridBackend && lanUrl.isNotBlank()) add("Serveur LAN: $lanUrl (clé d'appairage manquante)")
-        }.joinToString(" | ").ifEmpty { "Aucun backend configuré (configurez l'URL et la clé d'appairage backend dans les paramètres)." }
+        }.joinToString(" | ").ifEmpty {
+            if (hasAnyAi) "Moteur distant configuré" else "Aucun backend configuré (configurez l'URL et la clé d'appairage backend dans les paramètres)."
+        }
 
         items.add(
             DiagnosticItem(
-                title = "Moteurs d'Inférence IA (Backend Hybride xAI Grok & LAN)",
+                title = "Moteurs d'Inférence (Backend Hybride & LAN)",
                 isOk = hasAnyAi,
                 details = aiDetails,
-                recommendation = if (!hasHybridBackend) "Configurez l'URL du backend ASSISTANTE et sa clé d'appairage (XAI_API_KEY reste côté serveur)." else null
+                recommendation = if (!hasHybridBackend) "Configurez l'URL du backend ASSISTANTE et sa clé d'appairage dans les paramètres." else null
             )
         )
 

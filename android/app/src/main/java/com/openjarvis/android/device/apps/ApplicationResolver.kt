@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.net.Uri
 import com.openjarvis.android.device.model.ActionResultStatus
 import com.openjarvis.android.device.model.DeviceActionResult
 import com.openjarvis.android.device.model.DeviceActionType
@@ -117,9 +118,9 @@ class ApplicationResolver(private val context: Context) {
     }
 
     /**
-     * Open application by query string.
+     * Open application by query string, with optional media/Spotify search query.
      */
-    fun launchApp(query: String): DeviceActionResult {
+    fun launchApp(query: String, mediaSearchQuery: String = ""): DeviceActionResult {
         val cleanedQuery = query
             .replaceFirst(Regex("^(ouvre|lance|démarre|demarre|affiche|start|open)\\s+", RegexOption.IGNORE_CASE), "")
             .replace(Regex("^(l'application|l'app|l'appli|application|app|appli)\\s+", RegexOption.IGNORE_CASE), "")
@@ -159,6 +160,33 @@ class ApplicationResolver(private val context: Context) {
 
         val targetApp = candidates.first()
         val pm = context.packageManager
+
+        if (targetApp.packageName == "com.spotify.music" && mediaSearchQuery.isNotBlank()) {
+            try {
+                val spotifyIntent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("spotify:search:${Uri.encode(mediaSearchQuery)}")
+                ).apply {
+                    setPackage("com.spotify.music")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                }
+                context.startActivity(spotifyIntent)
+                JarvisLogger.i("ApplicationResolver", "Opened Spotify search for '$mediaSearchQuery'")
+                return DeviceActionResult(
+                    status = ActionResultStatus.SUCCESS,
+                    spokenMessage = "J'ouvre Spotify pour écouter $mediaSearchQuery.",
+                    actionType = DeviceActionType.OPEN_APP,
+                    details = mapOf(
+                        "appName" to targetApp.label,
+                        "packageName" to targetApp.packageName,
+                        "searchQuery" to mediaSearchQuery
+                    )
+                )
+            } catch (e: Exception) {
+                JarvisLogger.w("ApplicationResolver", "Spotify deep-link failed, falling back to app launch", e)
+            }
+        }
+
         val launchIntent = pm.getLaunchIntentForPackage(targetApp.packageName)
 
         if (launchIntent == null) {

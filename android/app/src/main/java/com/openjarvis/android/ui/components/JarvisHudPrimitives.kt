@@ -203,12 +203,12 @@ fun JarvisTopHeader(
                     DrawerToggleIconButton(onClick = onOpenDrawer)
 
                     Text(
-                        text = "J.A.R.V.I.S.",
+                        text = "Assistant",
                         color = JarvisCyan400,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp,
-                        letterSpacing = 0.8.sp,
+                        letterSpacing = 0.5.sp,
                         maxLines = 1
                     )
 
@@ -430,7 +430,7 @@ fun JarvisTopHeader(
 private fun DrawerToggleIconButton(onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(40.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(JarvisSlate900)
             .border(1.dp, JarvisSlate800.copy(alpha = 0.9f), RoundedCornerShape(8.dp))
@@ -470,7 +470,7 @@ fun JarvisSidebarDrawerContent(
         listOf(
             DrawerNavItem(Screen.VoiceHud, "Assistant", Icons.Default.Chat),
             DrawerNavItem(Screen.Communications, "Messages & Appels", Icons.Default.ChatBubbleOutline),
-            DrawerNavItem(Screen.ScreenVision, "Screen Vision", Icons.Default.Tv),
+            DrawerNavItem(Screen.ScreenVision, "Vision d'écran", Icons.Default.Tv),
             DrawerNavItem(Screen.Automations, "Routines & Tâches", Icons.Default.Bolt),
             DrawerNavItem(Screen.Memory, "Mémoire", Icons.Default.Psychology),
             DrawerNavItem(Screen.DeviceHub, "Téléphone", Icons.Default.Smartphone),
@@ -525,7 +525,7 @@ fun JarvisSidebarDrawerContent(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "J",
+                            text = "A",
                             color = JarvisCyan300,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -533,7 +533,7 @@ fun JarvisSidebarDrawerContent(
                         )
                     }
                     Text(
-                        text = "OpenJarvis",
+                        text = "Assistant",
                         color = JarvisTextPrimary,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,

@@ -82,11 +82,11 @@ export function ProactivePage() {
       const data = await res.json();
       if (data.success && data.alert) {
         setAlerts((prev) => [data.alert, ...prev]);
-        toast.success(`Nouvelle recommandation proactive formulée par JARVIS !`);
+        toast.success('Nouvelle recommandation formulée !');
         speak(data.alert.message);
       }
     } catch {
-      toast.error('Erreur lors de la formulation de la suggestion IA');
+      toast.error('Erreur lors de la création de la suggestion');
     } finally {
       setGenerating(false);
     }
@@ -133,20 +133,21 @@ export function ProactivePage() {
   const activeAlerts = alerts.filter((a) => !a.dismissed && !a.isDismissed);
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-950 text-slate-100 p-4 md:p-8">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden bg-slate-950 text-slate-100 p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-gradient-to-tr from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 rounded-xl text-indigo-400">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-gradient-to-tr from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 rounded-xl text-indigo-400 shrink-0">
               <Eye className="w-6 h-6" />
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              JARVIS Proactif & Anticipation Temporelle
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+              Suggestions Proactives
             </h1>
           </div>
           <p className="text-xs md:text-sm text-slate-400 mt-1">
-            JARVIS prend les devants sans attendre votre ordre en analysant votre emploi du temps, vos trajets et votre système.
+            L’assistant anticipe vos besoins selon votre emploi du temps, vos trajets et l’état de votre téléphone.
           </p>
         </div>
 
@@ -154,32 +155,32 @@ export function ProactivePage() {
           <button
             onClick={handleGenerateAISuggestion}
             disabled={generating}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-900/30 transition-all cursor-pointer disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-4 min-h-[42px] bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-900/30 transition-all cursor-pointer disabled:opacity-50"
           >
             <Sparkles className={`w-4 h-4 ${generating ? 'animate-spin' : ''}`} />
-            <span>{generating ? 'Analyse en cours...' : 'Générer Suggestion IA'}</span>
+            <span>{generating ? 'Analyse en cours...' : 'Nouvelle suggestion'}</span>
           </button>
         </div>
       </div>
 
       {/* Proactive Showcase banner */}
-      <div className="mt-6 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-slate-900 border border-indigo-800/30">
+      <div className="mt-5 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-slate-900 border border-indigo-800/30">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-indigo-400">
-              <Compass className="w-4 h-4 animate-spin text-indigo-400" />
-              <span>Moteur d'Anticipation Contextuelle</span>
+              <Compass className="w-4 h-4 text-indigo-400 shrink-0" />
+              <span>Anticipation contextuelle</span>
             </div>
             <p className="text-sm font-medium text-slate-200">
-              « Vous avez un rendez-vous dans 30 minutes. Le trafic est dense vers Paris : vous devriez partir maintenant. »
+              « Vous avez un rendez-vous dans 30 minutes. Le trafic est dense : vous devriez partir maintenant. »
             </p>
             <p className="text-xs text-slate-400">
-              Intégration directe de la cartographie de guidage GPS, du niveau de batterie et des rappels sans sollicitation préalable.
+              Suivi combiné du GPS, du niveau de batterie et des rappels Android en temps réel.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span className="text-xs px-3 py-1.5 bg-indigo-950/80 border border-indigo-700/60 rounded-xl text-indigo-300 font-mono flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-indigo-400" /> {activeAlerts.length} suggestions actives
+              <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" /> {activeAlerts.length} suggestion{activeAlerts.length > 1 ? 's' : ''} active{activeAlerts.length > 1 ? 's' : ''}
             </span>
           </div>
         </div>
@@ -190,28 +191,28 @@ export function ProactivePage() {
         {loading ? (
           <div className="py-12 flex items-center justify-center text-slate-500 gap-2">
             <RefreshCw className="w-5 h-5 animate-spin text-indigo-500" />
-            <span>Chargement des anticipations en temps réel...</span>
+            <span>Chargement des suggestions en cours...</span>
           </div>
         ) : activeAlerts.length === 0 ? (
           <div className="py-12 text-center text-slate-500">
-            Aucune alerte proactive en attente. Tout est calme, Monsieur.
+            Aucune alerte proactive en attente.
           </div>
         ) : (
           activeAlerts.map((alert) => (
             <div
               key={alert.id}
-              className={`p-5 rounded-2xl border transition-all duration-200 ${
+              className={`p-4 sm:p-5 rounded-2xl border transition-all duration-200 ${
                 alert.priority === 'urgent'
                   ? 'bg-rose-950/20 border-rose-800/40 hover:border-rose-500/50'
                   : 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40 shadow-lg shadow-black/40'
               }`}
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
+                <div className="flex items-start gap-3.5 min-w-0">
                   <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 shrink-0">
                     {getAlertIcon(alert.type || alert.category || 'general', alert.icon)}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-semibold text-sm text-slate-100">{alert.title}</h3>
                       {getPriorityBadge(alert.priority)}
@@ -227,10 +228,10 @@ export function ProactivePage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                <div className="flex flex-wrap items-center gap-2 shrink-0 self-end md:self-center">
                   <button
                     onClick={() => speak(alert.message)}
-                    className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-colors"
+                    className="p-2 min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-colors"
                     title="Écouter à haute voix"
                   >
                     <Volume2 className="w-4 h-4" />
@@ -240,7 +241,7 @@ export function ProactivePage() {
                     <button
                       onClick={() => handleExecute(alert)}
                       disabled={executingId === alert.id}
-                      className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                      className="flex items-center gap-1.5 px-3.5 min-h-[42px] bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                     >
                       <Play className={`w-3.5 h-3.5 ${executingId === alert.id ? 'animate-spin' : ''}`} />
                       <span>{alert.actionLabel}</span>
@@ -249,7 +250,7 @@ export function ProactivePage() {
 
                   <button
                     onClick={() => handleDismiss(alert.id)}
-                    className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 hover:border-rose-800/40 transition-colors"
+                    className="p-2 min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 hover:border-rose-800/40 transition-colors"
                     title="Ignorer"
                   >
                     <X className="w-4 h-4" />
@@ -259,6 +260,7 @@ export function ProactivePage() {
             </div>
           ))
         )}
+      </div>
       </div>
     </div>
   );

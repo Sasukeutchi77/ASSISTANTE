@@ -145,7 +145,12 @@ fun AndroidNotificationsModal(
                     text = "${activeNotifs.size} notification(s) active(s)",
                     color = JarvisTextSecondary,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
 
                 Button(
@@ -162,8 +167,8 @@ fun AndroidNotificationsModal(
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.height(32.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.VolumeUp,
@@ -193,7 +198,7 @@ fun AndroidNotificationsModal(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "L'accès aux notifications système n'est pas encore activé pour OpenJarvis.",
+                        text = "L'accès aux notifications système n'est pas encore activé pour l'application.",
                         color = JarvisTextSecondary,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.SansSerif
@@ -374,7 +379,7 @@ fun AndroidPhoneDialerModal(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = number.ifEmpty { "Composer..." },
+                    text = number.ifEmpty { "Numéro..." },
                     color = if (number.isEmpty()) JarvisTextMuted else JarvisCyan300,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 17.sp,

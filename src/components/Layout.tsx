@@ -51,36 +51,37 @@ export function Layout() {
 
   return (
     <div
-      className="flex h-screen w-screen overflow-hidden antialiased relative"
+      className="flex h-dvh w-full max-w-full overflow-hidden antialiased relative"
       style={{
         backgroundColor: 'var(--color-bg-primary)',
         color: 'var(--color-text)',
       }}
     >
       <Sidebar />
-      <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden relative">
         {!isHomeHud && (
           <header
-            className={`h-12 pr-4 ${
-              sidebarOpen ? 'pl-4' : 'pl-14'
-            } flex items-center justify-between gap-3 text-xs shrink-0 z-20 transition-all`}
+            className={`h-14 md:h-12 pr-3 sm:pr-4 ${
+              sidebarOpen ? 'pl-3 sm:pl-4' : 'pl-14 md:pl-14'
+            } flex items-center justify-between gap-2 sm:gap-3 text-xs shrink-0 z-20 transition-all`}
             style={{
               backgroundColor: 'var(--color-surface)',
               borderBottom: '1px solid var(--color-border)',
             }}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:opacity-80"
+                className="flex items-center gap-1.5 min-h-[38px] md:min-h-0 px-1.5 sm:px-0 -ml-1 sm:ml-0 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:opacity-80"
                 style={{ color: 'var(--color-text-secondary)' }}
+                aria-label="Retour à l'assistant"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Assistant</span>
+                <ArrowLeft className="w-4 h-4 md:w-3.5 md:h-3.5" />
+                <span className="hidden sm:inline">Assistant</span>
               </button>
-              <span style={{ color: 'var(--color-text-tertiary)' }}>/</span>
-              <span className="font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+              <span className="hidden sm:inline" style={{ color: 'var(--color-text-tertiary)' }}>/</span>
+              <span className="font-semibold text-sm md:text-xs truncate" style={{ color: 'var(--color-text)' }}>
                 {routeTitle}
               </span>
             </div>
@@ -89,7 +90,7 @@ export function Layout() {
               id="btn-layout-voice-trigger"
               type="button"
               onClick={handleVoiceTrigger}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3 py-2 md:py-1.5 min-h-[38px] md:min-h-0 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: 'var(--color-accent)',
                 color: 'var(--color-on-accent)',
@@ -101,7 +102,7 @@ export function Layout() {
           </header>
         )}
 
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
           <Outlet />
         </div>
       </main>

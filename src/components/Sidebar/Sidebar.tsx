@@ -66,7 +66,7 @@ export function Sidebar() {
         <button
           type="button"
           onClick={toggleSidebar}
-          className="fixed top-2 left-3 z-40 h-8 w-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer"
+          className="fixed top-2 left-2.5 z-40 h-10 w-10 md:h-8 md:w-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer"
           style={{
             color: 'var(--color-text-secondary)',
             backgroundColor: 'var(--color-surface)',
@@ -75,7 +75,7 @@ export function Sidebar() {
           title="Ouvrir le menu"
           aria-label="Ouvrir le menu"
         >
-          <PanelLeft size={16} />
+          <PanelLeft size={18} className="md:w-4 md:h-4" />
         </button>
       )}
 
@@ -89,19 +89,19 @@ export function Sidebar() {
 
       <aside
         className={`
-          flex flex-col h-full shrink-0 transition-all duration-200 ease-in-out overflow-hidden
+          flex flex-col h-dvh md:h-full shrink-0 transition-all duration-200 ease-in-out overflow-hidden
           fixed md:relative z-30
-          ${sidebarOpen ? 'w-[260px]' : 'w-0'}
+          ${sidebarOpen ? 'w-[272px] md:w-[260px]' : 'w-0'}
         `}
         style={{
           backgroundColor: 'var(--color-sidebar)',
           borderRight: sidebarOpen ? '1px solid var(--color-border)' : 'none',
         }}
       >
-        <div className="flex flex-col h-full w-[260px]">
+        <div className="flex flex-col h-full w-[272px] md:w-[260px] pb-[env(safe-area-inset-bottom)]">
           {/* Brand Header */}
           <div
-            className="h-12 flex items-center justify-between px-3.5 shrink-0"
+            className="h-14 md:h-12 flex items-center justify-between px-3.5 shrink-0"
             style={{ borderBottom: '1px solid var(--color-border-subtle)' }}
           >
             <button
@@ -110,7 +110,7 @@ export function Sidebar() {
                 navigate('/');
                 closeIfMobile();
               }}
-              className="flex items-center gap-2.5 cursor-pointer select-none text-left"
+              className="flex items-center gap-2.5 cursor-pointer select-none text-left min-h-[40px] md:min-h-0"
             >
               <img
                 src={appIcon}
@@ -127,36 +127,36 @@ export function Sidebar() {
               </span>
             </button>
 
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => updateSettings({ theme: nextTheme })}
-                className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+                className="p-2 md:p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
                 title={`Thème : ${settings.theme}`}
                 aria-label="Changer de thème"
               >
-                <ThemeIcon size={15} />
+                <ThemeIcon size={16} className="md:w-[15px] md:h-[15px]" />
               </button>
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+                className="p-2 md:p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
                 title="Nouvelle discussion"
                 aria-label="Nouvelle discussion"
               >
-                <Plus size={16} />
+                <Plus size={17} className="md:w-4 md:h-4" />
               </button>
               <button
                 type="button"
                 onClick={toggleSidebar}
-                className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+                className="p-2 md:p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
                 title="Fermer le menu"
                 aria-label="Fermer le menu"
               >
-                <PanelLeftClose size={15} />
+                <PanelLeftClose size={16} className="md:w-[15px] md:h-[15px]" />
               </button>
             </div>
           </div>
@@ -164,19 +164,19 @@ export function Sidebar() {
           {/* Search conversations */}
           <div className="px-3 pt-3 pb-2">
             <div
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs"
+              className="flex items-center gap-2 px-3 py-2 md:py-1.5 rounded-lg text-xs"
               style={{
                 backgroundColor: 'var(--color-bg-secondary)',
                 border: '1px solid var(--color-border)',
               }}
             >
-              <Search size={13} style={{ color: 'var(--color-text-tertiary)' }} />
+              <Search size={14} className="shrink-0" style={{ color: 'var(--color-text-tertiary)' }} />
               <input
                 type="text"
                 placeholder="Rechercher..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 bg-transparent outline-none text-xs"
+                className="flex-1 min-w-0 bg-transparent outline-none text-xs"
                 style={{ color: 'var(--color-text)' }}
               />
             </div>
@@ -209,7 +209,7 @@ export function Sidebar() {
                     navigate(item.path);
                     closeIfMobile();
                   }}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors w-full text-left cursor-pointer whitespace-nowrap hover:bg-[var(--color-bg-secondary)]"
+                  className="flex items-center gap-2.5 px-3 py-2.5 md:py-2 min-h-[44px] md:min-h-0 rounded-lg text-[13px] transition-colors w-full text-left cursor-pointer whitespace-nowrap hover:bg-[var(--color-bg-secondary)]"
                   style={{
                     backgroundColor: isActive ? 'var(--color-accent-subtle)' : undefined,
                     color: isActive ? 'var(--color-text)' : 'var(--color-text-secondary)',
@@ -218,6 +218,7 @@ export function Sidebar() {
                 >
                   <Icon
                     size={16}
+                    className="shrink-0"
                     style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }}
                   />
                   <span className="truncate">{item.label}</span>

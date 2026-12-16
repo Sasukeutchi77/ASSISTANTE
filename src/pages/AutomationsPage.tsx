@@ -50,7 +50,7 @@ export function AutomationsPage() {
         setRules(data.rules);
       }
     } catch {
-      toast.error('Erreur lors du chargement des règles IF-THEN');
+      toast.error('Erreur lors du chargement des automatisations');
     } finally {
       setLoading(false);
     }
@@ -228,18 +228,19 @@ export function AutomationsPage() {
 
   return (
     <div
-      className="flex-1 flex flex-col h-full overflow-y-auto p-4 md:p-8"
+      className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
     >
+      <div className="max-w-7xl mx-auto w-full min-w-0 flex flex-col">
       {/* Header */}
       <div
         className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5"
         style={{ borderBottom: '1px solid var(--color-border)' }}
       >
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <div
-              className="p-2 rounded-lg"
+              className="p-2 rounded-lg shrink-0"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-border)',
@@ -260,7 +261,7 @@ export function AutomationsPage() {
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
+          className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer shrink-0"
           style={{
             backgroundColor: 'var(--color-accent)',
             color: 'var(--color-on-accent)',
@@ -503,17 +504,17 @@ export function AutomationsPage() {
 
       {/* Create Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div
-            className="w-full max-w-lg rounded-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[90dvh] overflow-y-auto"
             style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
           >
             <h2 className="text-lg font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
               <Zap className="w-5 h-5" style={{ color: 'var(--color-accent)' }} />
-              Créer une règle SI → ALORS
+              Créer une règle automatique
             </h2>
             <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
-              Spécifiez la condition logique et les actions à déclencher automatiquement.
+              Définissez la condition de déclenchement et les actions à effectuer.
             </p>
 
             <form onSubmit={handleCreate} className="space-y-4 mt-5">
@@ -523,10 +524,10 @@ export function AutomationsPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Soirée Détente 20h00, Protection Batterie Faible"
+                  placeholder="Ex: Soirée Détente 20h00, Économie Batterie"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg text-xs focus:outline-none"
+                  className="w-full px-3 py-2.5 rounded-lg text-xs focus:outline-none"
                   style={{
                     backgroundColor: 'var(--color-input-bg)',
                     border: '1px solid var(--color-input-border)',
@@ -542,10 +543,10 @@ export function AutomationsPage() {
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Ex: Quand il est 20h00, passe en mode silencieux, lance Spotify et baisse la luminosité."
+                  placeholder="Ex: À 20h00, passer en silencieux, lancer la musique et baisser la luminosité."
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg text-xs focus:outline-none"
+                  className="w-full px-3 py-2.5 rounded-lg text-xs focus:outline-none"
                   style={{
                     backgroundColor: 'var(--color-input-bg)',
                     border: '1px solid var(--color-input-border)',
@@ -566,7 +567,7 @@ export function AutomationsPage() {
                   Condition déclencheur (SI)
                 </span>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] mb-1" style={{ color: 'var(--color-text-secondary)' }}>
                       Type de capteur
@@ -704,7 +705,7 @@ export function AutomationsPage() {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                  className="px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: 'var(--color-bg-secondary)',
                     border: '1px solid var(--color-border)',
@@ -715,7 +716,7 @@ export function AutomationsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
+                  className="px-5 py-2.5 min-h-[42px] rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
                   style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
                   Créer l'automatisation
@@ -725,6 +726,7 @@ export function AutomationsPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

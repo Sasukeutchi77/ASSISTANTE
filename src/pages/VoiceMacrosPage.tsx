@@ -202,29 +202,30 @@ export function VoiceMacrosPage() {
   });
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-950 text-slate-100 p-4 md:p-8">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden bg-slate-950 text-slate-100 p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-gradient-to-tr from-purple-500/20 to-indigo-500/20 border border-purple-500/30 rounded-xl text-purple-400">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-gradient-to-tr from-purple-500/20 to-indigo-500/20 border border-purple-500/30 rounded-xl text-purple-400 shrink-0">
               <Sparkles className="w-6 h-6" />
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
               Mots-Clés Vocaux & Multi-Tâches
             </h1>
           </div>
           <p className="text-xs md:text-sm text-slate-400 mt-1">
-            Déclenchez une chaîne complexe de tâches simultanées en prononçant une seule expression clé.
+            Déclenchez une suite d’actions Android simultanées en prononçant une seule expression clé.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => (isListening ? stopListening() : startListening())}
-            className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
+            className={`flex items-center gap-2 px-3.5 min-h-[42px] rounded-xl text-xs font-semibold border transition-all ${
               isListening
-                ? 'bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse'
+                ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
                 : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-600'
             }`}
           >
@@ -234,7 +235,7 @@ export function VoiceMacrosPage() {
 
           <button
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-purple-900/30 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 min-h-[42px] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-purple-900/30 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Nouveau Mot-Clé</span>
@@ -243,18 +244,18 @@ export function VoiceMacrosPage() {
       </div>
 
       {/* Hero Showcase card */}
-      <div className="mt-6 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-purple-950/40 via-indigo-950/30 to-slate-900 border border-purple-800/30">
+      <div className="mt-5 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-purple-950/40 via-indigo-950/30 to-slate-900 border border-purple-800/30">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5 min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-purple-400">
-              <Radio className="w-4 h-4 animate-pulse" />
-              <span>Exemple d'orchestration vocale</span>
+              <Radio className="w-4 h-4 shrink-0" />
+              <span>Exemple d’enchaînement vocal</span>
             </div>
-            <p className="text-sm font-medium text-slate-200">
-              Dites simplement : <span className="text-purple-300 font-mono font-bold bg-purple-950/60 px-2 py-0.5 rounded border border-purple-500/30">« JARVIS, active le mode nuit blanche »</span>
+            <p className="text-sm font-medium text-slate-200 leading-relaxed">
+              Dites simplement : <span className="text-purple-300 font-mono font-bold bg-purple-950/60 px-2 py-0.5 rounded border border-purple-500/30 inline-block mt-1 sm:mt-0">« Active le mode nuit blanche »</span>
             </p>
             <p className="text-xs text-slate-400">
-              JARVIS active le mode économie, allume le Bluetooth, connecte votre casque Sony, ouvre Spotify et lance votre playlist d'étude.
+              L’assistant active l’économie d’énergie, allume le Bluetooth, connecte votre casque et lance votre musique.
             </p>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -272,10 +273,10 @@ export function VoiceMacrosPage() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 mt-6">
+      <div className="flex flex-wrap items-center gap-2 mt-6">
         <button
           onClick={() => setActiveFilter('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+          className={`px-3.5 min-h-[40px] rounded-lg text-xs font-medium transition-colors ${
             activeFilter === 'all'
               ? 'bg-purple-600/30 text-purple-300 border border-purple-500/50'
               : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
@@ -285,7 +286,7 @@ export function VoiceMacrosPage() {
         </button>
         <button
           onClick={() => setActiveFilter('active')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+          className={`px-3.5 min-h-[40px] rounded-lg text-xs font-medium transition-colors ${
             activeFilter === 'active'
               ? 'bg-purple-600/30 text-purple-300 border border-purple-500/50'
               : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 border border-slate-800'
@@ -337,10 +338,10 @@ export function VoiceMacrosPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       onClick={() => handleToggle(macro)}
-                      className={`p-1.5 rounded-lg border transition-colors ${
+                      className={`p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border transition-colors ${
                         macro.isEnabled
                           ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
                           : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
@@ -351,7 +352,7 @@ export function VoiceMacrosPage() {
                     </button>
                     <button
                       onClick={() => handleDelete(macro.id, macro.name)}
-                      className="p-1.5 rounded-lg border border-transparent hover:border-rose-500/30 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                      className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg border border-transparent hover:border-rose-500/30 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                       title="Supprimer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -381,7 +382,7 @@ export function VoiceMacrosPage() {
 
                 {/* Action Sequence */}
                 <div className="mt-4 pt-3 border-t border-slate-800/80">
-                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex flex-wrap items-center justify-between gap-1">
                     <span>Séquence de {macro.actions?.length || 0} actions chaînées</span>
                     <span className="text-[10px] text-purple-400 font-mono font-normal">Exécution simultanée</span>
                   </div>
@@ -389,13 +390,13 @@ export function VoiceMacrosPage() {
                     {macro.actions?.map((act, i) => (
                       <div
                         key={i}
-                        className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80"
+                        className="flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {getActionBadgeIcon(act.type)}
                           <span className="truncate text-slate-200">{act.label}</span>
                         </div>
-                        <span className="text-[10px] font-mono text-slate-500 shrink-0">Étape {i + 1}</span>
+                        <span className="text-[10px] font-mono text-slate-500 shrink-0">Action {i + 1}</span>
                       </div>
                     ))}
                   </div>
@@ -403,7 +404,7 @@ export function VoiceMacrosPage() {
               </div>
 
               {/* Action Trigger Button */}
-              <div className="mt-5 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <div className="mt-5 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] text-slate-500 font-mono">
                   {macro.lastExecutedAt
                     ? `Dernière exécution : ${new Date(macro.lastExecutedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
@@ -413,7 +414,7 @@ export function VoiceMacrosPage() {
                 <button
                   onClick={() => handleExecute(macro)}
                   disabled={executingId === macro.id}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-3.5 min-h-[40px] bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                 >
                   <Play className={`w-3.5 h-3.5 ${executingId === macro.id ? 'animate-spin' : ''}`} />
                   <span>{executingId === macro.id ? 'En cours...' : 'Déclencher la Macro'}</span>
@@ -426,8 +427,8 @@ export function VoiceMacrosPage() {
 
       {/* Modal create macro */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-purple-400" />
               Créer un Mot-Clé Multi-Tâches
@@ -538,7 +539,7 @@ export function VoiceMacrosPage() {
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2 mt-2">
+                <div className="flex flex-wrap items-center gap-2 mt-2.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -547,7 +548,7 @@ export function VoiceMacrosPage() {
                         { type: 'volume', label: 'Ajuster volume à 70%', params: { level: 70 } },
                       ])
                     }
-                    className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700"
+                    className="text-xs px-3 min-h-[38px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700"
                   >
                     + Volume
                   </button>
@@ -559,7 +560,7 @@ export function VoiceMacrosPage() {
                         { type: 'screen_brightness', label: 'Luminosité à 25%', params: { level: 25 } },
                       ])
                     }
-                    className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700"
+                    className="text-xs px-3 min-h-[38px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700"
                   >
                     + Luminosité
                   </button>
@@ -568,27 +569,27 @@ export function VoiceMacrosPage() {
                     onClick={() =>
                       setActions((prev) => [
                         ...prev,
-                        { type: 'tts_speak', label: 'Message vocal JARVIS', params: { text: 'Protocole activé avec succès.' } },
+                        { type: 'tts_speak', label: 'Annonce vocale personnalisée', params: { text: 'Mode activé avec succès.' } },
                       ])
                     }
-                    className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700"
+                    className="text-xs px-3 min-h-[38px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700"
                   >
                     + Annonce Vocale
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
+                  className="px-4 min-h-[42px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-purple-900/30 cursor-pointer"
+                  className="px-5 min-h-[42px] bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-purple-900/30 cursor-pointer"
                 >
                   Sauvegarder le Mot-Clé
                 </button>
@@ -597,6 +598,7 @@ export function VoiceMacrosPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

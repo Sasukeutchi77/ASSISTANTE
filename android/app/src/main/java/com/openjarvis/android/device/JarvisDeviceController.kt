@@ -100,7 +100,7 @@ class JarvisDeviceController(private val context: Context) {
 
         val result: DeviceActionResult = when (parsed.actionType) {
             DeviceActionType.OPEN_APP -> {
-                appResolver.launchApp(parsed.primaryParam)
+                appResolver.launchApp(parsed.primaryParam, parsed.secondaryParam)
             }
             DeviceActionType.BATTERY -> {
                 stateManager.queryBatteryVoiceResponse()

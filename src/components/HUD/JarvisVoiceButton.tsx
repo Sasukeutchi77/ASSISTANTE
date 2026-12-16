@@ -116,7 +116,7 @@ export const JarvisVoiceButton: React.FC<JarvisVoiceButtonProps> = ({
               <span className="text-[11px] opacity-85 block truncate">
                 {isListening
                   ? 'Capture audio en direct'
-                  : 'Grok AI et actions locales Android'}
+                  : 'Assistant intelligent et actions locales Android'}
               </span>
             </div>
           </div>

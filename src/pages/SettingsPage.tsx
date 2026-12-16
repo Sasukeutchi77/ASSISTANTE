@@ -182,8 +182,8 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
-      <div className="max-w-2xl mx-auto">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden px-3.5 sm:px-6 py-5 sm:py-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-2xl mx-auto w-full min-w-0">
         <header className="mb-6">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-xl font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -204,7 +204,7 @@ export function SettingsPage() {
           {/* Apparence */}
           <Section title="Apparence">
             <SettingRow label="Thème">
-              <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
+              <div className="flex flex-wrap gap-1 p-1 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
                 {themeOptions.map((opt) => {
                   const isActive = settings.theme === opt.value;
                   return (
@@ -214,7 +214,7 @@ export function SettingsPage() {
                         updateSettings({ theme: opt.value });
                         showSaved();
                       }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1.5 px-3 min-h-[38px] rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
                       style={{
                         background: isActive ? 'var(--color-surface)' : 'transparent',
                         color: isActive ? 'var(--color-text)' : 'var(--color-text-tertiary)',
@@ -236,7 +236,7 @@ export function SettingsPage() {
                   updateSettings({ fontSize: e.target.value as any });
                   showSaved();
                 }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
+                className="text-sm px-3 min-h-[40px] rounded-lg outline-none cursor-pointer w-full sm:w-auto"
                 style={{
                   background: 'var(--color-bg-secondary)',
                   color: 'var(--color-text)',
@@ -259,7 +259,7 @@ export function SettingsPage() {
                   updateSettings({ voiceLanguage: e.target.value });
                   showSaved();
                 }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer w-48"
+                className="text-sm px-3 min-h-[40px] rounded-lg outline-none cursor-pointer w-full sm:w-48"
                 style={{
                   background: 'var(--color-bg-secondary)',
                   color: 'var(--color-text)',
@@ -284,7 +284,7 @@ export function SettingsPage() {
               />
             </SettingRow>
 
-            <SettingRow label="Mot-clé « Hey JARVIS »" description="Déclencher l'assistant à la voix">
+            <SettingRow label="Activation par mot-clé vocal" description="Déclencher l'assistant à la voix">
               <ToggleSwitch
                 checked={settings.wakeWordEnabled !== false}
                 onChange={() => {
@@ -383,7 +383,7 @@ export function SettingsPage() {
                       showSaved();
                     }}
                     placeholder="••••"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none font-mono tracking-wider w-36"
+                    className="text-sm px-3 min-h-[40px] rounded-lg outline-none font-mono tracking-wider w-full sm:w-36"
                     style={{
                       background: 'var(--color-bg-secondary)',
                       color: 'var(--color-text)',
@@ -404,7 +404,7 @@ export function SettingsPage() {
                         lockJarvis();
                       }
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
                     style={{
                       background: jarvisIsLocked ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)',
                       color: jarvisIsLocked ? '#f87171' : '#34d399',
@@ -422,17 +422,17 @@ export function SettingsPage() {
           {/* Données */}
           <Section title="Données">
             <SettingRow label="Conversations" description={`${conversations.length} conversations enregistrées`}>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={handleExport}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg text-xs font-medium transition-colors cursor-pointer"
                   style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
                 >
                   <Download size={12} /> Exporter
                 </button>
                 <button
                   onClick={handleImport}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg text-xs font-medium transition-colors cursor-pointer"
                   style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
                 >
                   <Upload size={12} /> Importer
@@ -443,7 +443,7 @@ export function SettingsPage() {
             <SettingRow label="Effacer l'historique" description="Supprimer toutes les discussions">
               <button
                 onClick={handleClear}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 style={{
                   color: confirmClear ? 'white' : 'var(--color-error)',
                   background: confirmClear ? 'var(--color-error)' : 'transparent',
@@ -466,7 +466,7 @@ export function SettingsPage() {
               <SettingRow label="Vérifier maintenant">
                 <button
                   onClick={handleCheckNow}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg text-xs font-medium cursor-pointer"
                   style={{ background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
                   disabled={updateCheckState === 'checking'}
                 >

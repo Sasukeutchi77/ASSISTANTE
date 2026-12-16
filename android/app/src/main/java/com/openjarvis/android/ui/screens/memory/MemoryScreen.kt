@@ -127,7 +127,12 @@ fun MemoryScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
@@ -142,7 +147,7 @@ fun MemoryScreen() {
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "MÉMOIRE PERSONNELLE",
                                 color = JarvisCyanLight,
@@ -151,7 +156,7 @@ fun MemoryScreen() {
                                 letterSpacing = 1.sp
                             )
                             Text(
-                                text = if (isMemoryActive) "$memoryCount souvenir(s) persisté(s) (FTS5 Local)" else "Système de mémoire en pause",
+                                text = if (isMemoryActive) "$memoryCount souvenir(s) enregistré(s) sur l'appareil" else "Mémoire en pause",
                                 color = if (isMemoryActive) JarvisTextSecondary else Color.Red.copy(alpha = 0.7f),
                                 fontSize = 11.sp
                             )
@@ -233,7 +238,7 @@ fun MemoryScreen() {
                         MemoryCategory.IMPORTANT_FACT -> "Faits Importants"
                         MemoryCategory.USER_PROFILE -> "Profil"
                         MemoryCategory.CONVERSATION_CONTEXT -> "Contexte"
-                        MemoryCategory.AUTOMATION_NOTE -> "Automatisations"
+                        MemoryCategory.AUTOMATION_NOTE -> "Routines"
                     }
                     CategoryChip(
                         label = label,
@@ -358,7 +363,7 @@ fun MemoryScreen() {
             title = { Text("Effacer toute la mémoire ?", color = JarvisTextPrimary) },
             text = {
                 Text(
-                    "Cette action supprimera définitivement tous les souvenirs, préférences et contextes FTS5 enregistrés sur l'appareil. Êtes-vous certain ?",
+                    "Cette action supprimera définitivement tous les souvenirs, préférences et contextes enregistrés sur l'appareil. Êtes-vous certain ?",
                     color = JarvisTextSecondary,
                     fontSize = 13.sp
                 )
@@ -437,7 +442,12 @@ fun MemoryItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -471,7 +481,7 @@ fun MemoryItemCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = onEdit,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -482,7 +492,7 @@ fun MemoryItemCard(
                     }
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
@@ -590,7 +600,7 @@ fun MemoryEditDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Donnée hautement confidentielle (Chiffrement)",
+                            text = "Donnée confidentielle (chiffrée)",
                             fontSize = 11.sp,
                             color = JarvisTextSecondary
                         )

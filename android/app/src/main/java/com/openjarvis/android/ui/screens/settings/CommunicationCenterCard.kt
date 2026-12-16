@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
@@ -52,6 +56,7 @@ import kotlinx.coroutines.launch
  * Diagnostic & Management Card for JARVIS Communication Center (Step 5).
  * SMS, Notifications Listener, Contacts Access, Messaging Apps, and Direct Voice Replies.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunicationCenterCard() {
     val commController = JarvisApplication.instance.communicationController
@@ -90,16 +95,22 @@ fun CommunicationCenterCard() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Text(
-                        text = "COMMUNICATION CENTER (ÉTAPE 5)",
+                        text = "CENTRE DE MESSAGES",
                         color = JarvisCyanLight,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "SMS, Notifications, Contacts, WhatsApp, Telegram & Réponses Vocales",
+                        text = "SMS, notifications, contacts, messageries et réponses vocales",
                         color = JarvisTextSecondary,
                         fontSize = 11.sp
                     )
@@ -131,35 +142,35 @@ fun CommunicationCenterCard() {
                 )
 
                 CommunicationStatusRow(
-                    label = "Service Écoute Notifications (NotificationListener)",
+                    label = "Écoute des notifications",
                     isOk = hasNotifAccess,
                     onActionClick = { commController.permissionManager.openNotificationListenerSettings() },
                     actionLabel = "Paramètres"
                 )
 
                 CommunicationStatusRow(
-                    label = "Lecture du Répertoire (READ_CONTACTS)",
+                    label = "Accès aux contacts",
                     isOk = hasContacts,
                     onActionClick = { commController.permissionManager.openAppSettings() },
                     actionLabel = "Autoriser"
                 )
 
                 CommunicationStatusRow(
-                    label = "Lecture des SMS (READ_SMS)",
+                    label = "Lecture des SMS",
                     isOk = hasSmsRead,
                     onActionClick = { commController.permissionManager.openAppSettings() },
                     actionLabel = "Autoriser"
                 )
 
                 CommunicationStatusRow(
-                    label = "Envoi direct SMS (SEND_SMS)",
+                    label = "Envoi de SMS",
                     isOk = hasSmsSend,
                     onActionClick = { commController.permissionManager.openAppSettings() },
                     actionLabel = "Autoriser"
                 )
 
                 CommunicationStatusRow(
-                    label = "Appels Directs (CALL_PHONE)",
+                    label = "Appels directs",
                     isOk = hasCall,
                     onActionClick = { commController.permissionManager.openAppSettings() },
                     actionLabel = "Autoriser"
@@ -189,9 +200,10 @@ fun CommunicationCenterCard() {
                         fontSize = 11.sp
                     )
                 } else {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         installedApps.forEach { app ->
                             Box(
@@ -202,7 +214,7 @@ fun CommunicationCenterCard() {
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "✓ ${app.appName}",
+                                    text = app.appName,
                                     color = JarvisCyanLight,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
@@ -228,15 +240,19 @@ fun CommunicationCenterCard() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
                             Text(
-                                text = "Contexte Actif : $contextSender ($contextApp)",
+                                text = "Contexte actif : $contextSender ($contextApp)",
                                 color = JarvisCyanLight,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "JARVIS se souvient de cet interlocuteur pour les réponses (« réponds-lui »)",
+                                text = "Interlocuteur mémorisé pour les réponses rapides (« réponds-lui »)",
                                 color = JarvisTextSecondary,
                                 fontSize = 10.sp
                             )
@@ -268,7 +284,7 @@ fun CommunicationCenterCard() {
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "⚠️ Confirmation Vocale En Attente",
+                            text = "Confirmation vocale en attente",
                             color = JarvisAmber,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
@@ -331,9 +347,16 @@ fun CommunicationCenterCard() {
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                 ) {
-                    Text("Notifications (${activeNotifs.size})", fontSize = 10.sp, color = JarvisCyanLight)
+                    Text(
+                        text = "Notifs (${activeNotifs.size})",
+                        fontSize = 10.sp,
+                        color = JarvisCyanLight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedButton(
@@ -344,9 +367,16 @@ fun CommunicationCenterCard() {
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                 ) {
-                    Text("Dernier SMS", fontSize = 10.sp, color = JarvisCyanLight)
+                    Text(
+                        text = "Dernier SMS",
+                        fontSize = 10.sp,
+                        color = JarvisCyanLight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedButton(
@@ -357,9 +387,16 @@ fun CommunicationCenterCard() {
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                 ) {
-                    Text("Résumé Global", fontSize = 10.sp, color = JarvisCyanLight)
+                    Text(
+                        text = "Résumé",
+                        fontSize = 10.sp,
+                        color = JarvisCyanLight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -375,7 +412,7 @@ fun CommunicationCenterCard() {
                 ) {
                     Column {
                         Text(
-                            text = "RÉPONSE VOCALE JARVIS :",
+                            text = "Réponse vocale :",
                             color = JarvisCyanLight,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold

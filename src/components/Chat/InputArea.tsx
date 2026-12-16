@@ -191,16 +191,13 @@ export function InputArea() {
   const sendMessage = useCallback(async () => {
     const content = input.trim();
     if (!content || streamState.isStreaming) return;
-    if (!selectedModel) {
-      toast.error('Pick a model first (⌘K)');
-      return;
-    }
+    const activeModel = selectedModel || 'grok-4.7';
 
     setInput('');
 
     let convId = activeId;
     if (!convId) {
-      convId = createConversation(selectedModel);
+      convId = createConversation(activeModel);
     }
 
     const userMsg: ChatMessage = {
@@ -285,7 +282,7 @@ export function InputArea() {
     setStreamState({
       conversationId: convId,
       isStreaming: true,
-      phase: deepResearch ? 'Researching...' : 'Generating...',
+      phase: deepResearch ? 'Recherche en cours...' : 'Rédaction en cours...',
       elapsedMs: 0,
       activeToolCalls: [],
       content: '',
@@ -296,14 +293,14 @@ export function InputArea() {
       category: 'chat',
       message: deepResearch
         ? `Research: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}"`
-        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" → ${selectedModel}`,
+        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}"`,
     });
 
     try {
       if (deepResearch) {
         for await (const ev of streamResearch(
           content,
-          selectedModel,
+          activeModel,
           controller.signal,
         )) {
           if (ev.type === 'search_call') {
@@ -315,7 +312,7 @@ export function InputArea() {
               status: 'pending',
             };
             researchTraces.push(trace);
-            setStreamState({ phase: `Searching: ${trace.query}` });
+            setStreamState({ phase: `Recherche : ${trace.query}` });
             updateLastAssistant(
               convId,
               accumulatedContent,
@@ -387,10 +384,10 @@ export function InputArea() {
             // missing, KnowledgeStore locked, etc.). Without surfacing the
             // message, the user sees only the generic "No response was
             // generated" fallback and has no way to self-diagnose.
-            const msg = ev.message || 'Research failed (no detail provided)';
+            const msg = ev.message || 'Échec de la recherche';
             accumulatedContent = accumulatedContent
-              ? `${accumulatedContent}\n\n**Research stopped:** ${msg}`
-              : `**Research failed:** ${msg}`;
+              ? `${accumulatedContent}\n\n**Recherche interrompue :** ${msg}`
+              : `**Échec de la recherche :** ${msg}`;
             setStreamState({ content: accumulatedContent, phase: '' });
             useAppStore.getState().addLogEntry({
               timestamp: Date.now(),
@@ -426,18 +423,18 @@ export function InputArea() {
         }
       } else {
       for await (const sseEvent of streamChat(
-        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
+        { model: activeModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
         controller.signal,
       )) {
         const eventName = sseEvent.event;
 
         if (eventName === 'agent_turn_start') {
-          setStreamState({ phase: 'Agent thinking...' });
+          setStreamState({ phase: 'Analyse en cours...' });
         } else if (eventName === 'inference_start') {
-          setStreamState({ phase: 'Generating...' });
+          setStreamState({ phase: 'Rédaction en cours...' });
           useAppStore.getState().addLogEntry({
             timestamp: Date.now(), level: 'info', category: 'chat',
-            message: `Generating with ${selectedModel}...`,
+            message: 'Generating response...',
           });
         } else if (eventName === 'tool_call_start') {
           try {
@@ -450,7 +447,7 @@ export function InputArea() {
             };
             toolCalls.push(tc);
             setStreamState({
-              phase: `Calling ${data.tool}...`,
+              phase: `Exécution de ${data.tool}...`,
               activeToolCalls: [...toolCalls],
             });
             updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
@@ -471,7 +468,7 @@ export function InputArea() {
               tc.result = data.result;
             }
             setStreamState({
-              phase: 'Generating...',
+              phase: 'Rédaction en cours...',
               activeToolCalls: [...toolCalls],
             });
             updateLastAssistant(convId, accumulatedContent, [...toolCalls]);
@@ -541,11 +538,11 @@ export function InputArea() {
     } catch (err: any) {
       if (err.name === 'AbortError') {
         // User cancelled or model switch — keep whatever was accumulated
-        if (!accumulatedContent) accumulatedContent = '(Generation stopped)';
+        if (!accumulatedContent) accumulatedContent = '(Génération interrompue)';
       } else {
         const errMsg = err?.message || String(err);
         accumulatedContent =
-          accumulatedContent || `Error: ${errMsg}`;
+          accumulatedContent || `Erreur : ${errMsg}`;
         useAppStore.getState().addLogEntry({
           timestamp: Date.now(), level: 'error', category: 'chat',
           message: `Stream error: ${errMsg}`,
@@ -556,20 +553,20 @@ export function InputArea() {
       useAppStore.getState().setLiveEnergy(null);
     } finally {
       if (!accumulatedContent) {
-        accumulatedContent = 'No response was generated. Please try again.';
+        accumulatedContent = 'Aucune réponse générée. Veuillez réessayer.';
       }
       const totalMs = Date.now() - startTime;
       const appState = useAppStore.getState();
-      const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
+      const selectedOwner = appState.models.find((m) => m.id === activeModel)?.owned_by;
       const engineLabel = resolveChatEngine({
         routedEngine,
         serverEngine: appState.serverInfo?.engine,
-        selectedModel,
+        selectedModel: activeModel,
         selectedOwner,
       });
       const telemetry: MessageTelemetry = {
         engine: engineLabel,
-        model_id: selectedModel,
+        model_id: activeModel,
         total_ms: totalMs,
         ttft_ms: ttftMs,
         tokens_per_sec: usage?.completion_tokens
@@ -665,7 +662,7 @@ export function InputArea() {
   };
 
   return (
-    <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
+    <div className="px-3 sm:px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
       {/* Hidden File Input for Image Upload */}
       <input
         ref={fileInputRef}
@@ -695,14 +692,14 @@ export function InputArea() {
             <div key={idx} className="relative group shrink-0">
               <img
                 src={img}
-                alt={`Attach ${idx + 1}`}
+                alt={`Pièce jointe ${idx + 1}`}
                 className="w-14 h-14 object-cover rounded-xl"
                 style={{ border: '1px solid var(--color-border)' }}
               />
               <button
                 type="button"
                 onClick={() => removeAttachedImage(idx)}
-                className="absolute -top-1.5 -right-1.5 p-1 rounded-full cursor-pointer"
+                className="absolute -top-1.5 -right-1.5 p-1.5 rounded-full cursor-pointer"
                 style={{
                   backgroundColor: 'var(--color-surface)',
                   color: 'var(--color-text)',
@@ -726,7 +723,7 @@ export function InputArea() {
           onClick={() => setDeepResearch(!deepResearch)}
           disabled={streamState.isStreaming}
           aria-pressed={deepResearch}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
           style={{
             backgroundColor: deepResearch ? 'var(--color-accent-subtle)' : 'var(--color-surface)',
             border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
@@ -748,7 +745,7 @@ export function InputArea() {
         )}
       </div>
       <div
-        className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 transition-shadow"
+        className="flex items-center gap-1.5 sm:gap-2 rounded-xl px-2.5 sm:px-3.5 py-2 transition-shadow min-w-0"
         style={{
           backgroundColor: 'var(--color-input-bg)',
           border: '1px solid var(--color-input-border)',
@@ -756,11 +753,11 @@ export function InputArea() {
         }}
       >
         {/* Multimodal Camera & Upload Triggers */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            className="p-2 sm:p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
             style={{ color: 'var(--color-text-secondary)' }}
             title="Joindre une photo ou document"
           >
@@ -769,7 +766,7 @@ export function InputArea() {
           <button
             type="button"
             onClick={() => setCameraModalOpen(true)}
-            className="p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
+            className="p-2 sm:p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[var(--color-bg-secondary)]"
             style={{ color: 'var(--color-text-secondary)' }}
             title="Prendre une photo avec la caméra"
           >
@@ -782,23 +779,23 @@ export function InputArea() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedModel ? 'Écrivez un message ou une commande...' : 'Choisissez un modèle (⌘K)...'}
+          placeholder="Écrivez un message ou une commande..."
           rows={1}
-          className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
+          className="flex-1 min-w-0 bg-transparent outline-none resize-none text-sm leading-relaxed py-1"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
           disabled={streamState.isStreaming || modelLoading}
         />
         {isCurrentChatStreaming ? (
           <button
             onClick={stopStreaming}
-            className="p-2 rounded-lg transition-colors shrink-0 cursor-pointer"
+            className="p-2.5 sm:p-2 rounded-lg transition-colors shrink-0 cursor-pointer"
             style={{ backgroundColor: 'var(--color-error)', color: 'var(--color-on-accent)' }}
             title="Arrêter la génération"
           >
             <Square size={16} />
           </button>
         ) : (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <MicButton
               state={speechState}
               onClick={handleMicClick}
@@ -807,9 +804,9 @@ export function InputArea() {
             />
             <button
               onClick={sendMessage}
-              disabled={streamState.isStreaming || (!input.trim() && attachedImages.length === 0) || modelLoading || !selectedModel}
-              title={selectedModel ? 'Envoyer' : 'Choisissez un modèle (⌘K)'}
-              className="p-2 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              disabled={streamState.isStreaming || (!input.trim() && attachedImages.length === 0) || modelLoading}
+              title="Envoyer"
+              className="p-2.5 sm:p-2 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 backgroundColor: (input.trim() || attachedImages.length > 0) ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
                 color: (input.trim() || attachedImages.length > 0) ? 'var(--color-on-accent)' : 'var(--color-text-tertiary)',

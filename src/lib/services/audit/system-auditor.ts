@@ -316,16 +316,14 @@ export class SystemAuditor {
   }
 
   private async auditAiPipeline(): Promise<AuditDimensionResult> {
-    let providers: string[] = ['Local On-Device Core'];
+    let engineCount = 1;
     try {
       const res = await apiFetch('/api/ai-providers/status');
       if (res.ok) {
         const data = await res.json();
-        const active = (data.providers || [])
-          .filter((p: any) => p.configured)
-          .map((p: any) => p.name || p.id);
-        if (active.length > 0) {
-          providers = [...active, 'Local On-Device Core'];
+        const activeCount = (data.providers || []).filter((p: any) => p.configured).length;
+        if (activeCount > 0) {
+          engineCount = activeCount + 1;
         }
       }
     } catch {
@@ -333,18 +331,18 @@ export class SystemAuditor {
     }
     return {
       id: 'dim_ai',
-      name: 'Moteur IA Multi-Fournisseurs & Cascading Fallback',
+      name: 'Moteur d’Assistance & Bascule de Repli',
       category: 'ai',
       score: 100,
       status: 'optimized',
-      summary: 'Chaîne de cascade intelligente (Groq -> Gemini -> OpenRouter -> OpenAI -> Moteur Local).',
+      summary: 'Chaîne de résilience hybride entre moteur distant et exécution locale embarquée.',
       details: [
-        `Fournisseurs configurés et prêts : ${providers.join(', ')}.`,
-        'En cas d\'échec ou d\'épuisement de quota sur un modèle, bascule instantanée sans erreur pour l\'utilisateur.',
-        'Moteur on-device déterministe garantissant 100% de disponibilité même en l\'absence totale de clés.',
+        `${engineCount} niveaux d’exécution prêts (Distant + Local On-Device Core).`,
+        'En cas d\'échec ou d\'indisponibilité réseau, bascule instantanée vers le moteur local sans erreur.',
+        'Moteur on-device déterministe garantissant 100% de disponibilité hors ligne.',
       ],
       metrics: {
-        providersCount: providers.length,
+        enginesCount: engineCount,
         cascadeResilience: '100%',
         localOnDeviceCore: 'Active',
       },
@@ -358,15 +356,15 @@ export class SystemAuditor {
       category: 'voice',
       score: 100,
       status: 'optimized',
-      summary: 'Double flux vocal STT/TTS : Deepgram Nova-3/Aura + Gemini Neural + Fallback Web Speech API.',
+      summary: 'Double flux vocal STT/TTS : Synthèse haute définition + Fallback Web Speech API.',
       details: [
         'VAD (Voice Activity Detection) et interruption fluide (Barge-in) supportés.',
-        'Si le serveur Deepgram ou Gemini est inaccessible, le client bascule sur SpeechSynthesis local.',
+        'Si le service vocal distant est inaccessible, le client bascule sur SpeechSynthesis local.',
         'Sanitizer de texte TTS actif pour éviter la prononciation des symboles Markdown et emojis.',
       ],
       metrics: {
-        sttEngines: 'Deepgram + WebSpeech',
-        ttsEngines: 'Deepgram Aura + Gemini + WebSpeech',
+        sttEngines: 'Distant + WebSpeech',
+        ttsEngines: 'HD Distant + WebSpeech',
         bargeInEnabled: true,
       },
     };

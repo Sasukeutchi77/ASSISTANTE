@@ -207,11 +207,14 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
       angleY += rotSpeed * delta * 0.6;
       angleZ = Math.sin(globalTime * 0.8) * 0.08;
 
+      // Dynamic viewport scale so compact mobile canvases (e.g. 210–230px tall or 300px wide) keep clean proportions
+      const fitScale = Math.min(1, w / 320, h / 290);
+
       // ----------------------------------------------------
       // 1. CERCLE ÉNERGÉTIQUE À LA BASE (Projecteur Holographique)
       // ----------------------------------------------------
-      const baseRadiusX = (110 + (curState === 'speaking' ? bass * 25 : 0)) * condensation;
-      const baseRadiusY = (32 + (curState === 'speaking' ? bass * 8 : 0)) * condensation;
+      const baseRadiusX = (110 + (curState === 'speaking' ? bass * 25 : 0)) * condensation * fitScale;
+      const baseRadiusY = (32 + (curState === 'speaking' ? bass * 8 : 0)) * condensation * fitScale;
       const baseGlow = curTelem.glowIntensity * curIntensity;
 
       if (condensation > 0.05) {

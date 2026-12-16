@@ -42,6 +42,7 @@ import {
   CalendarCheck,
   Check,
   Pin,
+  MapPin,
 } from 'lucide-react';
 import {
   fetchSupervisorAgents,
@@ -212,11 +213,11 @@ export function AgentsPage() {
       const res = await executeSupervisorRequest({ query: queryToRun });
       if (res.success && res.output) {
         setAssistantOutput(res.output);
-        toast.success(res.output.spokenSummary || 'Requête Assistant exécutée.');
+        toast.success(res.output.spokenSummary || 'Demande exécutée.');
         loadData();
       }
     } catch (e: any) {
-      toast.error('Erreur Assistant Agent : ' + e.message);
+      toast.error('Erreur : ' + e.message);
     } finally {
       setAssistantExecuting(false);
     }
@@ -344,7 +345,7 @@ export function AgentsPage() {
       const res = await setAssistantAlarm({
         hour: Number(newAlarmHour),
         minute: Number(newAlarmMinute),
-        label: newAlarmLabel.trim() || 'Alarme JARVIS',
+        label: newAlarmLabel.trim() || 'Alarme',
         vibrate: true,
       });
       if (res.success) {
@@ -467,12 +468,12 @@ export function AgentsPage() {
         } else if (res.output.structuredData?.permissionDenied) {
           toast.error('Permission Android requise.');
         } else {
-          toast.success(res.output.spokenSummary || 'Action Phone Agent exécutée.');
+          toast.success(res.output.spokenSummary || 'Action téléphonique exécutée.');
         }
         loadData();
       }
     } catch (e: any) {
-      toast.error('Erreur Phone Agent : ' + e.message);
+      toast.error('Erreur téléphone : ' + e.message);
     } finally {
       setPhoneExecuting(false);
     }
@@ -534,11 +535,11 @@ export function AgentsPage() {
           setPendingConfirmation(res.output.structuredData.confirmationRequest);
           toast.warning('Autorisation requise pour compléter cette action.');
         } else {
-          toast.success(res.output.spokenSummary || 'Action Coding Agent exécutée avec succès.');
+          toast.success(res.output.spokenSummary || 'Action exécutée avec succès.');
         }
       }
     } catch (e: any) {
-      toast.error('Erreur Coding Agent : ' + e.message);
+      toast.error('Erreur code : ' + e.message);
     } finally {
       setCodingExecuting(false);
     }
@@ -613,8 +614,8 @@ export function AgentsPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-950 text-slate-100">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-slate-950 text-slate-100">
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -629,7 +630,7 @@ export function AgentsPage() {
           <button
             onClick={loadData}
             disabled={loading}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 transition-all flex items-center gap-2 text-xs cursor-pointer self-start md:self-auto"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 transition-all flex items-center gap-2 text-xs cursor-pointer self-start md:self-auto"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -640,7 +641,7 @@ export function AgentsPage() {
         <div className="flex border-b border-slate-800/80 gap-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab('supervisor')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'supervisor'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -651,7 +652,7 @@ export function AgentsPage() {
           </button>
           <button
             onClick={() => setActiveTab('assistant')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'assistant'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -662,7 +663,7 @@ export function AgentsPage() {
           </button>
           <button
             onClick={() => setActiveTab('phone')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'phone'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -673,7 +674,7 @@ export function AgentsPage() {
           </button>
           <button
             onClick={() => setActiveTab('agents')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'agents'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -684,7 +685,7 @@ export function AgentsPage() {
           </button>
           <button
             onClick={() => setActiveTab('coding')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'coding'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -695,18 +696,18 @@ export function AgentsPage() {
           </button>
           <button
             onClick={() => setActiveTab('fallback')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'fallback'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Server className="w-4 h-4" />
-            Fournisseurs
+            Services
           </button>
           <button
             onClick={() => setActiveTab('logs')}
-            className={`pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[42px] pb-3 px-3 text-xs font-medium flex items-center gap-2 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'logs'
                 ? 'border-cyan-500 text-cyan-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -720,7 +721,7 @@ export function AgentsPage() {
         {/* TAB 1: QUICK REQUEST RUNNER */}
         {activeTab === 'supervisor' && (
           <div className="space-y-6">
-            <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+            <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-cyan-400" />
@@ -739,14 +740,14 @@ export function AgentsPage() {
                       setTestQuery(p.query);
                       handleEvaluateRoute(p.query);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800 text-[11px] transition-all cursor-pointer text-left"
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800 text-[11px] transition-all cursor-pointer text-left"
                   >
                     {p.label}
                   </button>
                 ))}
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={testQuery}
@@ -755,12 +756,12 @@ export function AgentsPage() {
                     if (e.key === 'Enter') handleExecuteSupervisor();
                   }}
                   placeholder="Ex: Lis mes messages WhatsApp et résume les urgences..."
-                  className="flex-1 min-w-[200px] px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full min-w-0 flex-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
                 <button
                   onClick={() => handleExecuteSupervisor()}
                   disabled={executing || !testQuery.trim()}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <Play className={`w-4 h-4 ${executing ? 'animate-spin' : ''}`} />
                   Exécuter
@@ -841,19 +842,19 @@ export function AgentsPage() {
                           : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
                             {getAgentIcon(ag.id)}
                           </div>
-                          <div>
-                            <h3 className="font-semibold text-xs text-slate-100">{ag.name}</h3>
-                            <span className="text-[10px] text-purple-300 font-mono">
-                              ID: {ag.id}
+                          <div className="min-w-0">
+                            <h3 className="font-semibold text-xs text-slate-100 truncate">{ag.name}</h3>
+                            <span className="text-[10px] text-purple-300 font-mono truncate block">
+                              Module : {ag.id}
                             </span>
                           </div>
                         </div>
-                        {getPermissionBadge(ag.permissionLevel)}
+                        <div className="shrink-0">{getPermissionBadge(ag.permissionLevel)}</div>
                       </div>
 
                       <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
@@ -873,24 +874,24 @@ export function AgentsPage() {
             {/* Right: Selected Agent Deep Inspection */}
             <div className="space-y-4">
               {selectedAgentDetail ? (
-                <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4 sticky top-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center">
+                <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4 lg:sticky lg:top-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center shrink-0">
                         {getAgentIcon(selectedAgentDetail.id)}
                       </div>
-                      <div>
-                        <h2 className="text-sm font-bold text-slate-100">{selectedAgentDetail.name}</h2>
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-bold text-slate-100 truncate">{selectedAgentDetail.name}</h2>
                         <span className="text-[10px] text-slate-400 font-mono">
-                          Niveau de sécurité : {selectedAgentDetail.permissionLevel}
+                          Sécurité : {selectedAgentDetail.permissionLevel}
                         </span>
                       </div>
                     </div>
-                    {getPermissionBadge(selectedAgentDetail.permissionLevel)}
+                    <div className="shrink-0">{getPermissionBadge(selectedAgentDetail.permissionLevel)}</div>
                   </div>
 
                   <div>
-                    <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-1">Description du Rôle</h3>
+                    <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-1">Rôle</h3>
                     <p className="text-xs text-slate-400 leading-relaxed">
                       {selectedAgentDetail.description}
                     </p>
@@ -898,7 +899,7 @@ export function AgentsPage() {
 
                   <div>
                     <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-2">
-                      Capacités Déclarées ({selectedAgentDetail.capabilities?.length || 0})
+                      Capacités ({selectedAgentDetail.capabilities?.length || 0})
                     </h3>
                     <div className="space-y-2">
                       {selectedAgentDetail.capabilities?.map((cap: any) => (
@@ -919,7 +920,7 @@ export function AgentsPage() {
 
                   <div>
                     <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-2">
-                      Outils Autorisés ({selectedAgentDetail.allowedTools?.length || 0})
+                      Outils autorisés ({selectedAgentDetail.allowedTools?.length || 0})
                     </h3>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedAgentDetail.allowedTools?.map((tool: string) => (
@@ -933,51 +934,51 @@ export function AgentsPage() {
                 </div>
               ) : (
                 <div className="p-8 text-center text-slate-500 text-xs">
-                  Sélectionnez un agent pour inspecter ses capacités et outils.
+                  Sélectionnez un module pour consulter ses capacités.
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {/* TAB: PERSONAL ASSISTANT (Phase 11) */}
+        {/* TAB: PERSONAL ASSISTANT */}
         {activeTab === 'assistant' && (
           <div className="space-y-6">
             {/* Header / Assistant Status */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-indigo-950/30 via-slate-900/80 to-slate-900/80 border border-indigo-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <CalendarCheck className="w-5 h-5 text-indigo-400" />
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-indigo-950/30 via-slate-900/80 to-slate-900/80 border border-indigo-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CalendarCheck className="w-5 h-5 text-indigo-400 shrink-0" />
                   <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-                    JARVIS Personal Assistant (Phase 11)
+                    Agenda & Organisation
                   </h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                    ASSISTANT PERSONNEL ACTIF
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
+                    Actif
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Suite intelligente d'organisation personnelle : gestion des tâches, rappels sémantiques, calendrier Android / OAuth, alarmes réveil et carnet de notes instantané.
+                  Gestion des tâches, rappels vocaux, calendrier Android, alarmes réveil et notes rapides.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300 bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-800">
                 <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="text-[11px]">
-                  Stockage : <strong className="text-emerald-400">Local Android (Actif)</strong> | OAuth : <strong className="text-indigo-400">{assistantSync?.mode === 'cloud_oauth_sync' ? 'Google Workspace Sync' : 'Optionnel'}</strong>
+                  Stockage : <strong className="text-emerald-400">Local Android</strong> • Sync : <strong className="text-indigo-400">{assistantSync?.mode === 'cloud_oauth_sync' ? 'Activée' : 'Locale'}</strong>
                 </span>
               </div>
             </div>
 
-            {/* Quick Natural Language Command Bar (Phase 11 Required Commands) */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+            {/* Quick Natural Language Command Bar */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-indigo-400" />
-                  Commandes Vocales & Textuelles Prédéfinies
+                  Commandes rapides
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Testez les 5 commandes de référence requises par la spécification Phase 11 avec exécution sémantique immédiate.
+                  Exécutez une action d'organisation en un geste.
                 </p>
               </div>
 
@@ -1014,7 +1015,7 @@ export function AgentsPage() {
 
                 <button
                   onClick={() => {
-                    const q = 'Ajoute une tâche préparer la démo JARVIS.';
+                    const q = 'Ajoute une tâche préparer la réunion.';
                     setAssistantQuery(q);
                     handleRunAssistantAgent(q);
                   }}
@@ -1029,7 +1030,7 @@ export function AgentsPage() {
 
                 <button
                   onClick={() => {
-                    const q = 'Supprime cette tâche préparer la démo JARVIS';
+                    const q = 'Supprime cette tâche préparer la réunion';
                     setAssistantQuery(q);
                     handleRunAssistantAgent(q);
                   }}
@@ -1059,7 +1060,7 @@ export function AgentsPage() {
               </div>
 
               {/* Custom Query Input */}
-              <div className="flex gap-2 pt-1">
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <input
                   type="text"
                   value={assistantQuery}
@@ -1068,15 +1069,15 @@ export function AgentsPage() {
                     if (e.key === 'Enter') handleRunAssistantAgent(assistantQuery);
                   }}
                   placeholder="Ex: Réveille-moi demain à 7h15, Note que le code du portail est 4892..."
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  className="w-full min-w-0 flex-1 px-4 py-3 min-h-[44px] rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
                 <button
                   onClick={() => handleRunAssistantAgent(assistantQuery)}
                   disabled={assistantExecuting || !assistantQuery.trim()}
-                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-bold text-xs shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-bold text-xs shadow-lg shadow-indigo-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <CalendarCheck className={`w-4 h-4 ${assistantExecuting ? 'animate-spin' : ''}`} />
-                  Exécuter Assistant
+                  Exécuter
                 </button>
               </div>
             </div>
@@ -1093,7 +1094,7 @@ export function AgentsPage() {
                     </div>
                   </div>
                   <span className="text-xs font-mono text-slate-400">
-                    {assistantOutput.telemetry?.providerUsed} ({assistantOutput.telemetry?.executionTimeMs}ms)
+                    {assistantOutput.telemetry?.executionTimeMs}ms
                   </span>
                 </div>
 
@@ -1124,10 +1125,10 @@ export function AgentsPage() {
             )}
 
             {/* Assistant Sub-Navigation Tabs */}
-            <div className="flex border-b border-slate-800 gap-2">
+            <div className="flex border-b border-slate-800 gap-2 overflow-x-auto">
               <button
                 onClick={() => setAssistantSubTab('overview')}
-                className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer ${
+                className={`min-h-[42px] pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   assistantSubTab === 'overview'
                     ? 'border-indigo-500 text-indigo-400'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1138,7 +1139,7 @@ export function AgentsPage() {
               </button>
               <button
                 onClick={() => setAssistantSubTab('tasks')}
-                className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer ${
+                className={`min-h-[42px] pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   assistantSubTab === 'tasks'
                     ? 'border-emerald-500 text-emerald-400'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1149,7 +1150,7 @@ export function AgentsPage() {
               </button>
               <button
                 onClick={() => setAssistantSubTab('reminders')}
-                className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer ${
+                className={`min-h-[42px] pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   assistantSubTab === 'reminders'
                     ? 'border-amber-500 text-amber-400'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1160,7 +1161,7 @@ export function AgentsPage() {
               </button>
               <button
                 onClick={() => setAssistantSubTab('calendar')}
-                className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer ${
+                className={`min-h-[42px] pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   assistantSubTab === 'calendar'
                     ? 'border-cyan-500 text-cyan-400'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1171,7 +1172,7 @@ export function AgentsPage() {
               </button>
               <button
                 onClick={() => setAssistantSubTab('notes')}
-                className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer ${
+                className={`min-h-[42px] pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   assistantSubTab === 'notes'
                     ? 'border-rose-500 text-rose-400'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1182,7 +1183,7 @@ export function AgentsPage() {
               </button>
               <button
                 onClick={() => setAssistantSubTab('sync')}
-                className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer ${
+                className={`min-h-[42px] pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   assistantSubTab === 'sync'
                     ? 'border-purple-500 text-purple-400'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1229,7 +1230,7 @@ export function AgentsPage() {
                   <div className="p-4 rounded-xl bg-indigo-950/30 border border-indigo-500/30 flex items-start gap-3">
                     <Sparkles className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="text-xs font-bold text-indigo-200">Synthèse Vocale JARVIS</h4>
+                      <h4 className="text-xs font-bold text-indigo-200">Résumé vocal</h4>
                       <p className="text-xs text-slate-200 mt-1 italic leading-relaxed">
                         "{assistantOverview.briefingQuote}"
                       </p>
@@ -1319,7 +1320,7 @@ export function AgentsPage() {
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                       <CheckSquare className="w-4 h-4 text-emerald-400" />
-                      Gestionnaire de Tâches (TaskAgent)
+                      Gestionnaire de tâches
                     </h3>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       Créez, complétez ou supprimez des tâches par commande vocale ou manuellement.
@@ -1331,7 +1332,7 @@ export function AgentsPage() {
                 </div>
 
                 {/* Add Task Form */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-center gap-2">
+                <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-stretch md:items-center gap-2">
                   <input
                     type="text"
                     value={newTaskTitle}
@@ -1339,13 +1340,13 @@ export function AgentsPage() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleCreateTask();
                     }}
-                    placeholder="Nouvelle tâche (ex: Revoir l'architecture Phase 11)..."
-                    className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-full"
+                    placeholder="Nouvelle tâche (ex: Préparer la réunion)..."
+                    className="w-full min-w-0 flex-1 px-3 py-2.5 min-h-[42px] rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                   <select
                     value={newTaskPriority}
                     onChange={(e: any) => setNewTaskPriority(e.target.value)}
-                    className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none"
+                    className="w-full md:w-auto min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none"
                   >
                     <option value="urgent">Urgent</option>
                     <option value="high">Haute</option>
@@ -1357,11 +1358,11 @@ export function AgentsPage() {
                     value={newTaskCategory}
                     onChange={(e) => setNewTaskCategory(e.target.value)}
                     placeholder="Catégorie (ex: Travail)"
-                    className="w-32 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+                    className="w-full md:w-32 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
                   />
                   <button
                     onClick={handleCreateTask}
-                    className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[42px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                     Ajouter Tâche
@@ -1384,10 +1385,10 @@ export function AgentsPage() {
                             : 'border-slate-800/80 hover:border-slate-700'
                         }`}
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <button
                             onClick={() => handleToggleTask(task.id)}
-                            className={`w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer transition-all ${
+                            className={`w-6 h-6 shrink-0 rounded-md border flex items-center justify-center cursor-pointer transition-all ${
                               task.completed
                                 ? 'bg-emerald-500 border-emerald-400 text-slate-950'
                                 : 'border-slate-600 hover:border-emerald-400'
@@ -1395,8 +1396,8 @@ export function AgentsPage() {
                           >
                             {task.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                           </button>
-                          <div>
-                            <p className={`font-semibold ${task.completed ? 'line-through text-slate-400' : 'text-slate-100'}`}>
+                          <div className="min-w-0">
+                            <p className={`font-semibold truncate ${task.completed ? 'line-through text-slate-400' : 'text-slate-100'}`}>
                               {task.title}
                             </p>
                             <span className="text-[10px] text-slate-500">{task.category}</span>
@@ -1436,12 +1437,12 @@ export function AgentsPage() {
             {assistantSubTab === 'reminders' && (
               <div className="space-y-6">
                 {/* Reminders Section */}
-                <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                         <Bell className="w-4 h-4 text-amber-400" />
-                        Rappels Intelligents (ReminderAgent)
+                        Rappels intelligents
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         Dites "Rappelle-moi demain à 8h." ou "Rappelle-moi dans 15 minutes d'appeler Jean".
@@ -1451,24 +1452,24 @@ export function AgentsPage() {
                   </div>
 
                   {/* Add Reminder Form */}
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-center gap-2">
+                  <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-stretch md:items-center gap-2">
                     <input
                       type="text"
                       value={newReminderTitle}
                       onChange={(e) => setNewReminderTitle(e.target.value)}
                       placeholder="Libellé du rappel..."
-                      className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 w-full"
+                      className="w-full min-w-0 flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                     />
                     <input
                       type="text"
                       value={newReminderExpr}
                       onChange={(e) => setNewReminderExpr(e.target.value)}
                       placeholder="Échéance (ex: demain à 8h, dans 30 min)..."
-                      className="w-48 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full md:w-48 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                     />
                     <button
                       onClick={handleCreateReminder}
-                      className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-4 h-4" />
                       Programmer
@@ -1483,20 +1484,20 @@ export function AgentsPage() {
                       </div>
                     ) : (
                       assistantReminders.map((rem) => (
-                        <div key={rem.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-3">
-                            <Bell className="w-4 h-4 text-amber-400" />
-                            <div>
-                              <p className="font-semibold text-slate-100">{rem.title}</p>
+                        <div key={rem.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <Bell className="w-4 h-4 text-amber-400 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-100 truncate">{rem.title}</p>
                               <p className="text-[10px] text-amber-400/90 flex items-center gap-1 mt-0.5">
-                                <Clock className="w-3 h-3" />
+                                <Clock className="w-3 h-3 shrink-0" />
                                 {rem.formattedTime}
                               </p>
                             </div>
                           </div>
                           <button
                             onClick={() => handleDeleteReminder(rem.id)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 transition-all cursor-pointer"
+                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 transition-all cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1507,29 +1508,29 @@ export function AgentsPage() {
                 </div>
 
                 {/* Android Alarms Section */}
-                <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                         <AlarmClock className="w-4 h-4 text-cyan-400" />
-                        Alarmes & Réveils Android (Intent.ACTION_SET_ALARM)
+                        Alarmes & Réveils Android
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Synchronisation directe avec le gestionnaire d'alarmes natif d'Android.
+                        Synchronisation directe avec le gestionnaire d'alarmes d'Android.
                       </p>
                     </div>
                   </div>
 
                   {/* Add Alarm Form */}
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-center gap-2">
-                    <div className="flex items-center gap-1">
+                  <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-stretch md:items-center gap-2">
+                    <div className="flex items-center justify-center gap-1.5">
                       <input
                         type="number"
                         min="0"
                         max="23"
                         value={newAlarmHour}
                         onChange={(e) => setNewAlarmHour(Number(e.target.value))}
-                        className="w-16 px-2 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 text-center"
+                        className="w-16 min-h-[42px] px-2 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 text-center"
                       />
                       <span className="font-bold">:</span>
                       <input
@@ -1538,7 +1539,7 @@ export function AgentsPage() {
                         max="59"
                         value={newAlarmMinute}
                         onChange={(e) => setNewAlarmMinute(Number(e.target.value))}
-                        className="w-16 px-2 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 text-center"
+                        className="w-16 min-h-[42px] px-2 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 text-center"
                       />
                     </div>
                     <input
@@ -1546,11 +1547,11 @@ export function AgentsPage() {
                       value={newAlarmLabel}
                       onChange={(e) => setNewAlarmLabel(e.target.value)}
                       placeholder="Libellé de l'alarme..."
-                      className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 w-full"
+                      className="w-full min-w-0 flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                     />
                     <button
                       onClick={handleSetAlarm}
-                      className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-4 h-4" />
                       Régler Alarme
@@ -1560,18 +1561,18 @@ export function AgentsPage() {
                   {/* Alarms List */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {assistantAlarms.map((alarm) => (
-                      <div key={alarm.id} className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between">
-                        <div>
+                      <div key={alarm.id} className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
                           <p className="text-lg font-mono font-bold text-white">
                             {String(alarm.hour).padStart(2, '0')}:{String(alarm.minute).padStart(2, '0')}
                           </p>
-                          <p className="text-[11px] text-slate-400">{alarm.label}</p>
+                          <p className="text-[11px] text-slate-400 truncate">{alarm.label}</p>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             onClick={() => handleToggleAlarm(alarm.id)}
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-all ${
+                            className={`min-h-[36px] px-3 py-1.5 rounded-full text-[10px] font-bold cursor-pointer transition-all ${
                               alarm.enabled
                                 ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
                                 : 'bg-slate-800 text-slate-500'
@@ -1581,9 +1582,9 @@ export function AgentsPage() {
                           </button>
                           <button
                             onClick={() => handleDeleteAlarm(alarm.id)}
-                            className="p-1 text-slate-500 hover:text-rose-400 transition-all cursor-pointer"
+                            className="p-2 text-slate-500 hover:text-rose-400 transition-all cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
@@ -1593,47 +1594,47 @@ export function AgentsPage() {
               </div>
             )}
 
-            {/* SUB-VIEW 4: CALENDAR & EVENTS (CalendarAgent) */}
+            {/* SUB-VIEW 4: CALENDAR & EVENTS */}
             {assistantSubTab === 'calendar' && (
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-indigo-400" />
-                      Agenda & Rendez-vous (CalendarAgent)
+                      Agenda & Rendez-vous
                     </h3>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Intégré avec Android CalendarContract et support OAuth pour synchronisation externe.
+                      Intégré avec votre agenda Android et synchronisation optionnelle.
                     </p>
                   </div>
                   <span className="text-xs font-mono text-indigo-400">{assistantEvents.length} événements</span>
                 </div>
 
                 {/* Add Event Form */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-center gap-2">
+                <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row items-stretch md:items-center gap-2">
                   <input
                     type="text"
                     value={newEventTitle}
                     onChange={(e) => setNewEventTitle(e.target.value)}
                     placeholder="Titre du rendez-vous..."
-                    className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 w-full"
+                    className="w-full min-w-0 flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                   />
                   <input
                     type="time"
                     value={newEventStartHour}
                     onChange={(e) => setNewEventStartHour(e.target.value)}
-                    className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 focus:outline-none"
+                    className="w-full md:w-auto min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 focus:outline-none"
                   />
                   <input
                     type="text"
                     value={newEventLocation}
                     onChange={(e) => setNewEventLocation(e.target.value)}
                     placeholder="Lieu / Lien..."
-                    className="w-36 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+                    className="w-full md:w-36 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
                   />
                   <button
                     onClick={handleCreateEvent}
-                    className="px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[42px] px-4 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                     Ajouter
@@ -1644,23 +1645,29 @@ export function AgentsPage() {
                 <div className="space-y-3">
                   {assistantEvents.length === 0 ? (
                     <div className="p-8 text-center text-slate-500 text-xs">
-                      Aucun rendez-vous au calendrier. Dites "Quels sont mes rendez-vous ?" pour interroger JARVIS.
+                      Aucun rendez-vous au calendrier. Dites "Quels sont mes rendez-vous ?" pour consulter votre programme.
                     </div>
                   ) : (
                     assistantEvents.map((evt) => (
                       <div key={evt.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-white text-sm">{evt.title}</span>
                             <span className="px-2 py-0.5 rounded text-[9px] bg-indigo-950/60 text-indigo-300 border border-indigo-500/30">
                               {evt.calendarName}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-400 flex items-center gap-3">
-                            <span>
-                              🕒 {new Date(evt.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(evt.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          <p className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                              {new Date(evt.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(evt.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
-                            {evt.location && <span>📍 {evt.location}</span>}
+                            {evt.location && (
+                              <span className="flex items-center gap-1">
+                                <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+                                {evt.location}
+                              </span>
+                            )}
                           </p>
                           {evt.attendees && evt.attendees.length > 0 && (
                             <p className="text-[10px] text-slate-500">
@@ -1669,10 +1676,10 @@ export function AgentsPage() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             onClick={() => handleDeleteEvent(evt.id)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 transition-all cursor-pointer"
+                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30 transition-all cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1684,17 +1691,17 @@ export function AgentsPage() {
               </div>
             )}
 
-            {/* SUB-VIEW 5: NOTES (NotesAgent) */}
+            {/* SUB-VIEW 5: NOTES */}
             {assistantSubTab === 'notes' && (
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                       <FileText className="w-4 h-4 text-rose-400" />
-                      Carnet de Notes (NotesAgent)
+                      Carnet de notes
                     </h3>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Prise de notes rapide et recherche sémantique par mots-clés.
+                      Prise de notes rapide et recherche par mots-clés.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1703,27 +1710,27 @@ export function AgentsPage() {
                       value={noteSearchQuery}
                       onChange={(e) => setNoteSearchQuery(e.target.value)}
                       placeholder="Filtrer les notes..."
-                      className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500"
+                      className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500"
                     />
                   </div>
                 </div>
 
                 {/* Add Note Form */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 space-y-2">
-                  <div className="flex gap-2">
+                <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 border border-slate-800/80 space-y-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={newNoteTitle}
                       onChange={(e) => setNewNoteTitle(e.target.value)}
                       placeholder="Titre de la note (optionnel)..."
-                      className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+                      className="w-full min-w-0 flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
                     />
                     <input
                       type="text"
                       value={newNoteTag}
                       onChange={(e) => setNewNoteTag(e.target.value)}
                       placeholder="Tag (ex: Idée, Projet)"
-                      className="w-36 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+                      className="w-full sm:w-36 min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
                     />
                   </div>
                   <textarea
@@ -1736,7 +1743,7 @@ export function AgentsPage() {
                   <div className="flex justify-end">
                     <button
                       onClick={handleCreateNote}
-                      className="px-4 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                       Enregistrer Note
@@ -1789,16 +1796,16 @@ export function AgentsPage() {
               </div>
             )}
 
-            {/* SUB-VIEW 6: SYNC & OAUTH */}
+            {/* SUB-VIEW 6: SYNC */}
             {assistantSubTab === 'sync' && (
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                     <RefreshCw className="w-4 h-4 text-purple-400" />
-                    Politique de Synchronisation & OAuth (Non-Intrusif)
+                    Synchronisation des données
                   </h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    JARVIS applique strictement la directive : "Ne jamais inventer une intégration Google. Synchronisation facultative."
+                    Stockage local prioritaire sur Android avec synchronisation externe facultative.
                   </p>
                 </div>
 
@@ -1808,32 +1815,32 @@ export function AgentsPage() {
                       <span className="text-[10px] font-bold text-emerald-400 uppercase">Mode Local Android (Par Défaut)</span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">ACTIF</span>
                     </div>
-                    <h4 className="text-sm font-bold text-white">Stockage Embarqué & Zero-Cloud Obligatoire</h4>
+                    <h4 className="text-sm font-bold text-white">Stockage local sur l'appareil</h4>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      Vos tâches, rappels, alarmes et notes sont enregistrés localement sur l'appareil. Fonctionne sans connexion Internet et sans compte Google obligatoire.
+                      Vos tâches, rappels, alarmes et notes sont enregistrés localement sur l'appareil, sans compte externe obligatoire.
                     </p>
                     <button
                       onClick={() => handleToggleSyncMode('local_first')}
-                      className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-semibold cursor-pointer"
+                      className="mt-2 min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-semibold cursor-pointer"
                     >
-                      Conserver le mode Local First
+                      Conserver le mode local
                     </button>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-950 border border-indigo-500/30 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-indigo-400 uppercase">Passerelle Google Workspace OAuth</span>
+                      <span className="text-[10px] font-bold text-indigo-400 uppercase">Synchronisation externe</span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">FACULTATIF</span>
                     </div>
-                    <h4 className="text-sm font-bold text-white">Synchronisation Google Tasks / Calendar</h4>
+                    <h4 className="text-sm font-bold text-white">Agenda & Tâches connectés</h4>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      Si vous souhaitez synchroniser votre agenda avec Google Workspace, vous pouvez associer votre compte via le protocole standard OAuth.
+                      Vous pouvez associer votre compte si vous souhaitez synchroniser vos tâches et votre agenda en ligne.
                     </p>
                     <button
                       onClick={() => handleToggleSyncMode('cloud_oauth_sync')}
-                      className="mt-2 px-3 py-1.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-semibold cursor-pointer"
+                      className="mt-2 min-h-[40px] px-3 py-1.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-semibold cursor-pointer"
                     >
-                      Activer la synchronisation Google OAuth
+                      Activer la synchronisation
                     </button>
                   </div>
                 </div>
@@ -1842,44 +1849,44 @@ export function AgentsPage() {
           </div>
         )}
 
-        {/* TAB: PHONE AGENT (Phase 10) */}
+        {/* TAB: PHONE */}
         {activeTab === 'phone' && (
           <div className="space-y-6">
             {/* Header / Telephony Status */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-emerald-950/20 via-slate-900/80 to-slate-900/80 border border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Phone className="w-5 h-5 text-emerald-400" />
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/20 via-slate-900/80 to-slate-900/80 border border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Phone className="w-5 h-5 text-emerald-400 shrink-0" />
                   <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-                    JARVIS Phone & Calling Agent (Phase 10)
+                    Appels & Contacts
                   </h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    TÉLÉPHONIE ANDROID ACTIVE
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Actif
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Agent vocal et tactile de téléphonie : appels sortants, analyse du journal d'appels, identification des appelants et résolution des contacts sans jamais contourner les permissions Android.
+                  Appels sortants, consultation des appels récents et recherche de contacts dans le respect de vos autorisations Android.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300 bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-800">
                 <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="text-[11px]">
-                  Réseau : <strong className="text-emerald-400">{phoneStatus?.capabilities?.simCarrier || 'Orange / Free 5G'}</strong> | Composeur : <strong className="text-cyan-400">Google Dialer</strong>
+                  Réseau : <strong className="text-emerald-400">{phoneStatus?.capabilities?.simCarrier || 'Réseau mobile'}</strong> • Composeur : <strong className="text-cyan-400">Téléphone Android</strong>
                 </span>
               </div>
             </div>
 
-            {/* Android Telephony Permission Matrix & Zero-Bypass Gate */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+            {/* Android Telephony Permission Matrix */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                   <Lock className="w-4 h-4 text-emerald-400" />
-                  Permissions Android Réelles & Respect du Système
+                  Autorisations Android
                 </h3>
                 <span className="text-[11px] text-slate-400 font-mono">
-                  Bascule automatique sur <strong className="text-cyan-400">Intent.ACTION_DIAL</strong> si CALL_PHONE est refusée
+                  Ouverture du composeur natif si l'appel direct n'est pas autorisé
                 </span>
               </div>
 
@@ -1911,13 +1918,13 @@ export function AgentsPage() {
 
                       <button
                         onClick={() => handleTogglePhonePermission(perm.permission, perm.state)}
-                        className={`w-full py-1.5 px-2 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                        className={`w-full min-h-[40px] py-2 px-2.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
                           isGranted
                             ? 'bg-slate-800 hover:bg-red-950/50 text-slate-300 hover:text-red-300 border border-slate-700 hover:border-red-500/40'
                             : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold'
                         }`}
                       >
-                        {isGranted ? 'Simuler Révocation' : 'Accorder la Permission'}
+                        {isGranted ? 'Désactiver' : 'Autoriser'}
                       </button>
                     </div>
                   );
@@ -1925,19 +1932,19 @@ export function AgentsPage() {
               </div>
             </div>
 
-            {/* Core Phase 10 Command Test Suite */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
+            {/* Core Phone Commands */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
                   <Zap className="w-4 h-4 text-emerald-400" />
-                  Commandes Vocales & Tactiles Dédiées (Phase 10)
+                  Commandes vocales & tactiles
                 </span>
                 <span className="text-[11px] text-slate-400 font-mono">
-                  Test des 4 fonctions clés & cas limites
+                  Actions rapides
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <button
                   onClick={() => {
                     const q = 'Appelle Sarah.';
@@ -1995,7 +2002,7 @@ export function AgentsPage() {
                   <span className="font-bold text-emerald-400 flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" /> 4. "Appels récents"
                   </span>
-                  <span className="text-[10px] text-slate-400">Historique CallLog.Calls</span>
+                  <span className="text-[10px] text-slate-400">Journal des appels</span>
                 </button>
 
                 <button
@@ -2052,7 +2059,7 @@ export function AgentsPage() {
               </div>
 
               {/* Custom Vocal / Text Command Input */}
-              <div className="flex gap-2 pt-1">
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <input
                   type="text"
                   value={phoneQuery}
@@ -2061,15 +2068,15 @@ export function AgentsPage() {
                     if (e.key === 'Enter') handleRunPhoneAgent(phoneQuery);
                   }}
                   placeholder="Ex: Appelle Sarah, Qui m'a appelé ?, Appelle le dernier appel manqué..."
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full min-w-0 flex-1 min-h-[44px] px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 />
                 <button
                   onClick={() => handleRunPhoneAgent(phoneQuery)}
                   disabled={phoneExecuting || !phoneQuery.trim()}
-                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <Phone className={`w-4 h-4 ${phoneExecuting ? 'animate-spin' : ''}`} />
-                  Exécuter Phone Agent
+                  Exécuter
                 </button>
               </div>
             </div>
@@ -2134,27 +2141,27 @@ export function AgentsPage() {
                   <h4 className="text-sm font-bold">Confirmation Requise Avant Déclenchement de l'Appel</h4>
                 </div>
                 <p className="text-xs text-slate-200">
-                  JARVIS est prêt à émettre l'appel téléphonique natif vers votre correspondant.
+                  Prêt à lancer l'appel téléphonique vers votre correspondant.
                 </p>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 space-y-1.5">
                   <div>Correspondant : <strong className="text-emerald-400 font-bold">{pendingCallConfirmation.targetName}</strong></div>
                   <div>Numéro composé : <strong className="text-cyan-300">{pendingCallConfirmation.phoneNumber}</strong></div>
                   <div>Action Android : <strong className="text-yellow-400">{pendingCallConfirmation.intentAction}</strong></div>
-                  <div>Jeton de sécurité : <strong className="text-slate-400">{pendingCallConfirmation.id}</strong></div>
+                  <div>Validation : <strong className="text-slate-400">{pendingCallConfirmation.id}</strong></div>
                 </div>
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     onClick={() => {
                       handleRunPhoneAgent(phoneQuery, pendingCallConfirmation.id);
                     }}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all cursor-pointer flex items-center gap-2"
+                    className="min-h-[42px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all cursor-pointer flex items-center gap-2"
                   >
                     <Phone className="w-4 h-4" />
                     Confirmer et Lancer l'Appel
                   </button>
                   <button
                     onClick={() => setPendingCallConfirmation(null)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-all cursor-pointer"
+                    className="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-all cursor-pointer"
                   >
                     Annuler l'appel
                   </button>
@@ -2174,7 +2181,7 @@ export function AgentsPage() {
                     </div>
                   </div>
                   <span className="text-xs font-mono text-slate-400">
-                    {phoneOutput.telemetry?.providerUsed} ({phoneOutput.telemetry?.executionTimeMs}ms)
+                    {phoneOutput.telemetry?.executionTimeMs}ms
                   </span>
                 </div>
 
@@ -2207,13 +2214,13 @@ export function AgentsPage() {
             {/* Split View: Live Contacts Store vs Live Android CallLog */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
               {/* Contacts Directory */}
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-emerald-400" />
-                    Répertoire Contacts Android (ContactsContract)
+                    <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    Répertoire Contacts Android
                   </h3>
-                  <span className="text-xs font-mono text-slate-400">{phoneContacts.length} contacts</span>
+                  <span className="text-xs font-mono text-slate-400 shrink-0">{phoneContacts.length} contacts</span>
                 </div>
 
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -2222,25 +2229,25 @@ export function AgentsPage() {
                       key={c.id}
                       className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-3 text-xs"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         {c.photoUri ? (
                           <img
                             src={c.photoUri}
                             alt={c.displayName}
-                            className="w-8 h-8 rounded-full object-cover border border-slate-700"
+                            className="w-8 h-8 rounded-full object-cover border border-slate-700 shrink-0"
                             referrerPolicy="no-referrer"
                           />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-xs border border-slate-700">
+                          <div className="w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-xs border border-slate-700 shrink-0">
                             {c.givenName[0]}
                           </div>
                         )}
-                        <div>
-                          <div className="font-bold text-slate-200 flex items-center gap-1.5">
-                            {c.displayName}
-                            {c.isStarred && <span className="text-yellow-400 text-[10px]">★ Favori</span>}
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-200 flex items-center gap-1.5 truncate">
+                            <span className="truncate">{c.displayName}</span>
+                            {c.isStarred && <span className="text-yellow-400 text-[10px] shrink-0">★ Favori</span>}
                           </div>
-                          <div className="text-[11px] text-slate-400 font-mono">
+                          <div className="text-[11px] text-slate-400 font-mono truncate">
                             {c.numbers?.map((n: any) => `${n.number} (${n.type})`).join(' • ')}
                           </div>
                         </div>
@@ -2252,7 +2259,7 @@ export function AgentsPage() {
                           setPhoneQuery(q);
                           handleRunPhoneAgent(q);
                         }}
-                        className="p-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1"
+                        className="min-h-[40px] px-3 py-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 shrink-0"
                       >
                         <Phone className="w-3.5 h-3.5" />
                         Appeler
@@ -2262,14 +2269,14 @@ export function AgentsPage() {
                 </div>
               </div>
 
-              {/* Call Log (CallLog.Calls) */}
-              <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              {/* Call Log */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-cyan-400" />
-                    Journal d'Appels Récent (CallLog.Calls)
+                    <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+                    Journal d'appels récents
                   </h3>
-                  <span className="text-xs font-mono text-slate-400">{phoneCallLogs.length} entrées</span>
+                  <span className="text-xs font-mono text-slate-400 shrink-0">{phoneCallLogs.length} entrées</span>
                 </div>
 
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -2281,8 +2288,8 @@ export function AgentsPage() {
                         key={log.id}
                         className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-3 text-xs"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className={`p-2 rounded-lg ${
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className={`p-2 rounded-lg shrink-0 ${
                             isMissed
                               ? 'bg-red-500/10 text-red-400 border border-red-500/30'
                               : isOutgoing
@@ -2297,11 +2304,11 @@ export function AgentsPage() {
                               <PhoneIncoming className="w-4 h-4" />
                             )}
                           </div>
-                          <div>
-                            <div className="font-bold text-slate-200">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-200 truncate">
                               {log.cachedName}
                             </div>
-                            <div className="text-[11px] text-slate-400 font-mono">
+                            <div className="text-[11px] text-slate-400 font-mono truncate">
                               {log.formattedNumber} • {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </div>
                           </div>
@@ -2313,7 +2320,7 @@ export function AgentsPage() {
                             setPhoneQuery(q);
                             handleRunPhoneAgent(q);
                           }}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-950/40 text-slate-300 hover:text-emerald-300 border border-slate-700 hover:border-emerald-500/30 text-xs font-semibold transition-all cursor-pointer"
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-950/40 text-slate-300 hover:text-emerald-300 border border-slate-700 hover:border-emerald-500/30 text-xs font-semibold transition-all cursor-pointer shrink-0"
                         >
                           Rappeler
                         </button>
@@ -2326,89 +2333,89 @@ export function AgentsPage() {
           </div>
         )}
 
-        {/* TAB: CODING & GITHUB AGENT (Phase 9) */}
+        {/* TAB: CODING & GITHUB */}
         {activeTab === 'coding' && (
           <div className="space-y-6">
             {/* Header / Connection Status */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-yellow-950/20 via-slate-900/80 to-slate-900/80 border border-yellow-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Terminal className="w-5 h-5 text-yellow-400" />
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-yellow-950/20 via-slate-900/80 to-slate-900/80 border border-yellow-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Terminal className="w-5 h-5 text-yellow-400 shrink-0" />
                   <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-                    JARVIS Coding & GitHub Agent (Phase 9)
+                    Code & Dépôts GitHub
                   </h2>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     githubStatus?.configured
                       ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                       : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
                   }`}>
-                    {githubStatus?.configured ? 'GITHUB TOKEN ACTIF' : 'MODE PUBLIC SÉCURISÉ'}
+                    {githubStatus?.configured ? 'Connecté' : 'Mode lecture publique'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Ingénieur logiciel autonome : analyse de dépôts, lecture de fichiers, recherche d’erreurs, dépendances, issues et patchs.
+                  Analyse de dépôts, lecture de fichiers, recherche d’erreurs, dépendances, issues et correctifs.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 text-xs font-mono text-slate-300 bg-slate-950/80 px-3 py-2 rounded-xl border border-slate-800">
                 <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="text-[11px]">Zéro Fuite : GITHUB_TOKEN conservé strictement côté serveur</span>
+                <span className="text-[11px]">Accès sécurisé côté serveur</span>
               </div>
             </div>
 
             {/* Permission Rules System Grid */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                 <Lock className="w-4 h-4 text-yellow-400" />
-                Système de Permissions & Matrice de Sécurité GitHub
+                Autorisations & sécurité GitHub
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between gap-2">
                   <span className="text-slate-300">Analyse de Dépôt / Fichiers</span>
-                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Lecture Autorisée</span>
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">Lecture Autorisée</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between gap-2">
                   <span className="text-slate-300">Analyse Dépendances & Issues</span>
-                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Lecture Autorisée</span>
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">Lecture Autorisée</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between gap-2">
                   <span className="text-slate-300">Explication & Recherche de Bugs</span>
-                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Lecture Autorisée</span>
+                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">Lecture Autorisée</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-amber-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-amber-500/30 flex items-center justify-between gap-2">
                   <span className="text-slate-300">Modification de Fichier</span>
-                  <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">Confirmation Requise</span>
+                  <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded shrink-0">Confirmation Requise</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-amber-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-amber-500/30 flex items-center justify-between gap-2">
                   <span className="text-slate-300">Création d'Issue GitHub</span>
-                  <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">Confirmation Requise</span>
+                  <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded shrink-0">Confirmation Requise</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-red-500/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-red-500/30 flex items-center justify-between gap-2">
                   <span className="text-slate-300">Commit / Push / Suppression</span>
-                  <span className="text-[10px] font-bold text-red-400 bg-red-500/10 px-2 py-0.5 rounded">Confirmation Requise</span>
+                  <span className="text-[10px] font-bold text-red-400 bg-red-500/10 px-2 py-0.5 rounded shrink-0">Confirmation Requise</span>
                 </div>
               </div>
             </div>
 
             {/* Quick Actions Bar */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  Commandes Dédiées Phase 9
+                  Actions rapides
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-slate-400 font-mono">Dépôt cible :</span>
                   <input
                     type="text"
                     value={codingRepo}
                     onChange={(e) => setCodingRepo(e.target.value)}
                     placeholder="owner/repo"
-                    className="px-2.5 py-1 text-xs bg-slate-950 border border-slate-700 rounded-lg text-yellow-300 font-mono focus:outline-none focus:border-yellow-500"
+                    className="w-full sm:w-56 min-w-0 min-h-[38px] px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-yellow-300 font-mono focus:outline-none focus:border-yellow-500"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 <button
                   onClick={() => {
                     const q = `Analyse le dépôt ${codingRepo}`;
@@ -2510,12 +2517,12 @@ export function AgentsPage() {
                   className="p-2.5 rounded-xl bg-slate-950 hover:bg-amber-950/40 text-slate-200 hover:text-amber-300 border border-amber-500/30 hover:border-amber-500/60 text-xs font-semibold text-left transition-all flex flex-col gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <span className="font-bold text-amber-400">8. Créer Issue</span>
-                  <span className="text-[10px] text-amber-400/80">🔒 Confirmation requise</span>
+                  <span className="text-[10px] text-amber-400/80">Confirmation requise</span>
                 </button>
               </div>
 
               {/* Custom Query Input */}
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col sm:flex-row gap-2 pt-2">
                 <input
                   type="text"
                   value={codingQuery}
@@ -2523,26 +2530,26 @@ export function AgentsPage() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleRunCodingAgent(codingQuery);
                   }}
-                  placeholder="Ex: Analyse les dépendances de Sasukeutchi77/Jarvis-3 et vérifie la sécurité..."
-                  className="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-yellow-500"
+                  placeholder="Ex: Analyse les dépendances du dépôt et vérifie la sécurité..."
+                  className="w-full min-w-0 flex-1 min-h-[44px] px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-yellow-500"
                 />
                 <button
                   onClick={() => handleRunCodingAgent(codingQuery)}
                   disabled={codingExecuting || !codingQuery.trim()}
-                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-lg shadow-yellow-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-lg shadow-yellow-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <Terminal className={`w-4 h-4 ${codingExecuting ? 'animate-spin' : ''}`} />
-                  Exécuter Coding Agent
+                  Exécuter
                 </button>
               </div>
             </div>
 
             {/* Privileged Action Confirmation Modal / Banner */}
             {pendingConfirmation && (
-              <div className="p-5 rounded-2xl bg-amber-950/30 border border-amber-500/50 space-y-3 animate-in fade-in duration-200">
+              <div className="p-4 sm:p-5 rounded-2xl bg-amber-950/30 border border-amber-500/50 space-y-3 animate-in fade-in duration-200">
                 <div className="flex items-center gap-2 text-amber-400">
                   <AlertTriangle className="w-5 h-5" />
-                  <h4 className="text-sm font-bold">Demande d'Autorisation Explicite Requise</h4>
+                  <h4 className="text-sm font-bold">Confirmation explicite requise</h4>
                 </div>
                 <p className="text-xs text-slate-200">
                   {pendingConfirmation.summary}
@@ -2550,20 +2557,20 @@ export function AgentsPage() {
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-400 space-y-1">
                   <div>Opération : <strong className="text-amber-400">{pendingConfirmation.operation}</strong></div>
                   <div>Dépôt cible : <strong className="text-slate-200">{pendingConfirmation.owner}/{pendingConfirmation.repo}</strong></div>
-                  <div>Token de sécurité : <strong className="text-cyan-400">{pendingConfirmation.id}</strong></div>
+                  <div>Validation : <strong className="text-cyan-400">{pendingConfirmation.id}</strong></div>
                 </div>
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     onClick={() => {
                       handleRunCodingAgent(codingQuery, pendingConfirmation.id);
                     }}
-                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all cursor-pointer"
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all cursor-pointer"
                   >
                     Confirmer et Publier sur GitHub
                   </button>
                   <button
                     onClick={() => setPendingConfirmation(null)}
-                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-all cursor-pointer"
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-all cursor-pointer"
                   >
                     Annuler l'opération
                   </button>
@@ -2583,7 +2590,7 @@ export function AgentsPage() {
                     </div>
                   </div>
                   <span className="text-xs font-mono text-slate-400">
-                    {codingOutput.telemetry?.providerUsed} ({codingOutput.telemetry?.executionTimeMs}ms)
+                    {codingOutput.telemetry?.executionTimeMs}ms
                   </span>
                 </div>
 
@@ -2615,49 +2622,49 @@ export function AgentsPage() {
           </div>
         )}
 
-        {/* TAB 3: MULTI-PROVIDER FALLBACK SYSTEM */}
+        {/* TAB 3: SERVICE CONTINUITY */}
         {activeTab === 'fallback' && (
           <div className="space-y-6">
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800">
               <h2 className="text-sm font-semibold text-slate-100 mb-2 flex items-center gap-2">
                 <Server className="w-4 h-4 text-cyan-400" />
-                Matrice de Résilience & Cascade de Repli Automatique
+                Services & Continuité
               </h2>
               <p className="text-xs text-slate-400 mb-4">
-                Si un fournisseur IA rencontre un quota épuisé (429), une surcharge (503) ou une indisponibilité réseau, le routeur bascule automatiquement vers le fournisseur suivant sans interruption de service pour l'utilisateur.
+                En cas d'indisponibilité réseau, le système bascule automatiquement vers le mode local adapté sans interruption.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="p-4 rounded-xl bg-slate-950 border border-cyan-500/30 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Fournisseur 1 (Principal)</span>
+                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Conversation</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">ACTIF</span>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-100">Groq / OpenRouter</h3>
+                  <h3 className="text-sm font-bold text-slate-100">Traitement principal</h3>
                   <p className="text-[11px] text-slate-400">
-                    Inférence LPU ultra-rapide (~500 tokens/sec) pour les réponses instantanées et l'agent conversationnel.
+                    Réponses rapides, planification et gestion des demandes courantes.
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-slate-950 border border-purple-500/30 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-purple-400 uppercase tracking-wider">Fournisseur 2 (Secondaire)</span>
+                    <span className="text-[10px] font-bold text-purple-400 uppercase tracking-wider">Vision</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">ACTIF</span>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-100">Google Gemini (2.5 Flash / Pro)</h3>
+                  <h3 className="text-sm font-bold text-slate-100">Analyse visuelle</h3>
                   <p className="text-[11px] text-slate-400">
-                    Raisonnement multimodal, analyse d'images & OCR (Vision Agent), et contexte long (1M+ tokens).
+                    Lecture de documents, analyse d'écran sécurisée et compréhension de photos.
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/30 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Fournisseur 3 (Repli Ultime)</span>
+                    <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Hors ligne</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">ACTIF</span>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-100">Anthropic Claude & Moteur Local</h3>
+                  <h3 className="text-sm font-bold text-slate-100">Mode local Android</h3>
                   <p className="text-[11px] text-slate-400">
-                    Raisonnement architectural profond (Coding Agent) ou repli déterministe autonome embarqué sans connexion.
+                    Commandes natives sur l'appareil disponibles même sans connexion.
                   </p>
                 </div>
               </div>
@@ -2665,26 +2672,26 @@ export function AgentsPage() {
           </div>
         )}
 
-        {/* TAB 4: SECURE AUDIT LOGS */}
+        {/* TAB 4: AUDIT LOGS */}
         {activeTab === 'logs' && (
-          <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-emerald-400" />
-                  Journaux d'Exécution Sécurisés du Superviseur
+                  <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
+                  Historique d'exécution
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Toutes les requêtes sont journalisées avec masquage automatique des secrets (clés API) et respect strict de la vie privée.
+                  Toutes les requêtes sont journalisées avec masquage automatique des données sensibles.
                 </p>
               </div>
-              <span className="text-xs font-mono text-slate-400">{logs.length} entrées récentes</span>
+              <span className="text-xs font-mono text-slate-400 shrink-0">{logs.length} entrées récentes</span>
             </div>
 
             <div className="space-y-2">
               {logs.length === 0 ? (
                 <div className="p-8 text-center text-slate-500 text-xs">
-                  Aucun journal technique enregistré pour le moment.
+                  Aucun historique enregistré pour le moment.
                 </div>
               ) : (
                 logs.map((log, idx) => (
@@ -2692,19 +2699,19 @@ export function AgentsPage() {
                     key={idx}
                     className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs font-mono"
                   >
-                    <div className="flex items-center gap-3">
-                      <span className={`w-2 h-2 rounded-full ${log.success ? 'bg-emerald-400' : 'bg-red-400'}`} />
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${log.success ? 'bg-emerald-400' : 'bg-red-400'}`} />
                       <span className="text-slate-400">{new Date(log.timestamp).toLocaleTimeString()}</span>
                       <span className="text-purple-300 font-bold uppercase">[{log.primaryAgent}]</span>
                       <span className="text-slate-300 font-sans">
-                        Confiance: {(log.routedConfidence * 100).toFixed(0)}%
-                        {log.multiStep && ' (Multi-Étapes)'}
+                        Confiance : {(log.routedConfidence * 100).toFixed(0)}%
+                        {log.multiStep && ' (Multi-étapes)'}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 text-slate-400">
-                      <span>Moteur: <strong className="text-cyan-400">{log.providerUsed}</strong></span>
-                      <span>Latence: <strong className="text-purple-400">{log.totalLatencyMs}ms</strong></span>
+                    <div className="flex flex-wrap items-center gap-3 text-slate-400 shrink-0">
+                      <span>Mode : <strong className="text-cyan-400">{log.providerUsed === 'local' ? 'Local' : 'Hybride'}</strong></span>
+                      <span>Latence : <strong className="text-purple-400">{log.totalLatencyMs}ms</strong></span>
                       <span className={`font-bold ${log.success ? 'text-emerald-400' : 'text-red-400'}`}>
                         {log.success ? 'SUCCÈS' : 'ÉCHEC'}
                       </span>

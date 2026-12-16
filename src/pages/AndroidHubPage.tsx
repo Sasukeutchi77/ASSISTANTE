@@ -203,7 +203,7 @@ export function AndroidHubPage() {
           (scenario === 'real_display' ? 'android.window.display' : 'com.android.settings'),
       });
 
-      toast.success('Analyse du contexte d\'écran terminée par J.A.R.V.I.S.');
+      toast.success('Analyse du contexte d\'écran terminée.');
       AndroidBridge.vibrate('success');
     } catch (err: any) {
       toast.error('Erreur lors de l\'analyse d\'écran : ' + (err?.message || 'Échec'));
@@ -271,11 +271,11 @@ export function AndroidHubPage() {
     }
     await refreshPermissions();
     if (grantedCount === types.length) {
-      toast.success('Autorisation d\'accès complet accordée à J.A.R.V.I.S. avec succès.');
+      toast.success('Autorisations d\'accès complet accordées avec succès.');
     } else if (grantedCount > 0) {
-      toast.info(`${grantedCount}/${types.length} autorisations accordées. Les droits Android natifs nécessitent un terminal appairé.`);
+      toast.info(`${grantedCount}/${types.length} autorisations accordées. Les droits Android natifs nécessitent un téléphone appairé.`);
     } else {
-      toast.error('Aucune autorisation accordée : un terminal Android appairé ou une approbation navigateur est requis.');
+      toast.error('Aucune autorisation accordée : un téléphone Android appairé ou une autorisation du navigateur est requise.');
     }
   };
 
@@ -287,7 +287,7 @@ export function AndroidHubPage() {
       if (res.ok) {
         const data = await res.json();
         setSystemUpdate(data);
-        toast.success('Dépôts système Android 15 & correctifs interrogés avec succès.');
+        toast.success('Vérification des mises à jour Android terminée.');
       }
     } catch {
       toast.error('Erreur lors de la vérification de mise à jour');
@@ -303,12 +303,12 @@ export function AndroidHubPage() {
       const res = await apiFetch('/api/android/system-update/apply', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        toast.success(data.message || 'Mise à jour système OTA transmise au terminal.');
+        toast.success(data.message || 'Mise à jour système envoyée au téléphone.');
       } else {
-        toast.error(data.message || data.error || 'Aucun terminal Android appairé pour installer la mise à jour.');
+        toast.error(data.message || data.error || 'Aucun téléphone Android appairé pour installer la mise à jour.');
       }
     } catch {
-      toast.error('Erreur de déclenchement de la mise à jour');
+      toast.error('Erreur lors de la mise à jour');
     } finally {
       setIsApplyingUpdate(false);
     }
@@ -320,9 +320,9 @@ export function AndroidHubPage() {
       const res = await apiFetch('/api/android/admin/lock', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        toast.success(data.message || 'Verrouillage matériel transmis via DevicePolicyManager.');
+        toast.success(data.message || 'Commande de verrouillage transmise au téléphone.');
       } else {
-        toast.error(data.message || data.error || 'Aucun terminal Android appairé pour exécuter le verrouillage.');
+        toast.error(data.message || data.error || 'Aucun téléphone Android appairé pour exécuter le verrouillage.');
       }
     } catch {
       toast.error('Erreur lors du verrouillage');
@@ -440,17 +440,18 @@ export function AndroidHubPage() {
 
   return (
     <div
-      className="flex-1 flex flex-col h-full overflow-y-auto p-4 md:p-8 space-y-6"
+      className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
     >
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
       {/* Header */}
       <div
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5"
         style={{ borderBottom: '1px solid var(--color-border)' }}
       >
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div
-            className="p-2.5 rounded-xl"
+            className="p-2.5 rounded-xl shrink-0"
             style={{
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
@@ -459,12 +460,12 @@ export function AndroidHubPage() {
           >
             <Smartphone className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
               Téléphone Android
             </h1>
             <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
-              Commandes rapides, réglages cachés, écran, mises à jour et autorisations.
+              Commandes rapides, réglages avancés, écran, mises à jour et autorisations.
             </p>
           </div>
         </div>
@@ -472,7 +473,7 @@ export function AndroidHubPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/communications"
-            className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 min-h-[42px] rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: 'var(--color-accent-subtle)',
               color: 'var(--color-accent)',
@@ -484,7 +485,7 @@ export function AndroidHubPage() {
           </Link>
           <button
             onClick={handleGrantFullAccess}
-            className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 min-h-[42px] rounded-lg text-xs font-medium flex items-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: 'var(--color-accent)',
               color: 'var(--color-on-accent)',
@@ -495,7 +496,7 @@ export function AndroidHubPage() {
           </button>
           <button
             onClick={handleLockPhone}
-            className="px-3.5 py-2 rounded-lg text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 min-h-[42px] rounded-lg text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
@@ -517,7 +518,7 @@ export function AndroidHubPage() {
                 timestamp: Date.now(),
               })
             }
-            className="px-3.5 py-2 rounded-lg text-emerald-600 dark:text-emerald-300 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 min-h-[42px] rounded-lg text-emerald-600 dark:text-emerald-300 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             style={{
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
@@ -539,7 +540,7 @@ export function AndroidHubPage() {
                 timestamp: Date.now(),
               })
             }
-            className="px-3.5 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/35 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 min-h-[42px] rounded-lg bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/35 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             title="Réinitialiser le téléphone après confirmation"
           >
             <RotateCcw className="w-4 h-4 text-rose-500" />
@@ -549,11 +550,11 @@ export function AndroidHubPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-1" style={{ borderBottom: '1px solid var(--color-border)' }}>
+      <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ borderBottom: '1px solid var(--color-border)' }}>
         <button
           id="jarvis-tab-device-access"
           onClick={() => setActiveTab('device_access')}
-          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          className="py-2.5 px-3 min-h-[42px] text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0"
           style={{
             borderColor: activeTab === 'device_access' ? 'var(--color-accent)' : 'transparent',
             color: activeTab === 'device_access' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
@@ -564,18 +565,18 @@ export function AndroidHubPage() {
         </button>
         <button
           onClick={() => setActiveTab('status')}
-          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          className="py-2.5 px-3 min-h-[42px] text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0"
           style={{
             borderColor: activeTab === 'status' ? 'var(--color-accent)' : 'transparent',
             color: activeTab === 'status' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
           }}
         >
           <Sliders className="w-4 h-4" />
-          Réglages cachés
+          Réglages avancés
         </button>
         <button
           onClick={() => setActiveTab('vision_screen')}
-          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          className="py-2.5 px-3 min-h-[42px] text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0"
           style={{
             borderColor: activeTab === 'vision_screen' ? 'var(--color-accent)' : 'transparent',
             color: activeTab === 'vision_screen' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
@@ -586,7 +587,7 @@ export function AndroidHubPage() {
         </button>
         <button
           onClick={() => setActiveTab('system_update')}
-          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          className="py-2.5 px-3 min-h-[42px] text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0"
           style={{
             borderColor: activeTab === 'system_update' ? 'var(--color-accent)' : 'transparent',
             color: activeTab === 'system_update' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
@@ -597,7 +598,7 @@ export function AndroidHubPage() {
         </button>
         <button
           onClick={() => setActiveTab('permissions')}
-          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          className="py-2.5 px-3 min-h-[42px] text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0"
           style={{
             borderColor: activeTab === 'permissions' ? 'var(--color-accent)' : 'transparent',
             color: activeTab === 'permissions' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
@@ -608,7 +609,7 @@ export function AndroidHubPage() {
         </button>
         <button
           onClick={() => setActiveTab('reminders')}
-          className="py-2 px-3.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          className="py-2.5 px-3 min-h-[42px] text-xs font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer shrink-0"
           style={{
             borderColor: activeTab === 'reminders' ? 'var(--color-accent)' : 'transparent',
             color: activeTab === 'reminders' ? 'var(--color-accent)' : 'var(--color-text-secondary)',
@@ -620,7 +621,7 @@ export function AndroidHubPage() {
       </div>
 
       {/* Main Content */}
-      <div className="space-y-6">
+      <div className="space-y-6 min-w-0">
         {activeTab === 'device_access' && (
           <JarvisDeviceAccess />
         )}
@@ -1115,19 +1116,19 @@ export function AndroidHubPage() {
 
             {/* Filters Bar */}
             <div
-              className="p-3 rounded-xl flex flex-wrap items-center justify-between gap-3"
+              className="p-3 rounded-xl flex flex-wrap items-center justify-between gap-2.5"
               style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
             >
-              <div className="flex items-center gap-1.5 overflow-x-auto">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <Filter className="w-3.5 h-3.5 mr-1 shrink-0" style={{ color: 'var(--color-text-tertiary)' }} />
-                <span className="text-xs font-medium mr-2" style={{ color: 'var(--color-text-secondary)' }}>
+                <span className="text-xs font-medium mr-1" style={{ color: 'var(--color-text-secondary)' }}>
                   Catégorie :
                 </span>
                 {[
                   { id: 'all', label: 'Toutes (17)' },
-                  { id: 'core', label: 'Matériel Core' },
-                  { id: 'privacy', label: 'Données & Vie Privée' },
-                  { id: 'system', label: 'Système & UI' },
+                  { id: 'core', label: 'Matériel' },
+                  { id: 'privacy', label: 'Données privées' },
+                  { id: 'system', label: 'Système' },
                   { id: 'device_admin', label: 'Administration' },
                 ].map((cat) => {
                   const active = permissionCategoryFilter === cat.id;
@@ -1135,7 +1136,7 @@ export function AndroidHubPage() {
                     <button
                       key={cat.id}
                       onClick={() => setPermissionCategoryFilter(cat.id as any)}
-                      className="px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer"
+                      className="px-3 py-1.5 min-h-[36px] rounded-md text-xs font-medium transition-colors cursor-pointer"
                       style={
                         active
                           ? {
@@ -1291,7 +1292,7 @@ export function AndroidHubPage() {
                           <button
                             id={`perm-btn-${record.id}`}
                             onClick={() => handleRequestPermission(record.id)}
-                            className="w-full lg:w-auto px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer flex items-center justify-center gap-2"
+                            className="w-full lg:w-auto px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer flex items-center justify-center gap-2"
                             style={
                               isGranted
                                 ? {
@@ -1439,6 +1440,7 @@ export function AndroidHubPage() {
         onConfirm={handleConfirmAction}
         onCancel={() => setPendingConfirmation(null)}
       />
+      </div>
     </div>
   );
 }

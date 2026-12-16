@@ -2,10 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router';
 import {
   X,
-  Cpu,
   Volume2,
   BatteryCharging,
-  Zap,
   Globe,
   Sliders,
   Radio,
@@ -18,7 +16,6 @@ interface JarvisSettingsHUDProps {
   onClose: () => void;
   ecoMode: boolean;
   onToggleEcoMode: (eco: boolean) => void;
-  onOpenWakeWordTester?: () => void;
 }
 
 export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
@@ -26,14 +23,10 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
   onClose,
   ecoMode,
   onToggleEcoMode,
-  onOpenWakeWordTester,
 }) => {
   const navigate = useNavigate();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
-  const models = useAppStore((s) => s.models);
-  const selectedModel = useAppStore((s) => s.selectedModel);
-  const setSelectedModel = useAppStore((s) => s.setSelectedModel);
 
   if (!isOpen) return null;
 
@@ -208,25 +201,6 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
               />
             </div>
           </div>
-
-          {onOpenWakeWordTester && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenWakeWordTester();
-              }}
-              className="w-full py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-accent)',
-              }}
-            >
-              <Zap className="w-3.5 h-3.5" />
-              Tester la détection vocale
-            </button>
-          )}
         </div>
 
         <div className="space-y-3">
@@ -263,37 +237,6 @@ export const JarvisSettingsHUD: React.FC<JarvisSettingsHUDProps> = ({
             >
               {ecoMode ? 'Activé' : 'Désactivé'}
             </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium flex items-center gap-1.5" style={{ color: 'var(--color-text-secondary)' }}>
-              <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} /> Modèle
-            </label>
-            <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--color-bg-secondary)',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-text)',
-              }}
-            >
-              {models.length > 0 ? (
-                models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name || m.id}
-                  </option>
-                ))
-              ) : (
-                <>
-                  <option value="grok-4.7">xAI Grok 4.7 (Principal)</option>
-                  <option value="grok-4">xAI Grok 4</option>
-                  <option value="grok-3">xAI Grok 3</option>
-                  <option value="grok-3-mini">xAI Grok 3 Mini (Rapide)</option>
-                </>
-              )}
-            </select>
           </div>
         </div>
 

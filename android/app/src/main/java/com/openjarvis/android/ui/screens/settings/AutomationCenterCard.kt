@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
@@ -76,7 +77,12 @@ fun AutomationCenterCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -87,19 +93,21 @@ fun AutomationCenterCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Schedule,
-                        contentDescription = "Automation",
+                        contentDescription = "Routines",
                         tint = cyanAccent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "CENTRE D'AUTOMATISATION",
+                        text = "ROUTINES & TÂCHES",
                         color = textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${automations.count { it.enabled }} actives / ${automations.size} routines",
@@ -152,7 +160,14 @@ fun AutomationCenterCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = msg, color = textPrimary, fontSize = 11.sp)
+                    Text(
+                        text = msg,
+                        color = textPrimary,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
+                    )
                     IconButton(
                         onClick = { testResultBanner = null },
                         modifier = Modifier.size(20.dp)
@@ -420,6 +435,7 @@ fun AutomationItemRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateAutomationDialog(
     onDismiss: () -> Unit,
@@ -431,7 +447,7 @@ fun CreateAutomationDialog(
     var batteryThreshold by remember { mutableStateOf("20") }
     var actionType by remember { mutableStateOf(ActionType.SPEAK) }
     var spokenMessage by remember { mutableStateOf("") }
-    var notificationTitle by remember { mutableStateOf("JARVIS") }
+    var notificationTitle by remember { mutableStateOf("Assistant") }
 
     val cyanAccent = Color(0xFF22D3EE)
     val textPrimary = Color(0xFFF8FAFC)
@@ -457,7 +473,10 @@ fun CreateAutomationDialog(
                 )
 
                 Text("Déclencheur :", color = cyanAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf(
                         TriggerType.TIME_TRIGGER to "Heure",
                         TriggerType.BATTERY_TRIGGER to "Batterie",
@@ -496,9 +515,12 @@ fun CreateAutomationDialog(
                 }
 
                 Text("Action :", color = cyanAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf(
-                        ActionType.SPEAK to "Parler (TTS)",
+                        ActionType.SPEAK to "Message vocal",
                         ActionType.START_BRIEFING to "Briefing",
                         ActionType.SHOW_NOTIFICATION to "Notification"
                     ).forEach { (type, label) ->
@@ -564,8 +586,8 @@ fun CreateAutomationDialog(
                     val action = AutomationAction(
                         type = actionType,
                         message = spokenMessage.ifBlank { null },
-                        notificationTitle = notificationTitle.ifBlank { "JARVIS" },
-                        notificationBody = spokenMessage.ifBlank { "Notification JARVIS" }
+                        notificationTitle = notificationTitle.ifBlank { "Assistant" },
+                        notificationBody = spokenMessage.ifBlank { "Rappel de routine" }
                     )
 
                     val auto = Automation(

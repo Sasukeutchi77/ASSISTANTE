@@ -24,7 +24,6 @@ export const JarvisTelemetryBar: React.FC<JarvisTelemetryBarProps> = ({
   onOpenSettings,
   className = '',
 }) => {
-  const selectedModel = useAppStore((s) => s.selectedModel);
   const serverInfo = useAppStore((s) => s.serverInfo);
   const settings = useAppStore((s) => s.settings);
   const streamState = useAppStore((s) => s.streamState);
@@ -73,8 +72,7 @@ export const JarvisTelemetryBar: React.FC<JarvisTelemetryBarProps> = ({
     };
   }, []);
 
-  const displayModel = selectedModel || serverInfo?.model || 'Qwen 2.5 7B';
-  const isCloudModel = displayModel.toLowerCase().includes('gemini') || displayModel.toLowerCase().includes('cloud');
+  const isCloudEngine = Boolean(serverInfo);
 
   return (
     <div
@@ -85,12 +83,12 @@ export const JarvisTelemetryBar: React.FC<JarvisTelemetryBarProps> = ({
         <button
           onClick={() => setShowAiDetails(!showAiDetails)}
           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-850 border border-cyan-500/20 text-slate-300 hover:text-cyan-300 transition-all cursor-pointer"
-          title="Afficher les détails de télémétrie IA"
+          title="Afficher les détails du système"
         >
           <Cpu className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="font-medium truncate max-w-[90px] sm:max-w-[130px]">{displayModel}</span>
+          <span className="font-medium truncate max-w-[90px] sm:max-w-[130px]">Cœur d’assistance</span>
           <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-mono text-cyan-400/80 px-1.5 py-0.2 rounded bg-cyan-950/50 border border-cyan-500/30">
-            {isCloudModel ? 'Cloud' : 'Local'}
+            {isCloudEngine ? 'Hybride' : 'Local'}
           </span>
           <ChevronDown className="w-3 h-3 text-slate-500" />
         </button>
@@ -109,12 +107,12 @@ export const JarvisTelemetryBar: React.FC<JarvisTelemetryBarProps> = ({
             </div>
             <div className="space-y-1.5 font-mono text-[11px]">
               <div className="flex justify-between">
-                <span className="text-slate-500">Modèle Actif :</span>
-                <span className="text-slate-200 truncate">{displayModel}</span>
+                <span className="text-slate-500">Moteur :</span>
+                <span className="text-slate-200 truncate">Assistant Hybride</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Architecture :</span>
-                <span className="text-cyan-300">{isCloudModel ? 'Gemini Multi-Modal API' : 'Ollama / GGUF NPU'}</span>
+                <span className="text-cyan-300">{isCloudEngine ? 'Hybride Sécurisé' : 'Traitement Local'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Température :</span>

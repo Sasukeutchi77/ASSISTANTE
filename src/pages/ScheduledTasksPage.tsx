@@ -146,23 +146,21 @@ export const ScheduledTasksPage: React.FC = () => {
   });
 
   return (
-    <div id="scheduled-tasks-page" className="flex flex-col flex-1 h-full overflow-y-auto bg-slate-950 text-slate-100 p-6 md:p-8">
+    <div id="scheduled-tasks-page" className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden bg-slate-950 text-slate-100 p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-gradient-to-br from-cyan-600 to-blue-700 rounded-xl text-white shadow-lg shadow-cyan-500/20">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-cyan-600 to-blue-700 rounded-xl text-white shadow-lg shadow-cyan-500/20 shrink-0">
               <CalendarClock className="w-6 h-6" />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-                Tâches Différées & Superviseur de Suivi
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">
-                  Assistant Proactif
-                </span>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                Tâches Planifiées & Rappels
               </h1>
-              <p className="text-sm text-slate-400 mt-0.5">
-                JARVIS ne se contente pas de répondre : il exécute des tâches différées dans le temps et surveille vos projets de façon récurrente.
+              <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                Programmez des rappels différés, messages à heure fixe et vérifications récurrentes sur votre téléphone.
               </p>
             </div>
           </div>
@@ -172,7 +170,7 @@ export const ScheduledTasksPage: React.FC = () => {
           <button
             id="btn-new-task"
             onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-sm font-semibold transition-all shadow-md shadow-cyan-600/20"
+            className="flex items-center justify-center gap-2 px-4 min-h-[42px] bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-sm font-semibold transition-all shadow-md shadow-cyan-600/20"
           >
             <Plus className="w-4 h-4" />
             Programmer une Tâche
@@ -182,30 +180,30 @@ export const ScheduledTasksPage: React.FC = () => {
 
       {/* Notification banner */}
       {notification && (
-        <div className="mt-4 p-4 rounded-xl bg-cyan-950/80 border border-cyan-500/50 text-cyan-100 flex items-start justify-between shadow-lg">
-          <div>
+        <div className="mt-4 p-4 rounded-xl bg-cyan-950/80 border border-cyan-500/50 text-cyan-100 flex items-start justify-between gap-3 shadow-lg">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 font-semibold text-sm">
-              <CheckCircle2 className="w-4 h-4 text-cyan-400" />
+              <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
               {notification.title}
             </div>
             <p className="text-xs text-cyan-200/90 mt-1">{notification.desc}</p>
           </div>
-          <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-white">
+          <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-white p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Voice Prompt Showcase */}
-      <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="p-4 rounded-2xl bg-slate-900/90 border border-cyan-500/30 flex items-start gap-3">
           <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 shrink-0">
             <Clock className="w-5 h-5" />
           </div>
-          <div>
-            <span className="text-xs font-semibold text-cyan-300 uppercase tracking-wider">Tâche Différée Instantanée</span>
-            <p className="text-sm font-medium text-white mt-1">« Dans deux heures, rappelle-moi de vérifier le serveur. »</p>
-            <p className="text-xs text-slate-400 mt-1">JARVIS programme le compte à rebours, vérifie l'état et vous notifie oralement.</p>
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-cyan-300 uppercase tracking-wider">Rappel différé</span>
+            <p className="text-sm font-medium text-white mt-1">« Dans deux heures, rappelle-moi d’appeler le client. »</p>
+            <p className="text-xs text-slate-400 mt-1">Le minuteur s’enregistre et déclenche une alerte vocale le moment venu.</p>
           </div>
         </div>
 
@@ -213,19 +211,19 @@ export const ScheduledTasksPage: React.FC = () => {
           <div className="p-2 rounded-xl bg-blue-500/10 text-blue-400 shrink-0">
             <RotateCw className="w-5 h-5" />
           </div>
-          <div>
-            <span className="text-xs font-semibold text-blue-300 uppercase tracking-wider">Supervision Récurrente & Audit</span>
-            <p className="text-sm font-medium text-white mt-1">« Tous les dimanches, vérifie mon projet et donne-moi un rapport. »</p>
-            <p className="text-xs text-slate-400 mt-1">Audits automatiques de code, intégrité des builds et synthèse vocale envoyée.</p>
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-blue-300 uppercase tracking-wider">Suivi récurrent</span>
+            <p className="text-sm font-medium text-white mt-1">« Tous les dimanches, fais-moi un point sur mes tâches. »</p>
+            <p className="text-xs text-slate-400 mt-1">Vérifications périodiques automatiques avec résumé vocal.</p>
           </div>
         </div>
       </div>
 
       {/* Tabs Filter */}
-      <div className="mt-8 flex items-center gap-2 border-b border-slate-800 pb-3">
+      <div className="mt-6 flex overflow-x-auto items-center gap-2 border-b border-slate-800 pb-3 -mx-1 px-1">
         <button
           onClick={() => setActiveTab('all')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
+          className={`px-3.5 min-h-[40px] rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
             activeTab === 'all'
               ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/20'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -235,23 +233,23 @@ export const ScheduledTasksPage: React.FC = () => {
         </button>
         <button
           onClick={() => setActiveTab('delayed')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
+          className={`px-3.5 min-h-[40px] rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
             activeTab === 'delayed'
               ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/20'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          Différées ({tasks.filter((t) => t.taskType === 'delayed_once').length})
+          Ponctuelles ({tasks.filter((t) => t.taskType === 'delayed_once').length})
         </button>
         <button
           onClick={() => setActiveTab('recurring')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
+          className={`px-3.5 min-h-[40px] rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
             activeTab === 'recurring'
               ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/20'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
-          Récurrentes / Superviseur ({tasks.filter((t) => t.taskType.startsWith('recurring')).length})
+          Récurrentes ({tasks.filter((t) => t.taskType.startsWith('recurring')).length})
         </button>
       </div>
 
@@ -291,7 +289,7 @@ export const ScheduledTasksPage: React.FC = () => {
                           ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
                           : 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
                       }`}>
-                        {isMsg ? 'Message Programmé' : isDelayed ? 'Différée (One-shot)' : 'Récurrente (Superviseur)'}
+                        {isMsg ? 'Message Programmé' : isDelayed ? 'Tâche ponctuelle' : 'Tâche récurrente'}
                       </span>
 
                       {task.recurrence && (
@@ -339,12 +337,12 @@ export const ScheduledTasksPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                <div className="flex flex-wrap items-center gap-2 self-end md:self-center shrink-0">
                   <button
                     id={`btn-run-${task.id}`}
                     onClick={() => handleRunNow(task)}
                     disabled={runningId === task.id}
-                    className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md shadow-cyan-600/20"
+                    className="flex items-center gap-2 px-3.5 min-h-[42px] bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md shadow-cyan-600/20"
                   >
                     <Play className={`w-4 h-4 ${runningId === task.id ? 'animate-spin' : ''}`} />
                     {runningId === task.id ? 'Exécution...' : 'Exécuter & Rapport'}
@@ -352,7 +350,7 @@ export const ScheduledTasksPage: React.FC = () => {
 
                   <button
                     onClick={() => handleDelete(task.id)}
-                    className="p-2 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-xl transition-colors"
+                    className="p-2 min-w-[42px] min-h-[42px] flex items-center justify-center text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-xl transition-colors"
                     title="Supprimer la tâche"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -366,11 +364,11 @@ export const ScheduledTasksPage: React.FC = () => {
 
       {/* Create Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3.5 sm:p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-white">Programmer une Tâche Différée</h3>
-              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-white">
+              <h3 className="text-lg font-bold text-white">Programmer une Tâche</h3>
+              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-white p-1.5 min-w-[36px] min-h-[36px] flex items-center justify-center">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -422,16 +420,16 @@ export const ScheduledTasksPage: React.FC = () => {
                   onChange={(e) => setActionType(e.target.value as any)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500"
                 >
-                  <option value="reminder">Rappel standard vocal & notification</option>
+                  <option value="reminder">Rappel vocal & notification</option>
                   <option value="scheduled_message">Envoyer un message à une heure précise</option>
-                  <option value="project_audit">Audit complet de projet & Rapport de code</option>
-                  <option value="system_report">Supervision télémétrie & Rapport système</option>
+                  <option value="project_audit">Bilan d’activité & tâches</option>
+                  <option value="system_report">État général du système</option>
                 </select>
               </div>
 
               {actionType === 'scheduled_message' && (
                 <div className="space-y-3 p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">Destinataire</label>
                       <input
@@ -440,7 +438,7 @@ export const ScheduledTasksPage: React.FC = () => {
                         placeholder="Ex: Paul, Sophie..."
                         value={msgRecipient}
                         onChange={(e) => setMsgRecipient(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        className="w-full min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
                       />
                     </div>
                     <div>
@@ -460,7 +458,7 @@ export const ScheduledTasksPage: React.FC = () => {
                           placeholder="18h30"
                           value={msgTimeText}
                           onChange={(e) => setMsgTimeText(e.target.value)}
-                          className="w-20 bg-slate-900 border border-slate-800 rounded-lg px-2 py-2 text-xs text-white"
+                          className="flex-1 sm:w-20 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
@@ -479,17 +477,17 @@ export const ScheduledTasksPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="pt-2 flex items-center justify-end gap-2">
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-sm font-medium transition-colors"
+                  className="px-4 min-h-[42px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-sm font-medium transition-colors"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-sm font-semibold transition-colors shadow-md shadow-cyan-600/30"
+                  className="px-4 min-h-[42px] bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-sm font-semibold transition-colors shadow-md shadow-cyan-600/30"
                 >
                   Valider la Tâche
                 </button>
@@ -498,6 +496,7 @@ export const ScheduledTasksPage: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

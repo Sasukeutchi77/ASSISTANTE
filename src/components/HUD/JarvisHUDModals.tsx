@@ -59,16 +59,17 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
   const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-sm p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)]">
         <button
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+          aria-label="Fermer"
+          className="absolute top-3 right-3 p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 mb-4 pr-10">
           <Phone className="w-4 h-4 text-[var(--color-accent)]" />
           <h3 className="font-semibold text-sm tracking-tight text-[var(--color-text)]">
             Numéroteur Android
@@ -81,7 +82,8 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
           {number && (
             <button
               onClick={handleDelete}
-              className="p-1 text-[var(--color-text-secondary)] hover:text-rose-500 transition-colors cursor-pointer"
+              aria-label="Effacer le dernier chiffre"
+              className="p-2 text-[var(--color-text-secondary)] hover:text-rose-500 transition-colors cursor-pointer"
             >
               <Delete className="w-4 h-4" />
             </button>
@@ -95,7 +97,7 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
               key={d}
               type="button"
               onClick={() => handleDigit(d)}
-              className="py-3 rounded-xl bg-[var(--color-bg-secondary)] hover:bg-[var(--color-accent-subtle)] border border-[var(--color-border)] hover:border-[var(--color-accent)]/40 text-base font-mono font-semibold text-[var(--color-text)] hover:text-[var(--color-accent)] transition-colors active:scale-95 cursor-pointer"
+              className="py-3 min-h-[48px] rounded-xl bg-[var(--color-bg-secondary)] hover:bg-[var(--color-accent-subtle)] border border-[var(--color-border)] hover:border-[var(--color-accent)]/40 text-base font-mono font-semibold text-[var(--color-text)] hover:text-[var(--color-accent)] transition-colors active:scale-95 cursor-pointer"
             >
               {d}
             </button>
@@ -106,7 +108,7 @@ export const PhoneDialerModal: React.FC<PhoneDialerModalProps> = ({
         <button
           type="button"
           onClick={handleCall}
-          className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors active:scale-95 cursor-pointer"
+          className="w-full py-3 min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors active:scale-95 cursor-pointer"
         >
           <PhoneCall className="w-4 h-4" />
           <span>Lancer l'appel</span>
@@ -175,16 +177,17 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-md p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)] max-h-[85vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="w-full max-w-md p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)] max-h-[88dvh] flex flex-col">
         <button
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+          aria-label="Fermer"
+          className="absolute top-3 right-3 p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border)] mb-4 pr-8">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--color-border)] mb-4 pr-11 flex-wrap">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-amber-500" />
             <h3 className="font-semibold text-sm text-[var(--color-text)]">
@@ -193,7 +196,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </div>
           <button
             onClick={handleReadAll}
-            className="px-2.5 py-1.5 rounded-lg bg-[var(--color-accent)] hover:opacity-90 text-xs font-semibold text-[var(--color-on-accent)] flex items-center gap-1.5 transition-opacity cursor-pointer active:scale-95"
+            className="px-3 py-1.5 min-h-[38px] rounded-lg bg-[var(--color-accent)] hover:opacity-90 text-xs font-semibold text-[var(--color-on-accent)] flex items-center gap-1.5 transition-opacity cursor-pointer active:scale-95"
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>Lire tout</span>
@@ -201,13 +204,13 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         </div>
 
         {/* Notifications List */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
           {notifications.map((n) => (
             <div
               key={n.id}
               className="p-3 rounded-xl bg-[var(--color-bg-secondary)] border border-[var(--color-border)] space-y-1"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-accent)]">
                   {n.app}
                 </span>
@@ -235,16 +238,17 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ isOpen, onClose }) =
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-sm p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl relative text-[var(--color-text)]">
         <button
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+          aria-label="Fermer"
+          className="absolute top-3 right-3 p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 mb-4 pr-10">
           <Sun className="w-4 h-4 text-amber-500" />
           <h3 className="font-semibold text-sm text-[var(--color-text)]">
             Météo locale

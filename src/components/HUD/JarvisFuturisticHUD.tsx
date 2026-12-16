@@ -14,7 +14,6 @@ import { JarvisSettingsHUD } from './JarvisSettingsHUD';
 import { PhoneDialerModal, NotificationsModal, WeatherModal } from './JarvisHUDModals';
 import { JarvisVoiceOverlay } from '../Voice/JarvisVoiceOverlay';
 import { JarvisPermissionCenterModal } from '../Android/JarvisPermissionCenterModal';
-import { JarvisWakeWordTester } from './JarvisWakeWordTester';
 import { executeVoiceAction } from '../../lib/api';
 import { hologramEngine } from '../../lib/core/hologram-engine';
 
@@ -52,8 +51,16 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
   const [notificationsModalOpen, setNotificationsModalOpen] = useState<boolean>(false);
   const [weatherModalOpen, setWeatherModalOpen] = useState<boolean>(false);
   const [permissionModalOpen, setPermissionModalOpen] = useState<boolean>(false);
-  const [wakeWordTesterOpen, setWakeWordTesterOpen] = useState<boolean>(false);
   const [isExecutingAction, setIsExecutingAction] = useState<boolean>(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Voice Interaction Hook
   const {
@@ -192,7 +199,7 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
 
   return (
     <div
-      className={`flex-1 flex flex-col h-full overflow-hidden relative ${
+      className={`flex-1 flex flex-col h-full min-h-0 overflow-hidden relative ${
         ecoMode ? 'jarvis-eco-mode' : ''
       } ${className}`}
       style={{
@@ -208,12 +215,11 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
         onToggleWakeWord={() =>
           updateSettings({ wakeWordEnabled: settings.wakeWordEnabled === false ? true : false })
         }
-        onOpenWakeWordTester={() => setWakeWordTesterOpen(true)}
         onOpenSettingsHUD={() => setSettingsHUDOpen(true)}
       />
 
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-        <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-5xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
           {/* Workspace Intro */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
@@ -224,28 +230,28 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
                 {greetingName ? `Bonjour, ${greetingName}` : 'Centre de commande'}
               </h1>
               <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
-                Contrôle vocal, raisonnement Grok et actions système Android
+                Contrôle vocal, assistance intelligente et actions système Android
               </p>
             </div>
           </div>
 
           {/* Primary Stage: Hologram Viewport + Voice Control Card */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
             <div
-              className="lg:col-span-6 rounded-2xl overflow-hidden flex items-center justify-center bg-[#090d14]"
+              className="lg:col-span-6 min-w-0 rounded-2xl overflow-hidden flex items-center justify-center bg-[#090d14]"
               style={{ border: '1px solid var(--color-border)' }}
             >
               <JarvisHologramCanvas
                 audioLevel={audioLevel}
                 ecoMode={ecoMode}
-                height={320}
+                height={isMobileViewport ? 230 : 320}
                 interactive={true}
                 onCoreClick={handleToggleVoice}
               />
             </div>
 
             <div
-              className="lg:col-span-6 rounded-2xl p-5 flex flex-col justify-between"
+              className="lg:col-span-6 min-w-0 rounded-2xl p-4 sm:p-5 flex flex-col justify-between"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-border)',
@@ -320,7 +326,6 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
         onClose={() => setSettingsHUDOpen(false)}
         ecoMode={ecoMode}
         onToggleEcoMode={setEcoMode}
-        onOpenWakeWordTester={() => setWakeWordTesterOpen(true)}
       />
 
       <JarvisVoiceOverlay
@@ -336,11 +341,6 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
       <JarvisPermissionCenterModal
         isOpen={permissionModalOpen}
         onClose={() => setPermissionModalOpen(false)}
-      />
-
-      <JarvisWakeWordTester
-        isOpen={wakeWordTesterOpen}
-        onClose={() => setWakeWordTesterOpen(false)}
       />
     </div>
   );

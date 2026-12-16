@@ -34,17 +34,17 @@ import type {
 const MODE_OPTIONS: Array<{ id: ScreenVisionMode; label: string; summary: string }> = [
   {
     id: 'manual',
-    label: 'Manual Vision',
+    label: 'Mode manuel',
     summary: 'Capture et analyse uniquement sur votre demande.',
   },
   {
     id: 'continuous',
-    label: 'Continuous Vision',
+    label: 'Mode continu',
     summary: 'Surveillance périodique avec filtrage des écrans inchangés.',
   },
   {
     id: 'smart',
-    label: 'Smart Vision',
+    label: 'Mode intelligent',
     summary: 'Détecte nouvelles apps, erreurs, formulaires et réglages sans action sensible automatique.',
   },
 ];
@@ -159,25 +159,25 @@ export const ScreenVisionPage: React.FC = () => {
 
   return (
     <div
-      className="h-full w-full overflow-y-auto"
+      className="flex-1 h-full w-full min-h-0 overflow-y-auto overflow-x-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       style={{ backgroundColor: 'var(--color-bg-primary)', color: 'var(--color-text)' }}
     >
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+      <div className="mx-auto max-w-7xl w-full min-w-0 px-3.5 py-5 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
         {/* Header & Primary Controls */}
         <header
           className="flex flex-col gap-4 pb-5 lg:flex-row lg:items-end lg:justify-between"
           style={{ borderBottom: '1px solid var(--color-border)' }}
         >
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
-              Screen Vision
+              Analyse d'écran
             </h1>
-            <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--color-text-secondary)' }}>
               {STATUS_LABELS[status] || status}
               {' · '}
               {currentModeInfo.label}
               {' · '}
-              {state?.config.allowRemoteAi ? 'IA distante autorisée' : 'Mode local uniquement'}
+              {state?.config.allowRemoteAi ? 'Analyse en ligne autorisée' : 'Mode local uniquement'}
               {' · '}
               <span className="tabular-nums">
                 {state?.connectedDevices.length || 0} appareil Android appairé
@@ -268,7 +268,7 @@ export const ScreenVisionPage: React.FC = () => {
             <div>
               <p className="font-medium">Connexion réseau indisponible</p>
               <p className="text-xs opacity-85 mt-0.5">
-                L’observation et le filtrage local restent utilisables, mais l’analyse IA distante est indisponible hors ligne.
+                L’observation et le filtrage local restent utilisables, mais l’analyse avancée est indisponible hors ligne.
               </p>
             </div>
           </div>
@@ -294,7 +294,7 @@ export const ScreenVisionPage: React.FC = () => {
         {/* Mode & Source Toolbar */}
         <section className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div
-            className="inline-flex rounded-lg p-1 w-full md:w-auto"
+            className="grid grid-cols-3 sm:inline-flex rounded-lg p-1 w-full md:w-auto gap-1"
             style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
           >
             {MODE_OPTIONS.map((opt) => {
@@ -304,7 +304,7 @@ export const ScreenVisionPage: React.FC = () => {
                   key={opt.id}
                   type="button"
                   onClick={() => void handleModeSelect(opt.id)}
-                  className="flex-1 md:flex-initial rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                  className="rounded-md px-2 sm:px-3 py-2 min-h-[38px] text-[11px] sm:text-xs font-medium transition-colors cursor-pointer text-center truncate"
                   style={
                     active
                       ? {
@@ -452,7 +452,7 @@ export const ScreenVisionPage: React.FC = () => {
                           En attente d’une capture Android
                         </p>
                         <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-                          Démarrez Screen Vision dans l’application Android appairée (MediaProjection) pour transmettre l’écran autorisé.
+                          Démarrez la lecture d'écran dans l’application Android appairée pour transmettre l’affichage autorisé.
                         </p>
                       </>
                     ) : (
@@ -505,12 +505,12 @@ export const ScreenVisionPage: React.FC = () => {
                   className="flex items-start justify-between gap-3 rounded-lg p-3 cursor-pointer"
                   style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border-subtle)' }}
                 >
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-w-0">
                     <span className="block text-xs font-medium" style={{ color: 'var(--color-text)' }}>
-                      Autoriser l’IA distante
+                      Autoriser l’analyse en ligne
                     </span>
                     <span className="block text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
-                      Désactivé par défaut (local-first). Envoie les captures filtrées au routeur IA serveur pour description avancée.
+                      Désactivé par défaut. Envoie uniquement les captures filtrées pour obtenir une description avancée.
                     </span>
                   </div>
                   <input
@@ -627,13 +627,13 @@ export const ScreenVisionPage: React.FC = () => {
                 Interroger l’écran
               </h2>
 
-              <form onSubmit={handleAsk} className="flex gap-2">
+              <form onSubmit={handleAsk} className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder="Ex. : Explique-moi ce qui est affiché…"
-                  className="flex-1 rounded-lg px-3 py-2 text-sm outline-none"
+                  className="flex-1 min-w-0 w-full rounded-lg px-3 py-2.5 min-h-[42px] text-sm outline-none"
                   style={{
                     backgroundColor: 'var(--color-input-bg)',
                     border: '1px solid var(--color-input-border)',
@@ -643,11 +643,12 @@ export const ScreenVisionPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={snap.busyAnalyze || !question.trim()}
-                  className="inline-flex items-center justify-center rounded-lg px-3.5 py-2 disabled:opacity-45 transition-opacity hover:opacity-90 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 min-h-[42px] disabled:opacity-45 transition-opacity hover:opacity-90 cursor-pointer shrink-0 text-xs font-medium"
                   style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                   title="Analyser l’écran"
                 >
                   {snap.busyAnalyze ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+                  <span className="sm:hidden">Analyser</span>
                 </button>
               </form>
 
@@ -682,7 +683,7 @@ export const ScreenVisionPage: React.FC = () => {
                     >
                       <span>
                         {displayedAnalysis.analysisSource === 'remote_ai'
-                          ? `IA distante · ${displayedAnalysis.modelUsed || displayedAnalysis.providerUsed}`
+                          ? 'Analyse distante sécurisée'
                           : displayedAnalysis.analysisSource === 'blocked_privacy'
                             ? 'Bloqué par la protection vie privée'
                             : 'Analyse locale uniquement'}
@@ -816,35 +817,35 @@ export const ScreenVisionPage: React.FC = () => {
               className="rounded-xl p-4 space-y-3"
               style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
                   Actions sur l’écran Android
                 </h2>
                 <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-                  Via AndroidCommandBridge
+                  Contrôle direct
                 </span>
               </div>
 
               <form onSubmit={handleRunAction} className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <select
                     value={actionType}
                     onChange={(e) => setActionType(e.target.value as ScreenInteractionType)}
-                    className="rounded-lg px-2.5 py-2 text-xs outline-none"
+                    className="rounded-lg px-2.5 py-2.5 min-h-[42px] text-xs outline-none w-full"
                     style={{
                       backgroundColor: 'var(--color-input-bg)',
                       border: '1px solid var(--color-input-border)',
                       color: 'var(--color-text)',
                     }}
                   >
-                    <option value="click">Cliquer (click)</option>
-                    <option value="scroll">Défiler (scroll)</option>
-                    <option value="back">Retour (back)</option>
-                    <option value="home">Accueil (home)</option>
-                    <option value="recents">Récents (recents)</option>
-                    <option value="open_app">Ouvrir app (open_app)</option>
-                    <option value="select_option">Sélectionner option</option>
-                    <option value="fill_field">Remplir champ</option>
+                    <option value="click">Cliquer</option>
+                    <option value="scroll">Défiler</option>
+                    <option value="back">Retour</option>
+                    <option value="home">Accueil</option>
+                    <option value="recents">Applications récentes</option>
+                    <option value="open_app">Ouvrir une application</option>
+                    <option value="select_option">Sélectionner une option</option>
+                    <option value="fill_field">Remplir un champ</option>
                     <option value="navigate">Naviguer</option>
                   </select>
 
@@ -1004,7 +1005,7 @@ export const ScreenVisionPage: React.FC = () => {
                     ok: Boolean(state?.permissions.androidAccessibilityActive),
                   },
                   {
-                    label: 'Opt-in analyse IA distante (optionnel)',
+                    label: 'Opt-in analyse avancée (optionnel)',
                     ok: Boolean(state?.permissions.remoteAiAuthorized),
                   },
                 ].map((perm) => (

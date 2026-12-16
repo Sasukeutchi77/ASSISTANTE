@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
@@ -118,14 +120,14 @@ fun ScreenVisionScreen() {
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        text = "Screen Vision",
+                        text = "Vision d'écran",
                         color = JarvisTextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 Text(
-                    text = "${statusLabel(state.status)} · ${state.config.mode.label} · ${if (state.config.allowRemoteAi) "IA distante autorisée" else "Mode local uniquement"}",
+                    text = "${statusLabel(state.status)} · ${state.config.mode.label} · ${if (state.config.allowRemoteAi) "Analyse en ligne autorisée" else "Mode local uniquement"}",
                     color = JarvisTextSecondary,
                     fontSize = 12.sp
                 )
@@ -147,7 +149,7 @@ fun ScreenVisionScreen() {
                     Icon(Icons.Default.WifiOff, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Hors ligne : l'OCR et l'accessibilité locaux continuent ; l'IA distante est indisponible.",
+                        text = "Hors ligne : la lecture locale de l'écran reste active ; l'analyse en ligne est indisponible.",
                         color = Color(0xFFFDE68A),
                         fontSize = 12.sp
                     )
@@ -200,13 +202,14 @@ fun ScreenVisionScreen() {
                     ) {
                         Text(
                             text = when (mode) {
-                                ScreenVisionMode.MANUAL -> "Manual"
-                                ScreenVisionMode.CONTINUOUS -> "Continuous"
-                                ScreenVisionMode.SMART -> "Smart"
+                                ScreenVisionMode.MANUAL -> "Manuel"
+                                ScreenVisionMode.CONTINUOUS -> "Continu"
+                                ScreenVisionMode.SMART -> "Intelligent"
                             },
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -234,7 +237,7 @@ fun ScreenVisionScreen() {
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Démarrer (MediaProjection)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Démarrer la capture", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 } else {
                     Button(
@@ -242,32 +245,37 @@ fun ScreenVisionScreen() {
                         enabled = !isPaused,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan, contentColor = JarvisDarkBg),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Capturer", fontSize = 12.sp)
+                        Text("Capturer", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { if (isPaused) manager.resumeSession() else manager.pauseSession() },
-                        shape = RoundedCornerShape(10.dp)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                             contentDescription = null,
                             tint = JarvisTextPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isPaused) "Reprendre" else "Pause", color = JarvisTextPrimary, fontSize = 12.sp)
+                        Text(if (isPaused) "Reprendre" else "Pause", color = JarvisTextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { manager.stopSession() },
-                        shape = RoundedCornerShape(10.dp)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
-                        Icon(Icons.Default.Stop, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Stop, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Arrêter", color = Color(0xFFFECACA), fontSize = 12.sp)
+                        Text("Arrêter", color = Color(0xFFFECACA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -289,14 +297,21 @@ fun ScreenVisionScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, tint = JarvisCyan, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = state.activeAppTitle.ifBlank { state.activePackage.ifBlank { "Aucune application observée" } },
                             color = JarvisTextPrimary,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     val meta = state.frameMetadata
@@ -328,7 +343,7 @@ fun ScreenVisionScreen() {
                                 state.status == ScreenVisionStatus.BLOCKED_PRIVACY -> "Aperçu masqué : écran protégé"
                                 isPaused -> "Capture suspendue"
                                 isOpen && !state.config.showPreview -> "Aperçu désactivé (session active)"
-                                else -> "Aucune image en mémoire. Autorisez MediaProjection pour démarrer."
+                                else -> "Aucun aperçu actif. Démarrez la capture pour analyser l'écran."
                             },
                             color = JarvisTextSecondary,
                             fontSize = 12.sp,
@@ -396,7 +411,7 @@ fun ScreenVisionScreen() {
                 ) {
                     Text(
                         text = when (analysis.analysisSource) {
-                            AnalysisSource.REMOTE_AI -> "IA distante · ${analysis.modelUsed ?: "routeur"}"
+                            AnalysisSource.REMOTE_AI -> "Analyse distante sécurisée"
                             AnalysisSource.BLOCKED_PRIVACY -> "Bloqué par confidentialité"
                             AnalysisSource.LOCAL_OFFLINE -> "Analyse locale (${analysis.ocrEngineUsed})"
                         },
@@ -438,9 +453,9 @@ fun ScreenVisionScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Autoriser l'IA distante", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Désactivé par défaut (local-first).", color = JarvisTextSecondary, fontSize = 11.sp)
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Autoriser l'analyse en ligne", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Désactivé par défaut (traitement local prioritaire).", color = JarvisTextSecondary, fontSize = 11.sp)
                     }
                     Switch(
                         checked = state.config.allowRemoteAi,
@@ -497,7 +512,7 @@ fun ScreenVisionScreen() {
                         Text("Paramètres", color = JarvisCyan, fontSize = 12.sp)
                     }
                 }
-                PermissionRow("Capture MediaProjection", state.permissions.hasMediaProjectionConsent)
+                PermissionRow("Capture d'écran", state.permissions.hasMediaProjectionConsent)
                 PermissionRow("Service d'accessibilité", state.permissions.isAccessibilityEnabled)
                 PermissionRow("Notifications persistantes", state.permissions.hasNotificationPermission)
                 if (!actionFeedback.isNullOrBlank()) {
@@ -509,7 +524,7 @@ fun ScreenVisionScreen() {
         // Smart Vision Events
         if (state.smartEvents.isNotEmpty()) {
             item {
-                Text("Alertes Smart Vision", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Alertes d'écran", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             items(state.smartEvents.take(5), key = { it.id }) { evt ->
                 Column(

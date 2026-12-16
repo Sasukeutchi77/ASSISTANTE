@@ -35,22 +35,22 @@ const TIERS: { id: MemoryTier | 'ALL'; label: string; icon: React.ComponentType<
   { id: 'ALL', label: 'Tous les Paliers', icon: Layers },
   { id: 'user_preferences', label: 'Préférences & Habitudes', icon: Heart },
   { id: 'project', label: 'Mémoire Projets', icon: FolderGit2 },
-  { id: 'long_term', label: 'Long-Term Memory', icon: Brain },
-  { id: 'semantic', label: 'Mémoire Sémantique', icon: Search },
-  { id: 'short_term', label: 'Short-Term / Session', icon: Clock },
-  { id: 'temporary', label: 'Mémoire Temporaire', icon: Zap },
+  { id: 'long_term', label: 'Mémoire long terme', icon: Brain },
+  { id: 'semantic', label: 'Mémoire sémantique', icon: Search },
+  { id: 'short_term', label: 'Court terme / session', icon: Clock },
+  { id: 'temporary', label: 'Mémoire temporaire', icon: Zap },
 ];
 
 const CATEGORIES: { id: MemoryCategory | 'ALL'; label: string }[] = [
-  { id: 'ALL', label: 'Toutes Catégories' },
+  { id: 'ALL', label: 'Toutes catégories' },
   { id: 'PREFERENCE', label: 'Préférence' },
   { id: 'PROJECT', label: 'Projet' },
   { id: 'HABIT', label: 'Habitude' },
-  { id: 'IMPORTANT_FACT', label: 'Fait Important' },
-  { id: 'USER_PROFILE', label: 'Profil Utilisateur' },
+  { id: 'IMPORTANT_FACT', label: 'Fait important' },
+  { id: 'USER_PROFILE', label: 'Profil utilisateur' },
   { id: 'CONVERSATION_CONTEXT', label: 'Contexte' },
   { id: 'AUTOMATION_NOTE', label: 'Automatisation' },
-  { id: 'TEMPORARY_SCRATCHPAD', label: 'Scratchpad' },
+  { id: 'TEMPORARY_SCRATCHPAD', label: 'Notes rapides' },
 ];
 
 export function MemoryPage() {
@@ -225,12 +225,13 @@ export function MemoryPage() {
       });
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 max-w-7xl mx-auto space-y-6">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
       {/* Toast Notification */}
       {statusMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 bg-cyan-950 border border-cyan-500/50 text-cyan-200 rounded-xl shadow-2xl animate-fade-in text-sm font-medium">
-          <CheckCircle2 size={16} className="text-cyan-400" />
-          {statusMessage}
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 z-50 flex items-center gap-2 px-4 py-3 bg-cyan-950 border border-cyan-500/50 text-cyan-200 rounded-xl shadow-2xl animate-fade-in text-sm font-medium">
+          <CheckCircle2 size={16} className="text-cyan-400 shrink-0" />
+          <span className="min-w-0 break-words">{statusMessage}</span>
         </div>
       )}
 
@@ -263,11 +264,11 @@ export function MemoryPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={handleToggleSystem}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2.5 min-h-[42px] rounded-lg text-xs font-medium transition-colors cursor-pointer"
             style={{
               backgroundColor: systemEnabled ? 'var(--color-accent-subtle)' : 'var(--color-bg-secondary)',
               border: `1px solid ${systemEnabled ? 'var(--color-accent)' : 'var(--color-border)'}`,
@@ -290,7 +291,7 @@ export function MemoryPage() {
               setModalEncrypted(false);
               setShowAddModal(true);
             }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2.5 min-h-[42px] rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
             style={{
               backgroundColor: 'var(--color-accent)',
               color: 'var(--color-on-accent)',
@@ -405,20 +406,20 @@ export function MemoryPage() {
           {/* Semantic Results Indicator */}
           {semanticResults && (
             <div
-              className="flex items-center justify-between px-4 py-2.5 rounded-lg text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg text-xs"
               style={{
                 backgroundColor: 'var(--color-accent-subtle)',
                 border: '1px solid var(--color-accent)',
                 color: 'var(--color-accent)',
               }}
             >
-              <span className="flex items-center gap-2">
-                <Search size={14} />
-                Index sémantique : {semanticResults.length} souvenir(s) corrélé(s) pour « {searchQuery} »
+              <span className="flex items-center gap-2 min-w-0">
+                <Search size={14} className="shrink-0" />
+                <span className="break-words">Index sémantique : {semanticResults.length} souvenir(s) corrélé(s) pour « {searchQuery} »</span>
               </span>
               <button
                 onClick={() => setSearchQuery('')}
-                className="underline font-medium cursor-pointer"
+                className="underline font-medium cursor-pointer py-1"
               >
                 Réinitialiser la recherche
               </button>
@@ -770,14 +771,14 @@ export function MemoryPage() {
             </div>
 
             {/* Custom Input */}
-            <div className="flex gap-3">
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
               <input
                 type="text"
                 value={testVoiceQuery}
                 onChange={(e) => setTestVoiceQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleExecuteVoiceCommand()}
                 placeholder="Entrez une commande vocale..."
-                className="flex-1 px-4 py-2.5 rounded-lg text-sm focus:outline-none font-mono"
+                className="flex-1 min-w-0 w-full px-4 py-2.5 min-h-[44px] rounded-lg text-sm focus:outline-none font-mono"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
@@ -787,7 +788,7 @@ export function MemoryPage() {
               <button
                 onClick={() => handleExecuteVoiceCommand()}
                 disabled={isExecutingCommand || !testVoiceQuery.trim()}
-                className="px-5 py-2.5 disabled:opacity-50 font-medium text-sm rounded-lg transition-opacity hover:opacity-90 flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 min-h-[44px] disabled:opacity-50 font-medium text-sm rounded-lg transition-opacity hover:opacity-90 flex items-center justify-center gap-2 cursor-pointer shrink-0"
                 style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 {isExecutingCommand ? <RefreshCw size={16} className="animate-spin" /> : <Zap size={16} />}
@@ -836,7 +837,7 @@ export function MemoryPage() {
       {/* TAB 4: ARCHITECTURE & STATS */}
       {activeTab === 'stats' && stats && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
             <div
               className="p-5 rounded-xl space-y-1"
               style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
@@ -929,13 +930,13 @@ export function MemoryPage() {
             </h3>
             <div className="text-xs space-y-2" style={{ color: 'var(--color-text-secondary)' }}>
               <p>
-                - <strong>Backend actif</strong> : <code style={{ color: 'var(--color-accent)' }}>{stats.vectorBackend}</code>
+                - <strong>Stockage actif</strong> : <code style={{ color: 'var(--color-accent)' }}>{stats.vectorBackend}</code>
               </p>
               <p>
-                - <strong>Algorithme</strong> : Vecteurs denses 64D unit-normalized, hachage trigrammes contextuels + Similarité Cosinus instantanée.
+                - <strong>Indexation</strong> : Vecteurs sémantiques locaux et calcul de proximité instantané.
               </p>
               <p>
-                - <strong>Garantie de confidentialité</strong> : Zéro exfiltration cloud sans consentement. Indexation et purge en temps réel sur l'appareil.
+                - <strong>Confidentialité</strong> : Aucun envoi externe sans votre autorisation. Indexation et suppression locales en temps réel.
               </p>
             </div>
           </div>
@@ -944,9 +945,9 @@ export function MemoryPage() {
 
       {/* MODAL: ADD / EDIT MEMORY */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div
-            className="w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
             style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
           >
             <h2 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
@@ -964,7 +965,7 @@ export function MemoryPage() {
                   value={modalTitle}
                   onChange={(e) => setModalTitle(e.target.value)}
                   placeholder="Ex : Préférence de synthèse vocale"
-                  className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
+                  className="w-full px-3 py-2.5 rounded-lg text-sm focus:outline-none"
                   style={{
                     backgroundColor: 'var(--color-input-bg)',
                     border: '1px solid var(--color-input-border)',
@@ -973,7 +974,7 @@ export function MemoryPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
                     Palier mémoriel
@@ -1078,7 +1079,7 @@ export function MemoryPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                  className="px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: 'var(--color-bg-secondary)',
                     border: '1px solid var(--color-border)',
@@ -1089,7 +1090,7 @@ export function MemoryPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
+                  className="px-5 py-2.5 min-h-[42px] rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer"
                   style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
                   {editingEntry ? 'Mettre à jour' : 'Consigner le souvenir'}
@@ -1102,9 +1103,9 @@ export function MemoryPage() {
 
       {/* CLEAR CONFIRM MODAL */}
       {showClearConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div
-            className="w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4"
             style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-error)' }}
           >
             <div className="flex items-center gap-3 text-red-500">
@@ -1119,7 +1120,7 @@ export function MemoryPage() {
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 onClick={() => setShowClearConfirm(false)}
-                className="px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                className="px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-medium cursor-pointer"
                 style={{
                   backgroundColor: 'var(--color-bg-secondary)',
                   border: '1px solid var(--color-border)',
@@ -1130,7 +1131,7 @@ export function MemoryPage() {
               </button>
               <button
                 onClick={handleClearAll}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs transition-colors cursor-pointer"
+                className="px-4 py-2.5 min-h-[42px] rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs transition-colors cursor-pointer"
               >
                 Confirmer la suppression
               </button>
@@ -1138,6 +1139,7 @@ export function MemoryPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

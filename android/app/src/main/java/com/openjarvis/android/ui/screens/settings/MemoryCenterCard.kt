@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
@@ -113,23 +115,31 @@ fun MemoryCenterCard() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Psychology,
-                        contentDescription = "Memory Core",
+                        contentDescription = "Mémoire",
                         tint = JarvisCyan,
                         modifier = Modifier.size(20.dp)
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "MEMORY CORE (ÉTAPE 6)",
+                            text = "MÉMOIRE",
                             color = JarvisCyanLight,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Mémoire 3 Tiers • FTS5 Local • Anti-Fuite Clés",
+                            text = "Stockage local sécurisé sur l'appareil",
                             color = JarvisTextSecondary,
                             fontSize = 11.sp
                         )
@@ -222,8 +232,8 @@ fun MemoryCenterCard() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Système de Mémoire JARVIS", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Stockage local persistant & injection contextuelle", color = JarvisTextSecondary, fontSize = 11.sp)
+                        Text("Mémoire de l'assistant", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Stockage local persistant & contexte personnel", color = JarvisTextSecondary, fontSize = 11.sp)
                     }
                     Switch(
                         checked = config.memoryEnabled,
@@ -346,11 +356,12 @@ fun MemoryCenterCard() {
                     Button(
                         onClick = { showAddDialog = true },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan)
+                        colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Ajouter", fontSize = 12.sp, color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text("Ajouter", fontSize = 12.sp, color = Color.Black, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     OutlinedButton(
@@ -361,11 +372,12 @@ fun MemoryCenterCard() {
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisRed)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisRed),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tout oublier", fontSize = 12.sp)
+                        Text("Tout oublier", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -377,25 +389,27 @@ fun MemoryCenterCard() {
                     OutlinedButton(
                         onClick = {
                             scope.launch {
-                                val res = memoryCore.processMemoryCommand("retiens que je m'appelle Baki")
+                                val res = memoryCore.processMemoryCommand("retiens mon prénom")
                                 testFeedback = res?.spokenMessage
                             }
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("Nom = Baki", fontSize = 10.sp, color = JarvisCyanLight)
+                        Text("Test prénom", fontSize = 10.sp, color = JarvisCyanLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     OutlinedButton(
                         onClick = {
                             scope.launch {
-                                val res = memoryCore.processMemoryCommand("retiens ma clé OPENROUTER_API_KEY=sk-12345")
+                                val res = memoryCore.processMemoryCommand("retiens ma clé API=sk-12345")
                                 testFeedback = res?.spokenMessage
                             }
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("Test Anti-Clé", fontSize = 10.sp, color = JarvisAmber)
+                        Text("Test sécurité", fontSize = 10.sp, color = JarvisAmber, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     OutlinedButton(
@@ -405,9 +419,10 @@ fun MemoryCenterCard() {
                                 testFeedback = res?.spokenMessage
                             }
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("Statut", fontSize = 10.sp, color = JarvisGreen)
+                        Text("Statut", fontSize = 10.sp, color = JarvisGreen, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -557,7 +572,7 @@ private fun AddMemoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nouveau Souvenir JARVIS", color = JarvisCyanLight, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("Nouveau souvenir", color = JarvisCyanLight, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(

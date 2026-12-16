@@ -30,7 +30,7 @@ export const ScreenContextIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs"
+      className="fixed bottom-3 left-3 right-3 sm:left-auto sm:bottom-4 sm:right-4 z-50 flex items-center justify-between sm:justify-start gap-2.5 rounded-xl px-3.5 py-2.5 sm:py-2 text-xs max-w-[calc(100vw-1.5rem)]"
       style={{
         backgroundColor: 'var(--color-surface)',
         border: `1px solid ${
@@ -47,7 +47,7 @@ export const ScreenContextIndicator: React.FC = () => {
       <button
         type="button"
         onClick={() => navigate('/screen-vision')}
-        className="flex items-center gap-2 cursor-pointer text-left hover:opacity-85 transition-opacity"
+        className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial cursor-pointer text-left hover:opacity-85 transition-opacity"
       >
         {isBlocked ? (
           <ShieldAlert size={14} style={{ color: 'var(--color-error)' }} className="shrink-0" />
@@ -56,15 +56,15 @@ export const ScreenContextIndicator: React.FC = () => {
         ) : (
           <Eye size={14} style={{ color: 'var(--color-accent)' }} className="shrink-0" />
         )}
-        <span className="font-medium whitespace-nowrap">{indicator.message}</span>
+        <span className="font-medium truncate">{indicator.message}</span>
       </button>
 
-      <span className="h-3.5 w-px" style={{ backgroundColor: 'var(--color-border)' }} aria-hidden="true" />
+      <span className="h-3.5 w-px shrink-0" style={{ backgroundColor: 'var(--color-border)' }} aria-hidden="true" />
 
       <button
         type="button"
         onClick={() => void screenContextProvider.requestQuickStop()}
-        className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85 cursor-pointer whitespace-nowrap"
+        className="flex items-center gap-1 rounded-md px-2.5 py-1.5 sm:px-2 sm:py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85 cursor-pointer whitespace-nowrap shrink-0"
         style={{
           backgroundColor: 'var(--color-error)',
           color: '#ffffff',

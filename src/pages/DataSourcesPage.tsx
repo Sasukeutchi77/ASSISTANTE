@@ -58,15 +58,15 @@ export function DataSourcesPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-950 text-slate-100">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-slate-950 text-slate-100">
+      <div className="max-w-5xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-100 flex items-center gap-2.5">
-            <Database className="w-6 h-6 text-cyan-400" />
-            Connecteurs & Sources de Données Locales
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-100 flex items-center gap-2.5">
+            <Database className="w-6 h-6 text-cyan-400 shrink-0" />
+            Sources de données & Services
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Connectez vos données personnelles (Apple Notes, Obsidian, Gmail, GitHub, Android) pour nourrir la mémoire hybride d'OpenJarvis sans fuite vers le cloud.
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Reliez vos notes, messagerie, agenda et données Android pour enrichir la mémoire locale de l’assistant.
           </p>
         </div>
 
@@ -74,22 +74,22 @@ export function DataSourcesPage() {
           {connectors.map((c) => (
             <div
               key={c.connector_id}
-              className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between"
+              className="p-4 sm:p-5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 shrink-0">
                       {getSourceIcon(c.name)}
                     </div>
-                    <div>
-                      <h3 className="font-semibold text-sm text-slate-100">{c.name}</h3>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-sm text-slate-100 truncate">{c.name}</h3>
                       <span className="text-[11px] text-slate-400 capitalize">{c.category}</span>
                     </div>
                   </div>
 
                   <span
-                    className={`text-xs px-2.5 py-1 rounded-full font-mono flex items-center gap-1.5 ${
+                    className={`text-xs px-2.5 py-1 rounded-full font-mono flex items-center gap-1.5 shrink-0 ${
                       c.connected
                         ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                         : 'bg-slate-800 text-slate-400'
@@ -105,26 +105,26 @@ export function DataSourcesPage() {
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between">
+              <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] text-slate-500 font-mono">
                   {c.connected ? `${c.item_count || 0} éléments indexés` : 'Non indexé'}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {c.connected && (
                     <button
                       onClick={() => handleSync(c)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center gap-1 transition-colors"
+                      className="px-3 min-h-[38px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center gap-1.5 transition-colors"
                       title="Forcer la synchronisation"
                     >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>Sync</span>
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Synchroniser</span>
                     </button>
                   )}
 
                   <button
                     onClick={() => handleToggleConnect(c)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                    className={`px-3.5 min-h-[38px] rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 ${
                       c.connected
                         ? 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'
                         : 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30'

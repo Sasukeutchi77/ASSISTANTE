@@ -95,21 +95,9 @@ export function validateEnvironmentSecurity(): {
 } {
   const monitoredKeys = [
     'XAI_API_KEY',
-    'GROK_API_KEY',
-    'OPENROUTER_API_KEY',
     'OPENJARVIS_API_KEY',
-    'GROQ_API_KEY',
-    'GEMINI_API_KEY',
-    'ANTHROPIC_API_KEY',
-    'OPENAI_API_KEY',
+    'OPENJARVIS_SESSION_SECRET',
     'TAVILY_API_KEY',
-    'DEEPGRAM_API_KEY',
-    'GITHUB_TOKEN',
-    'OPENWEATHER_API_KEY',
-    'SPOTIFY_CLIENT_ID',
-    'SPOTIFY_CLIENT_SECRET',
-    'TELEGRAM_BOT_TOKEN',
-    'TELEGRAM_CHAT_ID',
   ];
 
   const env = typeof process !== 'undefined' && process.env ? process.env : {};

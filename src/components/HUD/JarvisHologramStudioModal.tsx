@@ -160,19 +160,16 @@ export const JarvisHologramStudioModal: React.FC<JarvisHologramStudioModalProps>
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-cyan-500/20 bg-slate-950/60">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-bold font-mono text-cyan-300 tracking-wider">
-                  JARVIS — HOLOGRAM & AUDIO-REACTIVE STUDIO
+                  STUDIO HOLOGRAMME & AUDIO
                 </h2>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-400">
-                  ÉTAPE 5/10
-                </span>
               </div>
               <p className="text-xs text-slate-400 font-mono">
-                Moteur holographique 3D asservi en temps réel au signal audio réel (FFT, Énergie, Formants)
+                Moteur visuel 3D réactif en temps réel au signal vocal
               </p>
             </div>
           </div>
@@ -196,7 +193,7 @@ export const JarvisHologramStudioModal: React.FC<JarvisHologramStudioModalProps>
               {/* Telemetry live badges */}
               <div className="absolute top-3 left-3 z-20 flex flex-col gap-1.5 font-mono text-[10px]">
                 <div className="px-2 py-1 rounded bg-slate-900/90 border border-cyan-500/40 text-cyan-300 flex items-center gap-2">
-                  <Activity className="w-3 h-3 text-cyan-400 animate-pulse" />
+                  <Activity className="w-3 h-3 text-cyan-400" />
                   <span>FPS: <strong className="text-white">{Math.round(telemetry.fps)}</strong></span>
                 </div>
                 <div className="px-2 py-1 rounded bg-slate-900/90 border border-cyan-500/40 text-cyan-300 flex items-center gap-2">
@@ -234,7 +231,7 @@ export const JarvisHologramStudioModal: React.FC<JarvisHologramStudioModalProps>
             <div className="p-3 rounded-xl bg-slate-950/80 border border-cyan-500/20 space-y-2">
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-cyan-400 font-bold flex items-center gap-1.5">
-                  <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+                  <Radio className="w-3.5 h-3.5 text-cyan-400" />
                   SPECTRE AUDIO TEMPS RÉEL (16 Bandes FFT)
                 </span>
                 <span className="text-[10px] text-slate-400">
@@ -295,7 +292,7 @@ export const JarvisHologramStudioModal: React.FC<JarvisHologramStudioModalProps>
                   onClick={toggleMicrophone}
                   className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 transition-all ${
                     isMicActive
-                      ? 'bg-rose-500/20 border border-rose-400 text-rose-300 animate-pulse'
+                      ? 'bg-rose-500/20 border border-rose-400 text-rose-300'
                       : 'bg-slate-800 border border-slate-700 text-slate-300 hover:border-cyan-500/40'
                   }`}
                 >

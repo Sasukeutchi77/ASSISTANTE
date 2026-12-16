@@ -71,11 +71,6 @@ fun SettingsScreen() {
     var wakeWordCooldownSec by remember { mutableStateOf(config.wakeWordCooldownSec) }
     var lanUrl by remember { mutableStateOf(config.lanServerUrl) }
     var serverKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)) }
-    var selectedGrokModel by remember {
-        mutableStateOf(
-            config.defaultCloudModel.takeIf { it.startsWith("grok", ignoreCase = true) } ?: "grok-4.7"
-        )
-    }
     var deepgramKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_DEEPGRAM)) }
     var savedSuccess by remember { mutableStateOf(false) }
 
@@ -115,15 +110,15 @@ fun SettingsScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = "Détection « Hey JARVIS »",
+                                text = "Activation vocale « $wakeWordPhrase »",
                                 color = JarvisTextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Écoute continue en arrière-plan (Basse consommation)",
+                                text = "Écoute continue en arrière-plan (basse consommation)",
                                 color = JarvisTextSecondary,
                                 fontSize = 12.sp
                             )
@@ -155,7 +150,7 @@ fun SettingsScreen() {
                             wakeWordPhrase = it
                             JarvisApplication.instance.voiceEngine.wakeWordEngine.setWakeWord(it)
                         },
-                        label = { Text("Phrase d'activation (Wake Word)") },
+                        label = { Text("Mot-clé d'activation") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -169,7 +164,7 @@ fun SettingsScreen() {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Sensibilité de détection (Seuil ${String.format("%.2f", 0.90f - wakeWordSensitivity * 0.30f)})", color = JarvisTextSecondary, fontSize = 12.sp)
+                            Text("Sensibilité de détection", color = JarvisTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
                             Text("${(wakeWordSensitivity * 100).toInt()} %", color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Slider(
@@ -191,7 +186,7 @@ fun SettingsScreen() {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Cooldown anti-rebond (Délai après détection)", color = JarvisTextSecondary, fontSize = 12.sp)
+                            Text("Délai entre détections", color = JarvisTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
                             Text("${String.format("%.1f", wakeWordCooldownSec)} s", color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Slider(
@@ -214,7 +209,7 @@ fun SettingsScreen() {
         // Holographic HUD & Floating Overlay Settings
         item {
             Text(
-                text = "HOLOGRAMME & OVERLAY FLOTTANT",
+                text = "AFFICHAGE & HOLOGRAMME",
                 color = JarvisCyanLight,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -244,15 +239,15 @@ fun SettingsScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = "Interface Holographique Réactive",
+                                text = "Interface holographique",
                                 color = JarvisTextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Noyau réacteur, anneaux orbitaux & visualiseur vocal",
+                                text = "Anneaux animés et visualiseur vocal",
                                 color = JarvisTextSecondary,
                                 fontSize = 12.sp
                             )
@@ -267,13 +262,13 @@ fun SettingsScreen() {
                         )
                     }
 
-                    // Floating Overlay (SYSTEM_ALERT_WINDOW)
+                    // Floating Overlay
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
                                 text = "Affichage par-dessus les applications",
                                 color = JarvisTextPrimary,
@@ -281,7 +276,7 @@ fun SettingsScreen() {
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (hasOverlayPermission) "Autorisé (WhatsApp, Chrome, YouTube, Écran d'accueil)" else "⚠️ Permission SYSTEM_ALERT_WINDOW requise",
+                                text = if (hasOverlayPermission) "Autorisé (WhatsApp, Chrome, YouTube, Écran d'accueil)" else "Autorisation d'affichage requise",
                                 color = if (hasOverlayPermission) JarvisGreen else JarvisAmber,
                                 fontSize = 12.sp
                             )
@@ -357,7 +352,7 @@ fun SettingsScreen() {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Délai de disparition automatique (Auto-Dismiss)", color = JarvisTextSecondary, fontSize = 12.sp)
+                            Text("Délai de fermeture automatique", color = JarvisTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
                             Text("${config.hologramAutoHideDelaySec} s", color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Slider(
@@ -379,7 +374,7 @@ fun SettingsScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Vibration Haptique légère au réveil", color = JarvisTextPrimary, fontSize = 13.sp)
+                        Text("Vibration au réveil", color = JarvisTextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
                         Switch(
                             checked = config.hapticFeedbackEnabled,
                             onCheckedChange = {
@@ -395,7 +390,7 @@ fun SettingsScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Son d'activation futuriste", color = JarvisTextPrimary, fontSize = 13.sp)
+                        Text("Son d'activation", color = JarvisTextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
                         Switch(
                             checked = config.activationSoundEnabled,
                             onCheckedChange = {
@@ -415,7 +410,7 @@ fun SettingsScreen() {
                         colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.25f)),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("Tester l'Apparition de l'Hologramme JARVIS", color = JarvisCyanLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Tester l'hologramme", color = JarvisCyanLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }
@@ -438,10 +433,11 @@ fun SettingsScreen() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Diagnostic du Système Vocal",
+                            text = "Diagnostic du système vocal",
                             color = JarvisTextPrimary,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Button(
                             onClick = {
@@ -516,10 +512,10 @@ fun SettingsScreen() {
             AutomationCenterCard()
         }
 
-        // Mode & Cloud Engine Selection
+        // Mode & Connection Selection
         item {
             Text(
-                text = "CONFIGURATION DU MOTEUR D'INFÉRENCE",
+                text = "MODE DE FONCTIONNEMENT",
                 color = JarvisCyanLight,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -527,7 +523,7 @@ fun SettingsScreen() {
             )
         }
 
-        // Execution Mode & xAI Grok Model Selection
+        // Execution Mode Selection
         item {
             Box(
                 modifier = Modifier
@@ -540,7 +536,7 @@ fun SettingsScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column {
                         Text(
-                            text = "Mode d'Inférence Actif",
+                            text = "Mode actif",
                             color = JarvisTextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
@@ -552,8 +548,8 @@ fun SettingsScreen() {
                         ) {
                             listOf(
                                 ExecutionMode.HYBRID to "Hybride",
-                                ExecutionMode.CLOUD_ONLY to "Grok Cloud",
-                                ExecutionMode.LAN_ONLY to "Serveur LAN"
+                                ExecutionMode.CLOUD_ONLY to "En ligne",
+                                ExecutionMode.LAN_ONLY to "Réseau local"
                             ).forEach { (mode, label) ->
                                 val isSelected = config.executionMode == mode
                                 Button(
@@ -575,45 +571,6 @@ fun SettingsScreen() {
                             }
                         }
                     }
-
-                    Column {
-                        Text(
-                            text = "Modèle xAI Grok",
-                            color = JarvisTextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                "grok-4.7" to "Grok 4.7",
-                                "grok-4" to "Grok 4",
-                                "grok-3" to "Grok 3"
-                            ).forEach { (modelId, label) ->
-                                val isSelected = selectedGrokModel == modelId
-                                Button(
-                                    onClick = {
-                                        selectedGrokModel = modelId
-                                        configManager.updateConfig(config.copy(defaultCloudModel = modelId))
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -621,7 +578,7 @@ fun SettingsScreen() {
         // API Keys & Backend Pairing (Keystore Encrypted)
         item {
             Text(
-                text = "APPAIRAGE BACKEND & SÉCURITÉ (ANDROID KEYSTORE)",
+                text = "CONNEXION & SÉCURITÉ",
                 color = JarvisCyanLight,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -629,7 +586,7 @@ fun SettingsScreen() {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Clé xAI Grok (XAI_API_KEY) protégée exclusivement côté serveur backend.",
+                text = "Les clés d'accès principales restent protégées côté serveur.",
                 color = JarvisTextSecondary,
                 fontSize = 11.sp
             )
@@ -639,8 +596,8 @@ fun SettingsScreen() {
             OutlinedTextField(
                 value = serverKey,
                 onValueChange = { serverKey = it },
-                label = { Text("Clé d'appairage Backend ASSISTANTE (OPENJARVIS_API_KEY)") },
-                placeholder = { Text("Clé d'accès serveur...") },
+                label = { Text("Clé d'accès serveur (optionnel)") },
+                placeholder = { Text("Clé d'accès...") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
@@ -656,7 +613,7 @@ fun SettingsScreen() {
             OutlinedTextField(
                 value = deepgramKey,
                 onValueChange = { deepgramKey = it },
-                label = { Text("Deepgram API Key (STT & TTS HD)") },
+                label = { Text("Clé service vocal (optionnel)") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
@@ -672,7 +629,7 @@ fun SettingsScreen() {
             OutlinedTextField(
                 value = lanUrl,
                 onValueChange = { lanUrl = it },
-                label = { Text("URL Backend ASSISTANTE / LAN") },
+                label = { Text("Adresse du serveur local") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -690,7 +647,6 @@ fun SettingsScreen() {
                     secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey.trim())
                     configManager.updateConfig(
                         config.copy(
-                            defaultCloudModel = selectedGrokModel,
                             hologramTheme = "CYBER_CYAN",
                             lanServerUrl = lanUrl.trim(),
                             wakeWordPhrase = wakeWordPhrase,
@@ -705,14 +661,14 @@ fun SettingsScreen() {
                 colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Enregistrer les Paramètres Sécurisés", color = JarvisTextPrimary, fontWeight = FontWeight.Bold)
+                Text("Enregistrer les paramètres", color = JarvisTextPrimary, fontWeight = FontWeight.Bold)
             }
         }
 
         if (savedSuccess) {
             item {
                 Text(
-                    text = "✓ Paramètres enregistrés avec succès dans le Keystore matériel.",
+                    text = "Paramètres enregistrés avec succès.",
                     color = JarvisGreen,
                     fontSize = 12.sp
                 )

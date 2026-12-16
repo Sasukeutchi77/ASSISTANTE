@@ -158,45 +158,46 @@ export function JarvisPermissionCenterModal({ isOpen, onClose }: Props) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-full max-w-4xl bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Modal Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-[var(--color-accent-subtle)] border border-[var(--color-border)] text-[var(--color-accent)]">
+        <div className="flex items-center justify-between gap-2 p-4 sm:p-5 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-[var(--color-accent-subtle)] border border-[var(--color-border)] text-[var(--color-accent)] shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-[var(--color-text)]">Centre des autorisations Android</h2>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-semibold text-[var(--color-text)]">Centre des autorisations Android</h2>
                 <span className="text-[10px] uppercase font-mono font-semibold tracking-wider px-2 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-accent)] border border-[var(--color-border)]">
                   Système
                 </span>
               </div>
               <p className="text-xs text-[var(--color-text-secondary)]">
-                Audit en temps réel des privilèges système et mécanismes d'activation officiels.
+                Vérification en temps réel des autorisations et réglages Android.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer"
+            aria-label="Fermer"
+            className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface)] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Global Readiness & Diagnostics Banner */}
-        <div className="p-5 border-b border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-xl border flex items-center justify-center ${
+        <div className="p-4 sm:p-5 border-b border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col md:flex-row items-start md:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className={`p-3 rounded-xl border flex items-center justify-center shrink-0 ${
               isFullyReady
                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
                 : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
             }`}>
               {isFullyReady ? <CheckCircle2 className="w-6 h-6" /> : <AlertCircle className="w-6 h-6" />}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`text-sm font-semibold tracking-tight ${
                   isFullyReady ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
@@ -204,42 +205,42 @@ export function JarvisPermissionCenterModal({ isOpen, onClose }: Props) {
                   {isFullyReady ? 'Contrôle système opérationnel' : 'Autorisations partielles'}
                 </span>
                 <span className="text-xs text-[var(--color-text-secondary)] font-mono tabular-nums">
-                  ({grantedCount}/{auditList.length} permissions accordées)
+                  ({grantedCount}/{auditList.length} autorisations accordées)
                 </span>
               </div>
               <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
                 {isFullyReady
-                  ? "Tous les privilèges critiques et services système sont opérationnels."
-                  : `${criticalCount - criticalGrantedCount} autorisation(s) critique(s) manquante(s) pour exploiter le potentiel complet d'Android.`}
+                  ? "Toutes les autorisations essentielles et fonctions système sont actives."
+                  : `${criticalCount - criticalGrantedCount} autorisation(s) essentielle(s) manquante(s) pour toutes les fonctions Android.`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 w-full md:w-auto justify-end">
+          <div className="flex items-center gap-2.5 w-full md:w-auto justify-end shrink-0">
             <button
               onClick={handleScanDevice}
               disabled={isScanning}
-              className="px-4 py-2 rounded-xl bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] font-semibold text-xs flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              className="w-full md:w-auto px-4 py-2.5 min-h-[42px] rounded-xl bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] font-semibold text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-              <span>{isScanning ? 'Scan en cours...' : 'Analyser l’appareil'}</span>
+              <span>{isScanning ? 'Analyse en cours...' : 'Analyser l’appareil'}</span>
             </button>
           </div>
         </div>
 
         {/* Filter Bar */}
-        <div className="flex items-center gap-2 px-5 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-xs overflow-x-auto">
-          <span className="text-[var(--color-text-secondary)] font-medium mr-1 text-[11px]">Filtrer :</span>
+        <div className="flex items-center gap-2 px-4 sm:px-5 py-3 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-xs overflow-x-auto shrink-0">
+          <span className="text-[var(--color-text-secondary)] font-medium mr-1 text-[11px] shrink-0">Filtrer :</span>
           {[
             { id: 'all', label: `Toutes (${auditList.length})` },
-            { id: 'critical', label: `Critiques (${criticalCount})` },
+            { id: 'critical', label: `Essentielles (${criticalCount})` },
             { id: 'missing', label: `Manquantes (${auditList.length - grantedCount})` },
             { id: 'granted', label: `Accordées (${grantedCount})` },
           ].map((f) => (
             <button
               key={f.id}
               onClick={() => setSelectedFilter(f.id as any)}
-              className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              className={`px-3 py-1.5 min-h-[34px] rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                 selectedFilter === f.id
                   ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent)]/35 font-semibold'
                   : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] border border-[var(--color-border)]'
@@ -251,7 +252,7 @@ export function JarvisPermissionCenterModal({ isOpen, onClose }: Props) {
         </div>
 
         {/* Permissions List */}
-        <div className="p-5 overflow-y-auto space-y-2.5 flex-1">
+        <div className="p-4 sm:p-5 overflow-y-auto overflow-x-hidden space-y-2.5 flex-1 min-h-0">
           {filteredList.map((item) => {
             const isGranted = item.status === 'granted';
             return (
@@ -298,13 +299,13 @@ export function JarvisPermissionCenterModal({ isOpen, onClose }: Props) {
                   </span>
 
                   {!isGranted && (
-                    <button
-                      onClick={() => handleActivate(item)}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>Activer</span>
-                    </button>
+                  <button
+                    onClick={() => handleActivate(item)}
+                    className="px-3.5 py-2 min-h-[38px] rounded-lg bg-[var(--color-accent)] hover:opacity-90 text-[var(--color-on-accent)] font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Activer</span>
+                  </button>
                   )}
                 </div>
               </div>
@@ -313,14 +314,14 @@ export function JarvisPermissionCenterModal({ isOpen, onClose }: Props) {
         </div>
 
         {/* Footer info */}
-        <div className="p-4 border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-col md:flex-row items-center justify-between text-xs text-[var(--color-text-secondary)] gap-2">
+        <div className="p-4 border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-col md:flex-row items-center justify-between text-xs text-[var(--color-text-secondary)] gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <Info className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
-            <span>Aucune permission simulée : tous les statuts reflètent les contrôles réels de l'OS Android.</span>
+            <span>Tous les statuts reflètent les autorisations réelles de votre appareil Android.</span>
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-[var(--color-surface)] hover:bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-[var(--color-text)] font-medium transition-colors cursor-pointer"
+            className="w-full md:w-auto px-4 py-2 min-h-[40px] rounded-xl bg-[var(--color-surface)] hover:bg-[var(--color-bg-primary)] border border-[var(--color-border)] text-[var(--color-text)] font-medium transition-colors cursor-pointer"
           >
             Fermer
           </button>
@@ -373,23 +374,23 @@ function renderIcon(id: AndroidPermissionType) {
 
 function getPermissionTitle(id: AndroidPermissionType): string {
   const map: Record<AndroidPermissionType, string> = {
-    microphone: 'Microphone & Écoute Vocale',
-    camera: 'Caméra & Analyse Multimodale',
-    notifications: 'Notifications Système (POST_NOTIFICATIONS)',
-    notification_listener: 'Écoute des Notifications (NotificationListener)',
-    contacts: 'Contacts & Carnet d\'Adresses',
-    calendar: 'Calendrier & Agenda',
-    phone: 'Téléphone & Appels Vocaux',
-    sms: 'SMS & Messagerie Directe',
-    geolocation: 'Localisation GPS Précise',
-    bluetooth: 'Bluetooth & Objets Connectés',
-    storage: 'Stockage & Fichiers Multimédia',
-    overlay: 'Affichage Flottant (SYSTEM_ALERT_WINDOW)',
-    accessibility: 'Service d\'Accessibilité & Navigation UI',
-    screen_capture: 'Capture d\'Écran Ponctuelle (MediaProjection)',
-    assistant: 'Assistant Vocal par Défaut (Assist Role)',
-    device_admin: 'Super Administrateur de l\'Appareil',
-    vibration: 'Retour Haptique & Vibrations',
+    microphone: 'Microphone et écoute vocale',
+    camera: 'Caméra et analyse visuelle',
+    notifications: 'Notifications système',
+    notification_listener: 'Lecture des notifications entrantes',
+    contacts: 'Contacts et répertoire',
+    calendar: 'Calendrier et agenda',
+    phone: 'Téléphone et appels vocaux',
+    sms: 'SMS et messagerie directe',
+    geolocation: 'Localisation GPS précise',
+    bluetooth: 'Bluetooth et objets connectés',
+    storage: 'Stockage et fichiers multimédia',
+    overlay: 'Affichage flottant sur les applications',
+    accessibility: 'Service d\'accessibilité et navigation',
+    screen_capture: 'Capture d\'écran ponctuelle',
+    assistant: 'Assistant vocal par défaut',
+    device_admin: 'Administration de l\'appareil',
+    vibration: 'Retour haptique et vibrations',
   };
   return map[id] || id;
 }
@@ -403,10 +404,10 @@ function getCategory(id: AndroidPermissionType): 'core' | 'privacy' | 'system' |
 
 function getCategoryLabel(id: AndroidPermissionType): string {
   const cat = getCategory(id);
-  if (cat === 'core') return 'Matériel & Audio Core';
-  if (cat === 'privacy') return 'Données Personnelles & Communications';
-  if (cat === 'device_admin') return 'Supervision & Sécurité Matérielle';
-  return 'Accès Spécial Système';
+  if (cat === 'core') return 'Matériel et audio';
+  if (cat === 'privacy') return 'Données et communications';
+  if (cat === 'device_admin') return 'Sécurité de l\'appareil';
+  return 'Accès système spécial';
 }
 
 function getKind(id: AndroidPermissionType): 'runtime' | 'special_access' | 'service_binding' | 'device_admin_policy' {
@@ -418,31 +419,31 @@ function getKind(id: AndroidPermissionType): 'runtime' | 'special_access' | 'ser
 
 function getKindLabel(id: AndroidPermissionType): string {
   const k = getKind(id);
-  if (k === 'runtime') return 'Permission Runtime';
-  if (k === 'service_binding') return 'Service Lié Déclaré';
-  if (k === 'special_access') return 'Accès Spécial Paramètres';
-  return 'Politique Administrateur';
+  if (k === 'runtime') return 'Autorisation standard';
+  if (k === 'service_binding') return 'Service Android';
+  if (k === 'special_access') return 'Accès spécial Android';
+  return 'Sécurité appareil';
 }
 
 function getWhyNeeded(id: AndroidPermissionType): string {
   const map: Record<AndroidPermissionType, string> = {
-    microphone: "Écoute des commandes vocales 'Hey Jarvis', dictée continue et transcription audio en temps réel.",
-    camera: "Analyse OCR de documents, vision par ordinateur et détection d'objets ou d'écrans.",
-    notifications: "Alertes de rappels programmés et notifications de fin de tâches autonomes.",
-    notification_listener: "Détection des messages WhatsApp, SMS, Telegram et préparation de réponses rapides.",
+    microphone: "Écoute des commandes vocales, dictée continue et transcription audio en temps réel.",
+    camera: "Analyse de documents, lecture de texte et reconnaissance d'objets.",
+    notifications: "Alertes de rappels programmés et notifications de fin de tâches.",
+    notification_listener: "Détection des messages WhatsApp, SMS ou Telegram et préparation de réponses rapides.",
     contacts: "Recherche instantanée de correspondants pour les appels vocaux et l'envoi de messages.",
     calendar: "Synchronisation de l'agenda, détection des conflits d'horaires et planification vocale.",
-    phone: "Lancement direct d'appels téléphoniques après confirmation utilisateur explicite.",
-    sms: "Envoi et lecture de SMS directement depuis JARVIS.",
-    geolocation: "Météo locale certifiée, calculs d'itinéraires et recherche de points d'intérêt à proximité.",
+    phone: "Lancement direct d'appels téléphoniques après votre confirmation.",
+    sms: "Envoi et lecture de SMS directement depuis OpenJarvis.",
+    geolocation: "Météo locale, calculs d'itinéraires et recherche de points d'intérêt à proximité.",
     bluetooth: "Détection et contrôle des équipements audio, montres et périphériques Bluetooth.",
-    storage: "Lecture et indexation des documents et images sélectionnés pour la base de connaissances.",
-    overlay: "Affichage de la bulle interactive JARVIS par-dessus les autres applications.",
-    accessibility: "Compréhension contextuelle de l'application active et navigation assistée légale.",
-    screen_capture: "Capture visuelle ponctuelle après consentement explicite pour l'analyse multimodale.",
-    assistant: "Déclenchement direct par le bouton Home ou d'alimentation de l'appareil Android.",
-    device_admin: "Verrouillage de sécurité, contrôle des mises à jour OTA et politiques matérielles.",
-    vibration: "Retour haptique physique lors de la prise en compte des commandes vocales.",
+    storage: "Lecture et indexation des documents et images sélectionnés dans votre espace.",
+    overlay: "Affichage de la bulle vocale par-dessus les autres applications.",
+    accessibility: "Compréhension contextuelle de l'application ouverte et assistance à la navigation.",
+    screen_capture: "Capture ponctuelle de l'écran après votre accord pour l'analyse visuelle.",
+    assistant: "Déclenchement direct via le bouton principal ou d'alimentation de votre téléphone.",
+    device_admin: "Verrouillage rapide de sécurité et protection de l'appareil.",
+    vibration: "Retour haptique lors de la prise en compte des commandes vocales.",
   };
   return map[id] || '';
 }
@@ -462,23 +463,23 @@ function getOfficialIntent(id: AndroidPermissionType): string | null {
 
 function getResolutionPath(id: AndroidPermissionType): string {
   const map: Record<AndroidPermissionType, string> = {
-    microphone: "Demande runtime ActivityCompat.requestPermissions / Paramètres > Applications",
-    camera: "Demande runtime ActivityCompat.requestPermissions / Paramètres > Applications",
-    notifications: "Paramètres > Applications > J.A.R.V.I.S. > Notifications",
-    notification_listener: "Paramètres > Sécurité et confidentialité > Accès spécial > Accès aux notifications",
-    contacts: "Demande runtime ActivityCompat.requestPermissions",
-    calendar: "Demande runtime ActivityCompat.requestPermissions",
-    phone: "Demande runtime ActivityCompat.requestPermissions",
-    sms: "Demande runtime ActivityCompat.requestPermissions",
-    geolocation: "Demande runtime ActivityCompat.requestPermissions",
-    bluetooth: "Paramètres > Bluetooth & Appareils connectés",
-    storage: "Demande runtime PhotoPicker / READ_MEDIA_*",
-    overlay: "Paramètres > Applications > Accès spécial > Afficher sur d'autres applications",
-    accessibility: "Paramètres > Accessibilité > J.A.R.V.I.S. Core Accessibility Service",
-    screen_capture: "MediaProjectionManager.createScreenCaptureIntent()",
-    assistant: "Paramètres > Applications par défaut > Application d'assistance numérique",
-    device_admin: "Paramètres > Sécurité et confidentialité > Administrateurs de l'appareil",
-    vibration: "Accordée automatiquement par Android",
+    microphone: "Paramètres Android > Applications > OpenJarvis > Autorisations",
+    camera: "Paramètres Android > Applications > OpenJarvis > Autorisations",
+    notifications: "Paramètres > Applications > OpenJarvis > Notifications",
+    notification_listener: "Paramètres > Confidentialité > Accès spécial > Accès aux notifications",
+    contacts: "Paramètres Android > Applications > OpenJarvis > Contacts",
+    calendar: "Paramètres Android > Applications > OpenJarvis > Agenda",
+    phone: "Paramètres Android > Applications > OpenJarvis > Téléphone",
+    sms: "Paramètres Android > Applications > OpenJarvis > SMS",
+    geolocation: "Paramètres Android > Applications > OpenJarvis > Localisation",
+    bluetooth: "Paramètres > Appareils connectés > Bluetooth",
+    storage: "Paramètres Android > Applications > OpenJarvis > Photos et vidéos",
+    overlay: "Paramètres > Applications > Accès spécial > Afficher sur d'autres applis",
+    accessibility: "Paramètres > Accessibilité > OpenJarvis",
+    screen_capture: "Confirmation système Android lors du partage d'écran",
+    assistant: "Paramètres > Applications par défaut > Assistant numérique",
+    device_admin: "Paramètres > Sécurité > Administrateurs de l'appareil",
+    vibration: "Activée par défaut sur Android",
   };
   return map[id] || '';
 }

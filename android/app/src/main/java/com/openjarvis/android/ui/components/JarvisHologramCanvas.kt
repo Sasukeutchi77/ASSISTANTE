@@ -168,15 +168,15 @@ fun JarvisHologramCanvas(
     )
 
     val badgeInfo = when (voiceState) {
-        VoiceState.WAKE_WORD_DETECTED -> Triple(JarvisAmber400, "ÉTAT 1 : APPARITION", true)
-        VoiceState.LISTENING_COMMAND -> Triple(JarvisCyan400, "ÉTAT 3 : ÉCOUTE ACTIVE", true)
-        VoiceState.PROCESSING -> Triple(JarvisAmber400, "ÉTAT 4 : RÉFLEXION NEURONALE", true)
-        VoiceState.SPEAKING -> Triple(JarvisBlue400, "ÉTAT 5 : PAROLE AUDIO-RÉACTIVE", true)
-        VoiceState.STOPPED -> Triple(JarvisRose400, "ÉTAT 6 : DÉSACTIVATION", false)
-        VoiceState.ERROR -> Triple(JarvisRose400, "ERREUR SYSTÈME AUDIO", true)
+        VoiceState.WAKE_WORD_DETECTED -> Triple(JarvisAmber400, "RÉVEIL VOCAL", true)
+        VoiceState.LISTENING_COMMAND -> Triple(JarvisCyan400, "ÉCOUTE ACTIVE", true)
+        VoiceState.PROCESSING -> Triple(JarvisAmber400, "RÉFLEXION EN COURS", true)
+        VoiceState.SPEAKING -> Triple(JarvisBlue400, "PAROLE ACTIVE", true)
+        VoiceState.STOPPED -> Triple(JarvisRose400, "MICRO EN PAUSE", false)
+        VoiceState.ERROR -> Triple(JarvisRose400, "ERREUR AUDIO", true)
         VoiceState.IDLE,
         VoiceState.LISTENING_FOR_WAKE_WORD,
-        VoiceState.PAUSED -> Triple(JarvisEmerald400, "ÉTAT 2 : VEILLE HOLOGRAPHIQUE", false)
+        VoiceState.PAUSED -> Triple(JarvisEmerald400, "EN VEILLE", false)
     }
 
     Box(

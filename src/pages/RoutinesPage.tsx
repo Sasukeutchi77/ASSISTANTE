@@ -397,33 +397,34 @@ export function RoutinesPage() {
   };
 
   return (
-    <div id="smart-routines-page" className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+    <div id="smart-routines-page" className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-indigo-950/50 border border-indigo-500/30 shadow-xl">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/40">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-indigo-950/50 border border-indigo-500/30 shadow-xl min-w-0">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/40">
               <Zap className="w-3.5 h-3.5" />
-              JARVIS SMART ROUTINES (PHASE 12)
+              ROUTINES INTELLIGENTES
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
               <Smartphone className="w-3 h-3" />
-              WorkManager & Doze Mode Ready
+              Compatible veille Android
             </span>
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
-            Système de Routines & Automatisations Android
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-white tracking-tight">
+            Routines & Automatisations Android
           </h1>
-          <p className="text-sm text-slate-400 max-w-3xl leading-relaxed">
-            Orchestration autonome des modes de vie (Mode Matin, Mode Travail, Mode Nuit) et routines personnalisées. Déclencheurs par heure, géolocalisation, événements, notifications ou commande vocale avec confirmation de sécurité.
+          <p className="text-xs sm:text-sm text-slate-400 max-w-3xl leading-relaxed">
+            Orchestration des modes Matin, Travail, Nuit et routines personnalisées. Déclenchement par heure, lieu, notifications ou commande vocale avec confirmation de sécurité.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {speakingBriefing && (
             <button
               onClick={stopVoiceBriefing}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 animate-pulse"
+              className="flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40"
             >
               <VolumeX className="w-4 h-4" />
               Arrêter audio
@@ -432,7 +433,7 @@ export function RoutinesPage() {
           <button
             onClick={loadData}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+            className="flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-xl text-xs font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -440,91 +441,91 @@ export function RoutinesPage() {
           <button
             id="btn-nav-builder"
             onClick={() => setActiveTab('builder')}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold shadow-md shadow-cyan-500/20 transition-all"
+            className="flex items-center gap-2 px-4 py-2 min-h-[42px] rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-md shadow-cyan-500/20 transition-all"
           >
             <Plus className="w-4 h-4" />
-            Créer une Routine
+            Créer une routine
           </button>
         </div>
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-800 overflow-x-auto">
+      <div className="w-full max-w-full flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-800 overflow-x-auto">
         <button
           onClick={() => setActiveTab('routines')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
             activeTab === 'routines'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
-          Routines & Presets ({routines.length})
+          Routines ({routines.length})
         </button>
 
         <button
           onClick={() => setActiveTab('builder')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
             activeTab === 'builder'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
           }`}
         >
           <Plus className="w-3.5 h-3.5" />
-          Créateur de Routine
+          Créer
         </button>
 
         <button
           onClick={() => setActiveTab('scheduler')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
             activeTab === 'scheduler'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
           }`}
         >
           <Cpu className="w-3.5 h-3.5" />
-          Planificateur Android ({registeredJobs.length} tâches)
+          Planificateur ({registeredJobs.length})
         </button>
 
         <button
           onClick={() => setActiveTab('simulator')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
             activeTab === 'simulator'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
           }`}
         >
           <Radio className="w-3.5 h-3.5" />
-          Simulateur de Déclencheurs
+          Test déclencheurs
         </button>
 
         <button
           onClick={() => setActiveTab('history')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
             activeTab === 'history'
               ? 'bg-indigo-600 text-white shadow-md'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
           }`}
         >
           <History className="w-3.5 h-3.5" />
-          Historique d'Exécution ({history.length})
+          Historique ({history.length})
         </button>
       </div>
 
       {/* Latest Execution Report & Spoken Briefing Banner */}
       {latestReport && (
         <div className="p-4 md:p-5 rounded-2xl bg-slate-900/90 border border-cyan-500/40 shadow-lg space-y-3 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-cyan-500/20 text-cyan-400">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="p-2 rounded-xl bg-cyan-500/20 text-cyan-400 shrink-0">
                 <Sparkles className="w-4 h-4" />
               </span>
-              <div>
-                <h3 className="text-sm font-bold text-white">
-                  Rapport d'Exécution : {latestReport.routineName}
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-white truncate">
+                  Rapport d'exécution : {latestReport.routineName}
                 </h3>
                 <span className="text-xs text-slate-400 font-mono">
-                  Statut : {latestReport.status} • Durée : {latestReport.totalDurationMs} ms • Déclencheur : {latestReport.triggerSource}
+                  Statut : {latestReport.status} • Durée : {latestReport.totalDurationMs} ms • Source : {latestReport.triggerSource}
                 </span>
               </div>
             </div>
@@ -532,16 +533,16 @@ export function RoutinesPage() {
             {latestReport.spokenBriefing && (
               <button
                 onClick={() => playVoiceBriefing(latestReport.spokenBriefing)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 shrink-0"
               >
                 <Volume2 className="w-3.5 h-3.5" />
-                Réécouter le Briefing
+                Réécouter le résumé
               </button>
             )}
           </div>
 
           {latestReport.spokenBriefing && (
-            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 leading-relaxed font-sans italic border-l-4 border-l-cyan-500">
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-cyan-500/35 text-xs text-slate-200 leading-relaxed font-sans italic">
               "{latestReport.spokenBriefing}"
             </div>
           )}
@@ -551,7 +552,7 @@ export function RoutinesPage() {
             {latestReport.steps.map((st: any, i: number) => (
               <div
                 key={st.actionId || i}
-                className="flex items-center gap-2 p-2 rounded-lg bg-slate-950/60 border border-slate-800 text-xs"
+                className="flex items-center gap-2 p-2 rounded-lg bg-slate-950/60 border border-slate-800 text-xs min-w-0"
               >
                 {st.status === 'success' ? (
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -569,15 +570,15 @@ export function RoutinesPage() {
 
       {/* Sensitive Action Confirmation Modal */}
       {pendingConfirmation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-slate-900 border border-amber-500/50 rounded-2xl shadow-2xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-slate-900 border border-amber-500/50 rounded-2xl shadow-2xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40">
+              <div className="p-3 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 shrink-0">
                 <ShieldAlert className="w-6 h-6" />
               </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Confirmation d'Action Sensible</h3>
-                <span className="text-xs text-amber-400 font-mono">Protocole de Sécurité JARVIS</span>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-white">Confirmation d'action sensible</h3>
+                <span className="text-xs text-amber-400 font-mono">Vérification de sécurité</span>
               </div>
             </div>
 
@@ -586,23 +587,23 @@ export function RoutinesPage() {
             </p>
 
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 space-y-1">
-              <div>Niveau de Risque : <span className="text-amber-400 uppercase font-bold">{pendingConfirmation.riskLevel}</span></div>
-              <div className="truncate">Jeton : <span className="text-slate-300">{pendingConfirmation.token}</span></div>
+              <div>Niveau de risque : <span className="text-amber-400 uppercase font-bold">{pendingConfirmation.riskLevel}</span></div>
+              <div className="truncate">Code : <span className="text-slate-300">{pendingConfirmation.token}</span></div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setPendingConfirmation(null)}
-                className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white"
+                className="px-4 py-2.5 min-h-[42px] rounded-xl text-xs text-slate-300 bg-slate-800 hover:text-white"
               >
-                Refuser & Annuler
+                Refuser et annuler
               </button>
               <button
                 onClick={handleConfirmSensitiveToken}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-lg shadow-amber-500/20"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20"
               >
                 <Check className="w-4 h-4" />
-                Autoriser l'Action
+                Autoriser l'action
               </button>
             </div>
           </div>
@@ -967,53 +968,53 @@ export function RoutinesPage() {
         </div>
       )}
 
-      {/* TAB 3: ANDROID SCHEDULER & WORKMANAGER INSPECTOR */}
+      {/* TAB 3: ANDROID SCHEDULER & BACKGROUND JOBS */}
       {activeTab === 'scheduler' && (
         <div className="space-y-4">
           {/* Status Metrics Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2 min-w-0">
               <div className="flex items-center justify-between text-slate-400 text-xs">
-                <span>Alarmes Exactes</span>
+                <span>Alarmes précises</span>
                 <Clock className="w-4 h-4 text-amber-400" />
               </div>
               <div className="text-2xl font-bold text-white font-mono">
                 {schedulerStatus?.exactAlarmsRegistered || 0}
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">AlarmManager.setExact</span>
+              <span className="text-[11px] text-slate-400">Déclenchements horaires</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2 min-w-0">
               <div className="flex items-center justify-between text-slate-400 text-xs">
-                <span>Tâches WorkManager</span>
+                <span>Tâches planifiées</span>
                 <Cpu className="w-4 h-4 text-cyan-400" />
               </div>
               <div className="text-2xl font-bold text-white font-mono">
                 {schedulerStatus?.workManagerJobsCount || 0}
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">PeriodicWorkRequest</span>
+              <span className="text-[11px] text-slate-400">Exécution en arrière-plan</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2 min-w-0">
               <div className="flex items-center justify-between text-slate-400 text-xs">
-                <span>Geofences Actifs</span>
+                <span>Zones actives</span>
                 <MapPin className="w-4 h-4 text-emerald-400" />
               </div>
               <div className="text-2xl font-bold text-white font-mono">
                 {schedulerStatus?.geofencesActive || 0}
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">GeofencingClient</span>
+              <span className="text-[11px] text-slate-400">Déclencheurs géographiques</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2 min-w-0">
               <div className="flex items-center justify-between text-slate-400 text-xs">
-                <span>Conformité Doze Mode</span>
+                <span>Économie d'énergie</span>
                 <Shield className="w-4 h-4 text-indigo-400" />
               </div>
               <div className="text-2xl font-bold text-emerald-400 font-mono">
                 100%
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">Zero Background Leaks</span>
+              <span className="text-[11px] text-slate-400">Optimisé pour Android</span>
             </div>
           </div>
 
@@ -1065,66 +1066,66 @@ export function RoutinesPage() {
 
       {/* TAB 4: TRIGGER SIMULATOR */}
       {activeTab === 'simulator' && (
-        <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-6">
+        <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-6">
           <div className="space-y-1">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Radio className="w-5 h-5 text-cyan-400" />
-              Simulateur de Déclencheurs & Événements
+              Test de déclencheurs et d'événements
             </h2>
             <p className="text-xs text-slate-400">
-              Testez en conditions réelles les commandes vocales, changements d'horaire, entrées de geofence et réceptions de notifications.
+              Vérifiez les commandes vocales, horaires, zones géographiques et notifications.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-3">
+            <div className="space-y-3 min-w-0">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">Type d'Événement</label>
+                <label className="text-xs font-medium text-slate-300">Type d'événement</label>
                 <select
                   value={simType}
                   onChange={(e) => setSimType(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3.5 py-2.5 min-h-[42px] rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
                 >
-                  <option value="voice">Commande Vocale Utilisateur</option>
-                  <option value="time">Horaire du Système (Alarme)</option>
-                  <option value="location">Transition de Géolocalisation (Geofence)</option>
-                  <option value="notification">Notification Push Reçue</option>
-                  <option value="event">Événement Agenda / Système</option>
+                  <option value="voice">Commande vocale utilisateur</option>
+                  <option value="time">Horaire programmé</option>
+                  <option value="location">Zone géographique</option>
+                  <option value="notification">Notification reçue</option>
+                  <option value="event">Événement agenda / système</option>
                 </select>
               </div>
 
               {simType === 'voice' && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-300">Phrase Vocale Testée</label>
+                  <label className="text-xs font-medium text-slate-300">Phrase vocale testée</label>
                   <input
                     type="text"
                     value={simQuery}
                     onChange={(e) => setSimQuery(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
+                    className="w-full px-3.5 py-2.5 min-h-[42px] rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
                   />
                 </div>
               )}
 
               {simType === 'time' && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-300">Heure Simulée</label>
+                  <label className="text-xs font-medium text-slate-300">Heure testée</label>
                   <input
                     type="time"
                     value={simTime}
                     onChange={(e) => setSimTime(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
+                    className="w-full px-3.5 py-2.5 min-h-[42px] rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
                   />
                 </div>
               )}
 
               {simType === 'location' && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-300">Lieu d'Entrée</label>
+                  <label className="text-xs font-medium text-slate-300">Lieu d'entrée</label>
                   <input
                     type="text"
                     value={simLocation}
                     onChange={(e) => setSimLocation(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
+                    className="w-full px-3.5 py-2.5 min-h-[42px] rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-cyan-500"
                   />
                 </div>
               )}
@@ -1132,22 +1133,22 @@ export function RoutinesPage() {
               <button
                 onClick={handleRunSimulation}
                 disabled={simulating}
-                className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl text-xs font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold shadow-md shadow-cyan-500/20"
+                className="flex items-center justify-center gap-2 w-full px-4 py-2.5 min-h-[44px] rounded-xl text-xs bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold shadow-md shadow-cyan-500/20"
               >
                 <Play className={`w-3.5 h-3.5 ${simulating ? 'animate-spin' : 'fill-slate-950'}`} />
-                {simulating ? 'Évaluation...' : 'Déclencher la Simulation'}
+                {simulating ? 'Évaluation...' : 'Tester le déclencheur'}
               </button>
             </div>
 
             {/* Simulation Result Output */}
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3 min-w-0">
               <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                Résultat de l'Évaluation TriggerManager
+                Résultat de l'évaluation
               </h3>
 
               {simResult ? (
                 <div className="space-y-2 text-xs">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-slate-300">Correspondance :</span>
                     {simResult.matched || (simResult.matches && simResult.matches.length > 0) ? (
                       <span className="px-2 py-0.5 rounded text-emerald-400 bg-emerald-500/10 border border-emerald-500/30">
@@ -1175,7 +1176,7 @@ export function RoutinesPage() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-500 italic">
-                  Sélectionnez un événement et cliquez sur Déclencher la Simulation pour tester le TriggerManager.
+                  Sélectionnez un événement puis appuyez sur Tester le déclencheur.
                 </p>
               )}
             </div>
@@ -1194,11 +1195,11 @@ export function RoutinesPage() {
             history.map((rep) => (
               <div
                 key={rep.executionId}
-                className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between text-xs"
+                className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2 text-xs min-w-0"
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-sm">{rep.routineName}</span>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-white text-sm truncate">{rep.routineName}</span>
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-mono ${
                         rep.status === 'success'
@@ -1211,16 +1212,16 @@ export function RoutinesPage() {
                       {rep.status}
                     </span>
                   </div>
-                  <span className="text-slate-400 font-mono">
-                    {new Date(rep.completedAt).toLocaleString('fr-FR')} • Déclencheur : {rep.triggerSource} • {rep.totalDurationMs} ms
+                  <span className="text-slate-400 font-mono block break-words">
+                    {new Date(rep.completedAt).toLocaleString('fr-FR')} • Source : {rep.triggerSource} • {rep.totalDurationMs} ms
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {rep.spokenBriefing && (
                     <button
                       onClick={() => playVoiceBriefing(rep.spokenBriefing)}
-                      className="p-2 rounded-lg bg-slate-800 text-cyan-400 hover:bg-slate-700"
+                      className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-slate-800 text-cyan-400 hover:bg-slate-700"
                       title="Écouter"
                     >
                       <Volume2 className="w-4 h-4" />
@@ -1232,6 +1233,7 @@ export function RoutinesPage() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

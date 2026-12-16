@@ -19,6 +19,7 @@ import {
   SendHorizonal,
   Phone,
   CalendarClock,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -116,7 +117,7 @@ export function CommunicationsPage() {
     if (summary?.spokenSummary) {
       speak(summary.spokenSummary);
     } else {
-      speak('Aucun nouveau message pour le moment, Monsieur.');
+      speak('Aucun nouveau message pour le moment.');
     }
   };
 
@@ -271,18 +272,19 @@ export function CommunicationsPage() {
 
   return (
     <div
-      className="min-h-full p-4 md:p-8 max-w-7xl mx-auto space-y-6"
+      className="flex-1 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 md:p-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       style={{ color: 'var(--color-text)' }}
     >
+      <div className="max-w-7xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
       {/* Top Header */}
       <div
         className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5"
         style={{ borderBottom: '1px solid var(--color-border)' }}
       >
-        <div>
-          <div className="flex items-center gap-3">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
             <div
-              className="p-2.5 rounded-xl"
+              className="p-2.5 rounded-xl shrink-0"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-border)',
@@ -291,12 +293,12 @@ export function CommunicationsPage() {
             >
               <MessageSquare className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-semibold tracking-tight" style={{ color: 'var(--color-text)' }}>
                 Messages & Appels
               </h1>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
-                Écoute des notifications Android, résumés vocaux et réponses assistées
+              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+                Lecture des notifications Android, résumés vocaux et réponses assistées
               </p>
             </div>
           </div>
@@ -307,21 +309,21 @@ export function CommunicationsPage() {
           <button
             onClick={handleSpeakSummary}
             disabled={isSpeaking}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap disabled:opacity-60"
+            className="flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-lg text-xs sm:text-sm font-medium transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap disabled:opacity-60"
             style={{
               backgroundColor: 'var(--color-accent-subtle)',
               border: '1px solid var(--color-accent)',
               color: 'var(--color-accent)',
             }}
           >
-            <Volume2 className="w-4 h-4" />
-            <span>{isSpeaking ? 'Lecture en cours...' : 'Résumer vocalement'}</span>
+            <Volume2 className="w-4 h-4 shrink-0" />
+            <span>{isSpeaking ? 'Lecture en cours...' : 'Résumer à voix haute'}</span>
           </button>
 
           {/* Private Mode Toggle */}
           <button
             onClick={() => handleUpdateSettings({ privateMode: !settings.privateMode })}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-lg text-xs sm:text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap ${
               settings.privateMode
                 ? 'bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-300'
                 : ''
@@ -336,21 +338,22 @@ export function CommunicationsPage() {
                   }
             }
           >
-            {settings.privateMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            <span>Mode privé : {settings.privateMode ? 'ON' : 'OFF'}</span>
+            {settings.privateMode ? <EyeOff className="w-4 h-4 shrink-0" /> : <Eye className="w-4 h-4 shrink-0" />}
+            <span>Mode privé : {settings.privateMode ? 'Actif' : 'Inactif'}</span>
           </button>
 
           {/* Refresh */}
           <button
             onClick={loadData}
             disabled={isLoading}
-            className="p-2 rounded-lg transition-colors cursor-pointer"
+            className="p-2.5 min-h-[42px] min-w-[42px] flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0"
             style={{
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
               color: 'var(--color-text-secondary)',
             }}
             title="Actualiser les messages"
+            aria-label="Actualiser les messages"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
@@ -358,24 +361,24 @@ export function CommunicationsPage() {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
         <div
-          className="p-4 rounded-xl flex items-center justify-between"
+          className="p-4 rounded-xl flex items-center justify-between gap-2 min-w-0"
           style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
         >
-          <div>
-            <span className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+          <div className="min-w-0">
+            <span className="text-xs font-medium block truncate" style={{ color: 'var(--color-text-secondary)' }}>
               Non lus
             </span>
             <div className="text-2xl font-semibold tabular-nums mt-0.5" style={{ color: 'var(--color-text)' }}>
               {summary?.totalCount || 0}
             </div>
-            <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+            <span className="text-[11px] block truncate" style={{ color: 'var(--color-text-tertiary)' }}>
               Boîte de réception
             </span>
           </div>
           <div
-            className="p-2.5 rounded-lg"
+            className="p-2.5 rounded-lg shrink-0"
             style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-accent)' }}
           >
             <Bell className="w-4 h-4" />
@@ -383,22 +386,22 @@ export function CommunicationsPage() {
         </div>
 
         <div
-          className="p-4 rounded-xl flex items-center justify-between"
+          className="p-4 rounded-xl flex items-center justify-between gap-2 min-w-0"
           style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
         >
-          <div>
-            <span className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+          <div className="min-w-0">
+            <span className="text-xs font-medium block truncate" style={{ color: 'var(--color-text-secondary)' }}>
               Urgents
             </span>
             <div className="text-2xl font-semibold tabular-nums mt-0.5" style={{ color: 'var(--color-error)' }}>
               {summary?.urgentCount || 0}
             </div>
-            <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+            <span className="text-[11px] block truncate" style={{ color: 'var(--color-text-tertiary)' }}>
               Priorité haute
             </span>
           </div>
           <div
-            className="p-2.5 rounded-lg"
+            className="p-2.5 rounded-lg shrink-0"
             style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-error)' }}
           >
             <AlertCircle className="w-4 h-4" />
@@ -406,22 +409,22 @@ export function CommunicationsPage() {
         </div>
 
         <div
-          className="p-4 rounded-xl flex items-center justify-between"
+          className="p-4 rounded-xl flex items-center justify-between gap-2 min-w-0"
           style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
         >
-          <div>
-            <span className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+          <div className="min-w-0">
+            <span className="text-xs font-medium block truncate" style={{ color: 'var(--color-text-secondary)' }}>
               À répondre
             </span>
             <div className="text-2xl font-semibold tabular-nums mt-0.5" style={{ color: 'var(--color-warning)' }}>
               {summary?.toReplyCount || 0}
             </div>
-            <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+            <span className="text-[11px] block truncate" style={{ color: 'var(--color-text-tertiary)' }}>
               Brouillon prêt
             </span>
           </div>
           <div
-            className="p-2.5 rounded-lg"
+            className="p-2.5 rounded-lg shrink-0"
             style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-warning)' }}
           >
             <MessageSquare className="w-4 h-4" />
@@ -429,22 +432,22 @@ export function CommunicationsPage() {
         </div>
 
         <div
-          className="p-4 rounded-xl flex items-center justify-between"
+          className="p-4 rounded-xl flex items-center justify-between gap-2 min-w-0"
           style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
         >
-          <div>
-            <span className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+          <div className="min-w-0">
+            <span className="text-xs font-medium block truncate" style={{ color: 'var(--color-text-secondary)' }}>
               Écoute système
             </span>
-            <div className="text-sm font-semibold mt-1" style={{ color: 'var(--color-success)' }}>
+            <div className="text-sm font-semibold mt-1 truncate" style={{ color: 'var(--color-success)' }}>
               Opérationnel
             </div>
-            <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+            <span className="text-[11px] block truncate" style={{ color: 'var(--color-text-tertiary)' }}>
               Réponse directe active
             </span>
           </div>
           <div
-            className="p-2.5 rounded-lg"
+            className="p-2.5 rounded-lg shrink-0"
             style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-success)' }}
           >
             <Shield className="w-4 h-4" />
@@ -454,21 +457,21 @@ export function CommunicationsPage() {
 
       {/* Tabs Switcher */}
       <div
-        className="flex items-center justify-between gap-2 pb-2 overflow-x-auto"
+        className="w-full max-w-full flex items-center justify-between gap-2 pb-2 overflow-x-auto"
         style={{ borderBottom: '1px solid var(--color-border)' }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {[
             { id: 'inbox', label: `Boîte de réception (${messages.length})` },
-            { id: 'rules', label: `Règles & auto-réponses (${settings.autoReplyRules.length})` },
-            { id: 'settings', label: 'Paramètres & confidentialité' },
+            { id: 'rules', label: `Règles (${settings.autoReplyRules.length})` },
+            { id: 'settings', label: 'Confidentialité' },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 style={
                   active
                     ? {
@@ -531,13 +534,13 @@ export function CommunicationsPage() {
                 Action téléphone rapide (appeler, envoyer ou programmer)
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5">
               <input
                 type="text"
-                placeholder="Contact ou numéro (ex: Sophie, Marc...)"
+                placeholder="Contact ou numéro (ex : Sophie, Marc)"
                 value={quickTarget}
                 onChange={(e) => setQuickTarget(e.target.value)}
-                className="md:col-span-3 px-3 py-1.5 rounded-lg text-xs focus:outline-none"
+                className="sm:col-span-1 md:col-span-3 w-full min-w-0 px-3 py-2 min-h-[42px] md:min-h-0 rounded-lg text-xs focus:outline-none"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
@@ -549,7 +552,7 @@ export function CommunicationsPage() {
                 placeholder="Message à envoyer ou programmer..."
                 value={quickBody}
                 onChange={(e) => setQuickBody(e.target.value)}
-                className="md:col-span-4 px-3 py-1.5 rounded-lg text-xs focus:outline-none"
+                className="sm:col-span-1 md:col-span-4 w-full min-w-0 px-3 py-2 min-h-[42px] md:min-h-0 rounded-lg text-xs focus:outline-none"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
@@ -559,7 +562,7 @@ export function CommunicationsPage() {
               <select
                 value={quickChannel}
                 onChange={(e) => setQuickChannel(e.target.value as any)}
-                className="md:col-span-1 px-2 py-1.5 rounded-lg text-xs"
+                className="md:col-span-1 w-full min-w-0 px-2.5 py-2 min-h-[42px] md:min-h-0 rounded-lg text-xs"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
@@ -572,17 +575,17 @@ export function CommunicationsPage() {
               </select>
               <input
                 type="text"
-                placeholder="Heure (opt: 18h30)"
+                placeholder="Heure (optionnel : 18h30)"
                 value={quickTime}
                 onChange={(e) => setQuickTime(e.target.value)}
-                className="md:col-span-2 px-2.5 py-1.5 rounded-lg text-xs focus:outline-none"
+                className="md:col-span-2 w-full min-w-0 px-2.5 py-2 min-h-[42px] md:min-h-0 rounded-lg text-xs focus:outline-none"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
                   color: 'var(--color-text)',
                 }}
               />
-              <div className="md:col-span-2 flex items-center gap-1.5">
+              <div className="sm:col-span-2 md:col-span-2 flex items-center gap-2">
                 <button
                   type="button"
                   disabled={quickBusy || !quickTarget.trim()}
@@ -607,7 +610,7 @@ export function CommunicationsPage() {
                     }
                   }}
                   title="Appeler maintenant"
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40"
+                  className="px-3 py-2 min-h-[42px] md:min-h-0 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                 >
                   <Phone className="w-3.5 h-3.5" />
                   <span>Appeler</span>
@@ -645,7 +648,7 @@ export function CommunicationsPage() {
                     }
                   }}
                   title={quickTime.trim() ? 'Programmer l\'envoi' : 'Envoyer maintenant'}
-                  className="flex-1 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-40"
+                  className="flex-1 px-3 py-2 min-h-[42px] md:min-h-0 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-40"
                   style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
                 >
                   {quickTime.trim() ? <CalendarClock className="w-3.5 h-3.5" /> : <SendHorizonal className="w-3.5 h-3.5" />}
@@ -657,21 +660,21 @@ export function CommunicationsPage() {
 
           {/* Filters Bar */}
           <div
-            className="flex flex-col md:flex-row items-center justify-between gap-3 p-3 rounded-xl"
+            className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3 rounded-xl"
             style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
           >
             {/* Search Bar */}
-            <div className="relative w-full md:w-80">
+            <div className="relative w-full md:w-80 min-w-0">
               <Search
                 className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--color-text-tertiary)' }}
               />
               <input
                 type="text"
-                placeholder="Rechercher contact, message, app..."
+                placeholder="Rechercher un contact, message..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 rounded-lg text-sm focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 min-h-[42px] md:min-h-0 rounded-lg text-sm focus:outline-none"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
@@ -697,7 +700,7 @@ export function CommunicationsPage() {
                   <button
                     key={pill.id}
                     onClick={() => setCategoryFilter(pill.id as any)}
-                    className="px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
+                    className="px-3 py-1.5 min-h-[36px] rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                     style={
                       active
                         ? {
@@ -722,7 +725,7 @@ export function CommunicationsPage() {
           {/* Messages Stream */}
           {filteredMessages.length === 0 ? (
             <div
-              className="p-12 text-center rounded-xl space-y-3"
+              className="p-10 text-center rounded-xl space-y-3"
               style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
             >
               <MessageSquare className="w-9 h-9 mx-auto" style={{ color: 'var(--color-text-tertiary)' }} />
@@ -742,7 +745,7 @@ export function CommunicationsPage() {
                 return (
                   <div
                     key={msg.id}
-                    className="p-4 rounded-xl transition-colors"
+                    className="p-4 rounded-xl transition-colors min-w-0"
                     style={{
                       backgroundColor: 'var(--color-surface)',
                       border: !msg.isRead
@@ -752,7 +755,7 @@ export function CommunicationsPage() {
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       {/* Left: Contact Info & Message */}
-                      <div className="flex items-start gap-3">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
                         <div
                           className="w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 border"
                           style={{
@@ -764,7 +767,7 @@ export function CommunicationsPage() {
                           {msg.sender.charAt(0).toUpperCase()}
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>
                               {msg.sender}
@@ -811,7 +814,7 @@ export function CommunicationsPage() {
                           </div>
 
                           {/* Message Content */}
-                          <div className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--color-text)' }}>
+                          <div className="text-sm mt-1 leading-relaxed break-words" style={{ color: 'var(--color-text)' }}>
                             {isProt ? (
                               <span className="italic" style={{ color: 'var(--color-text-tertiary)' }}>
                                 [ Contenu confidentiel masqué en mode protégé ]
@@ -835,8 +838,8 @@ export function CommunicationsPage() {
                             </span>
 
                             {msg.repliedAt && (
-                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                                <CheckCircle2 className="w-3 h-3" />
+                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 break-words">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
                                 Répondu : "{msg.sentReplyText}"
                               </span>
                             )}
@@ -855,10 +858,10 @@ export function CommunicationsPage() {
                       </div>
 
                       {/* Right Actions */}
-                      <div className="flex items-center gap-1.5 self-end sm:self-start shrink-0">
+                      <div className="flex items-center gap-1.5 flex-wrap self-end sm:self-start shrink-0">
                         <button
                           onClick={() => handleReadMessageVoice(msg)}
-                          className="p-2 rounded-lg transition-colors cursor-pointer"
+                          className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg transition-colors cursor-pointer"
                           style={{
                             backgroundColor: 'var(--color-bg-secondary)',
                             border: '1px solid var(--color-border)',
@@ -872,7 +875,7 @@ export function CommunicationsPage() {
                         {msg.replyAvailable && (
                           <button
                             onClick={() => handleOpenReplyModal(msg)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
+                            className="flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
                             style={{
                               backgroundColor: 'var(--color-accent-subtle)',
                               border: '1px solid var(--color-accent)',
@@ -886,7 +889,7 @@ export function CommunicationsPage() {
 
                         <button
                           onClick={() => handleMemorize(msg)}
-                          className="p-2 rounded-lg transition-colors cursor-pointer"
+                          className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg transition-colors cursor-pointer"
                           style={{
                             backgroundColor: 'var(--color-bg-secondary)',
                             border: '1px solid var(--color-border)',
@@ -899,7 +902,7 @@ export function CommunicationsPage() {
 
                         <button
                           onClick={() => AndroidBridge.openApp(msg.appName)}
-                          className="p-2 rounded-lg transition-colors cursor-pointer"
+                          className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg transition-colors cursor-pointer"
                           style={{
                             backgroundColor: 'var(--color-bg-secondary)',
                             border: '1px solid var(--color-border)',
@@ -1227,14 +1230,14 @@ export function CommunicationsPage() {
               Les messages provenant de ces contacts ne seront jamais lus à voix haute et ne seront stockés dans aucune mémoire permanente.
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
-                placeholder="Nom du contact (ex: Banquier, RH, Dr Dupont)..."
+                placeholder="Nom du contact (ex : Banquier, RH, Dr Dupont)..."
                 value={newProtectedContact}
                 onChange={(e) => setNewProtectedContact(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAddProtectedContact()}
-                className="flex-1 px-3 py-2 rounded-lg text-sm focus:outline-none"
+                className="flex-1 min-w-0 px-3 py-2 min-h-[42px] rounded-lg text-sm focus:outline-none"
                 style={{
                   backgroundColor: 'var(--color-input-bg)',
                   border: '1px solid var(--color-input-border)',
@@ -1243,7 +1246,7 @@ export function CommunicationsPage() {
               />
               <button
                 onClick={handleAddProtectedContact}
-                className="px-3.5 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-medium text-sm transition-colors cursor-pointer"
+                className="px-4 py-2 min-h-[42px] rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-medium text-sm transition-colors cursor-pointer w-full sm:w-auto"
               >
                 Ajouter
               </button>
@@ -1259,9 +1262,10 @@ export function CommunicationsPage() {
                   {contact}
                   <button
                     onClick={() => handleRemoveProtectedContact(contact)}
-                    className="hover:text-red-500 ml-1 cursor-pointer"
+                    aria-label={`Retirer ${contact}`}
+                    className="hover:text-red-500 ml-1 cursor-pointer p-0.5"
                   >
-                    ×
+                    <X className="w-3 h-3" />
                   </button>
                 </span>
               ))}
@@ -1272,27 +1276,28 @@ export function CommunicationsPage() {
 
       {/* QUICK REPLY COMPOSER MODAL (3 LEVELS CONFIRMATION) */}
       {selectedMessage && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div
-            className="w-full max-w-lg rounded-2xl shadow-2xl p-6 space-y-4"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl shadow-2xl p-4 sm:p-6 space-y-4"
             style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
           >
             <div
-              className="flex items-center justify-between pb-3"
+              className="flex items-center justify-between gap-2 pb-3"
               style={{ borderBottom: '1px solid var(--color-border)' }}
             >
-              <div className="flex items-center gap-2">
-                <SendHorizonal className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
-                <h3 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>
-                  Préparation de réponse pour {selectedMessage.sender}
+              <div className="flex items-center gap-2 min-w-0">
+                <SendHorizonal className="w-4 h-4 shrink-0" style={{ color: 'var(--color-accent)' }} />
+                <h3 className="text-sm sm:text-base font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+                  Réponse à {selectedMessage.sender}
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedMessage(null)}
-                className="p-1 cursor-pointer"
+                aria-label="Fermer"
+                className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg cursor-pointer shrink-0 hover:bg-[var(--color-bg-secondary)]"
                 style={{ color: 'var(--color-text-secondary)' }}
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -1304,14 +1309,14 @@ export function CommunicationsPage() {
               <span className="font-mono" style={{ color: 'var(--color-text-tertiary)' }}>
                 Message reçu sur {selectedMessage.appName} :
               </span>
-              <p className="italic font-medium" style={{ color: 'var(--color-text)' }}>
+              <p className="italic font-medium break-words" style={{ color: 'var(--color-text)' }}>
                 "{selectedMessage.content}"
               </p>
             </div>
 
             {/* Tone Selector */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+            <div className="flex items-center flex-wrap gap-1.5">
+              <span className="text-xs mr-1" style={{ color: 'var(--color-text-secondary)' }}>
                 Ton :
               </span>
               {[
@@ -1326,7 +1331,7 @@ export function CommunicationsPage() {
                     setReplyTone(t.id as any);
                     handleRegenerateDraft(t.id as any);
                   }}
-                  className="px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer"
+                  className="px-3 py-1.5 min-h-[36px] rounded text-xs font-medium transition-colors cursor-pointer"
                   style={
                     replyTone === t.id
                       ? {
@@ -1347,18 +1352,18 @@ export function CommunicationsPage() {
             </div>
 
             {/* Instruction input */}
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="text-xs block" style={{ color: 'var(--color-text-secondary)' }}>
-                Consigne optionnelle (ex: dis que je serai en retard de 10 min)
+                Consigne optionnelle (ex : dis que je serai en retard de 10 min)
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Ex: confirme pour 14h30..."
+                  placeholder="Ex : confirme pour 14h30..."
                   value={replyInstruction}
                   onChange={(e) => setReplyInstruction(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleRegenerateDraft(replyTone, replyInstruction)}
-                  className="flex-1 px-3 py-1.5 rounded-lg text-xs focus:outline-none"
+                  className="flex-1 min-w-0 px-3 py-2 min-h-[42px] sm:min-h-0 rounded-lg text-xs focus:outline-none"
                   style={{
                     backgroundColor: 'var(--color-input-bg)',
                     border: '1px solid var(--color-input-border)',
@@ -1368,7 +1373,7 @@ export function CommunicationsPage() {
                 <button
                   onClick={() => handleRegenerateDraft(replyTone, replyInstruction)}
                   disabled={isGeneratingDraft}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  className="px-3.5 py-2 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-medium transition-colors cursor-pointer w-full sm:w-auto"
                   style={{
                     backgroundColor: 'var(--color-bg-secondary)',
                     border: '1px solid var(--color-border)',
@@ -1400,12 +1405,12 @@ export function CommunicationsPage() {
 
             {/* Level 3: Confirm and Dispatch */}
             <div
-              className="flex items-center justify-between pt-3"
+              className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-3"
               style={{ borderTop: '1px solid var(--color-border)' }}
             >
               <button
                 onClick={() => setSelectedMessage(null)}
-                className="px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                className="px-4 py-2.5 min-h-[44px] sm:min-h-0 rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 style={{
                   backgroundColor: 'var(--color-bg-secondary)',
                   border: '1px solid var(--color-border)',
@@ -1418,16 +1423,17 @@ export function CommunicationsPage() {
               <button
                 onClick={handleSendReply}
                 disabled={isSendingReply || !replyDraft.trim()}
-                className="flex items-center gap-2 px-5 py-2 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+                className="flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] sm:min-h-0 rounded-lg font-medium text-xs transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
               >
                 <SendHorizonal className="w-4 h-4" />
-                <span>{isSendingReply ? 'Envoi en cours...' : 'Confirmer & envoyer'}</span>
+                <span>{isSendingReply ? 'Envoi en cours...' : 'Confirmer et envoyer'}</span>
               </button>
             </div>
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

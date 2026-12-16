@@ -91,12 +91,40 @@
   }
 
   html,
+  body,
+  #root {
+    height: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
   body {
     background-color: var(--color-bg-primary);
     color: var(--color-text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 
   h1,
@@ -128,6 +156,8 @@
   color: var(--color-text);
   font-size: 0.9375rem;
   line-height: 1.65;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .prose p {
@@ -192,6 +222,7 @@
   font-size: 0.825rem;
   line-height: 1.55;
   padding: 0.9rem 1rem;
+  max-width: 100%;
   overflow-x: auto;
   background-color: var(--color-bg-secondary);
   border-top: 1px solid var(--color-border);
@@ -211,7 +242,10 @@
 }
 
 .prose table {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   margin: 0.85em 0;
   font-size: 0.875rem;
