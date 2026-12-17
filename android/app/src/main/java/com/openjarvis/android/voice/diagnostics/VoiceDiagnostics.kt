@@ -160,28 +160,30 @@ object VoiceDiagnostics {
             )
         )
 
-        // 8. AI Inference Providers (Backend Hybride xAI Grok + LAN)
+        // 8. AI Inference & Backend Connectivity (Hybrid + Optional LAN)
         val serverKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)
         val geminiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_GEMINI)
         val openAiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENAI)
         val anthropicKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_ANTHROPIC)
-        val lanUrl = JarvisApplication.instance.configManager.getLanServerUrl()
-        val hasHybridBackend = serverKey.isNotBlank() && lanUrl.isNotBlank()
-        val hasAnyAi = hasHybridBackend || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank() || lanUrl.isNotBlank()
+        val backendUrl = JarvisApplication.instance.configManager.getAssistanteBackendUrl()
+        val lanUrl = JarvisApplication.instance.configManager.getLanLlmServerUrl()
+        val hasHybridBackend = serverKey.isNotBlank() && backendUrl.isNotBlank()
+        val hasAnyAi = hasHybridBackend || lanUrl.isNotBlank() || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank()
 
         val aiDetails = buildList {
-            if (hasHybridBackend) add("Backend Hybride: configuré ($lanUrl)")
-            if (!hasHybridBackend && lanUrl.isNotBlank()) add("Serveur LAN: $lanUrl (clé d'appairage manquante)")
+            if (hasHybridBackend) add("Serveur principal : configuré ($backendUrl)")
+            else if (backendUrl.isNotBlank()) add("Serveur principal : $backendUrl (clé d'appairage manquante)")
+            if (lanUrl.isNotBlank()) add("Serveur local LAN : $lanUrl")
         }.joinToString(" | ").ifEmpty {
-            if (hasAnyAi) "Moteur distant configuré" else "Aucun backend configuré (configurez l'URL et la clé d'appairage backend dans les paramètres)."
+            if (hasAnyAi) "Moteur distant configuré" else "Aucun serveur configuré (ajoutez l'adresse du serveur principal et la clé d'appairage dans les Paramètres)."
         }
 
         items.add(
             DiagnosticItem(
-                title = "Moteurs d'Inférence (Backend Hybride & LAN)",
+                title = "Connectivité & Traitement Hybride",
                 isOk = hasAnyAi,
                 details = aiDetails,
-                recommendation = if (!hasHybridBackend) "Configurez l'URL du backend ASSISTANTE et sa clé d'appairage dans les paramètres." else null
+                recommendation = if (!hasHybridBackend && lanUrl.isBlank()) "Configurez l'adresse du serveur principal et votre clé d'accès dans les paramètres." else null
             )
         )
 

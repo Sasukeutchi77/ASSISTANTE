@@ -44,8 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import com.openjarvis.android.JarvisApplication
+import com.openjarvis.android.MainActivity
 import com.openjarvis.android.config.ExecutionMode
+import com.openjarvis.android.permissions.PermissionManager
 import com.openjarvis.android.storage.SecureVault
 import com.openjarvis.android.ui.components.jarvisHudBackdrop
 import com.openjarvis.android.ui.theme.JarvisAmber
@@ -69,7 +74,8 @@ fun SettingsScreen() {
     var wakeWordPhrase by remember { mutableStateOf(config.wakeWordPhrase) }
     var wakeWordSensitivity by remember { mutableStateOf(config.wakeWordSensitivity) }
     var wakeWordCooldownSec by remember { mutableStateOf(config.wakeWordCooldownSec) }
-    var lanUrl by remember { mutableStateOf(config.lanServerUrl) }
+    var backendUrl by remember { mutableStateOf(config.assistanteBackendUrl) }
+    var lanUrl by remember { mutableStateOf(config.lanLlmServerUrl) }
     var serverKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)) }
     var deepgramKey by remember { mutableStateOf(secureVault.getSecret(SecureVault.KEY_DEEPGRAM)) }
     var savedSuccess by remember { mutableStateOf(false) }
@@ -126,13 +132,28 @@ fun SettingsScreen() {
                         Switch(
                             checked = config.wakeWordEnabled,
                             onCheckedChange = { enabled ->
-                                configManager.updateConfig(config.copy(wakeWordEnabled = enabled))
                                 if (enabled) {
-                                    JarvisApplication.instance.voiceEngine.startBackgroundListening()
-                                    if (config.backgroundListening) {
-                                        com.openjarvis.android.services.VoiceAssistantForegroundService.start(context)
+                                    val activity = context as? MainActivity
+                                    val enableWakeWord = {
+                                        configManager.updateConfig(config.copy(wakeWordEnabled = true))
+                                        JarvisApplication.instance.voiceEngine.startBackgroundListening()
+                                        if (config.backgroundListening) {
+                                            com.openjarvis.android.services.VoiceAssistantForegroundService.start(context)
+                                        }
+                                    }
+                                    if (activity != null) {
+                                        activity.requestRuntimePermissions(PermissionManager.REQUIRED_CORE_PERMISSIONS) { granted ->
+                                            if (granted[Manifest.permission.RECORD_AUDIO] == true) {
+                                                enableWakeWord()
+                                            } else {
+                                                configManager.updateConfig(config.copy(wakeWordEnabled = false))
+                                            }
+                                        }
+                                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        enableWakeWord()
                                     }
                                 } else {
+                                    configManager.updateConfig(config.copy(wakeWordEnabled = false))
                                     JarvisApplication.instance.voiceEngine.stopBackgroundListening()
                                     com.openjarvis.android.services.VoiceAssistantForegroundService.stop(context)
                                 }
@@ -544,12 +565,13 @@ fun SettingsScreen() {
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             listOf(
                                 ExecutionMode.HYBRID to "Hybride",
                                 ExecutionMode.CLOUD_ONLY to "En ligne",
-                                ExecutionMode.LAN_ONLY to "Réseau local"
+                                ExecutionMode.LAN_ONLY to "LAN",
+                                ExecutionMode.LOCAL_ONLY to "Local"
                             ).forEach { (mode, label) ->
                                 val isSelected = config.executionMode == mode
                                 Button(
@@ -627,9 +649,26 @@ fun SettingsScreen() {
 
         item {
             OutlinedTextField(
+                value = backendUrl,
+                onValueChange = { backendUrl = it },
+                label = { Text("Adresse du serveur principal") },
+                placeholder = { Text("https://votre-serveur-assistante.com") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = JarvisCyanLight,
+                    unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
+                )
+            )
+        }
+
+        item {
+            OutlinedTextField(
                 value = lanUrl,
                 onValueChange = { lanUrl = it },
-                label = { Text("Adresse du serveur local") },
+                label = { Text("Adresse du serveur LLM local (optionnel)") },
+                placeholder = { Text("http://192.168.1.x:11434") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -645,10 +684,14 @@ fun SettingsScreen() {
                 onClick = {
                     secureVault.putSecret(SecureVault.KEY_OPENJARVIS_SERVER, serverKey.trim())
                     secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey.trim())
+                    val cleanBackend = backendUrl.trim().trimEnd('/')
+                    val cleanLan = lanUrl.trim().trimEnd('/')
                     configManager.updateConfig(
                         config.copy(
                             hologramTheme = "CYBER_CYAN",
-                            lanServerUrl = lanUrl.trim(),
+                            assistanteBackendUrl = cleanBackend,
+                            lanLlmServerUrl = cleanLan,
+                            lanServerUrl = cleanLan,
                             wakeWordPhrase = wakeWordPhrase,
                             wakeWordSensitivity = wakeWordSensitivity,
                             wakeWordThreshold = 0.90f - wakeWordSensitivity * 0.30f,

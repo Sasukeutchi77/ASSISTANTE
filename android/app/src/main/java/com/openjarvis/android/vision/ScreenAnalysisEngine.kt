@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -644,6 +645,25 @@ class ScreenAnalysisEngine(
     private fun interpretedTitleFallback(packageName: String, appTitle: String): String =
         appTitle.ifBlank { packageName }
 
+    private fun isAllowedTransportUrl(rawUrl: String): Boolean {
+        return try {
+            val uri = URI(rawUrl)
+            val scheme = uri.scheme?.lowercase() ?: return false
+            val host = uri.host?.lowercase() ?: return false
+            if (scheme == "https") return true
+            if (scheme != "http") return false
+            host == "localhost" ||
+                host == "127.0.0.1" ||
+                host == "10.0.2.2" ||
+                host.endsWith(".local") ||
+                host.startsWith("192.168.") ||
+                host.startsWith("10.") ||
+                Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\.").containsMatchIn(host)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun tryRemoteAnalysis(
         id: String,
         now: Long,
@@ -660,10 +680,13 @@ class ScreenAnalysisEngine(
         frameHeight: Int,
         delta: ScreenDeltaSummary?
     ): Pair<ScreenAnalysisRecord?, String?> {
-        val baseUrl = configManager.config.value.lanServerUrl.trim().trimEnd('/')
+        val baseUrl = configManager.getAssistanteBackendUrl().trim().trimEnd('/')
         val token = secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER).trim()
         if (baseUrl.isEmpty() || token.isEmpty()) {
-            return null to "Serveur OpenJarvis ou clé d'authentification non configuré dans les réglages sécurisés."
+            return null to "Serveur backend ou clé d'authentification non configuré dans les réglages sécurisés."
+        }
+        if (!isAllowedTransportUrl(baseUrl)) {
+            return null to "URL backend non sécurisée : utilisez HTTPS (ou HTTP sur réseau local) pour la transmission."
         }
 
         return try {

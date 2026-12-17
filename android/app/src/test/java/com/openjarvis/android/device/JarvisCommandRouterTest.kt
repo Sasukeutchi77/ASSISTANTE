@@ -32,6 +32,38 @@ class JarvisCommandRouterTest {
         val intent3 = router.parse("démarre Spotify")
         assertEquals(DeviceActionType.OPEN_APP, intent3.actionType)
         assertEquals("Spotify", intent3.primaryParam)
+        assertEquals("", intent3.secondaryParam)
+    }
+
+    @Test
+    fun testAppCasePreservationAndSpotifyRouting() {
+        val lowerSpotify = router.parse("ouvre spotify")
+        assertEquals(DeviceActionType.OPEN_APP, lowerSpotify.actionType)
+        assertEquals("spotify", lowerSpotify.primaryParam)
+        assertEquals("", lowerSpotify.secondaryParam)
+
+        val upperSpotify = router.parse("LANCE SPOTIFY")
+        assertEquals(DeviceActionType.OPEN_APP, upperSpotify.actionType)
+        assertEquals("SPOTIFY", upperSpotify.primaryParam)
+        assertEquals("", upperSpotify.secondaryParam)
+
+        val appPrefixSpotify = router.parse("lance l'application Spotify")
+        assertEquals(DeviceActionType.OPEN_APP, appPrefixSpotify.actionType)
+        assertEquals("Spotify", appPrefixSpotify.primaryParam)
+        assertEquals("", appPrefixSpotify.secondaryParam)
+
+        val lowerWhatsapp = router.parse("lance whatsapp")
+        assertEquals(DeviceActionType.OPEN_APP, lowerWhatsapp.actionType)
+        assertEquals("whatsapp", lowerWhatsapp.primaryParam)
+
+        val upperYoutube = router.parse("démarre YOUTUBE")
+        assertEquals(DeviceActionType.OPEN_APP, upperYoutube.actionType)
+        assertEquals("YOUTUBE", upperYoutube.primaryParam)
+
+        val spotifyMusicQuery = router.parse("je veux écouter Daft Punk sur Spotify")
+        assertEquals(DeviceActionType.OPEN_APP, spotifyMusicQuery.actionType)
+        assertEquals("Spotify", spotifyMusicQuery.primaryParam)
+        assertEquals("Daft Punk", spotifyMusicQuery.secondaryParam)
     }
 
     @Test
@@ -196,5 +228,52 @@ class JarvisCommandRouterTest {
 
         val no2 = router.parse("annule")
         assertTrue(no2.isCancellationResponse)
+    }
+
+    @Test
+    fun testAppCasePreservationAndSpotifyVoiceControls() {
+        val bareLower = router.parse("ouvre spotify")
+        assertEquals(DeviceActionType.OPEN_APP, bareLower.actionType)
+        assertEquals("spotify", bareLower.primaryParam)
+        assertEquals("", bareLower.secondaryParam)
+
+        val bareUpper = router.parse("lance SPOTIFY")
+        assertEquals(DeviceActionType.OPEN_APP, bareUpper.actionType)
+        assertEquals("SPOTIFY", bareUpper.primaryParam)
+        assertEquals("", bareUpper.secondaryParam)
+
+        val playOnSpotify = router.parse("mets Bohemian Rhapsody sur Spotify")
+        assertEquals(DeviceActionType.OPEN_APP, playOnSpotify.actionType)
+        assertEquals("Spotify", playOnSpotify.primaryParam)
+        assertEquals("Bohemian Rhapsody", playOnSpotify.secondaryParam)
+
+        val listenArtist = router.parse("je veux écouter Stromae sur Spotify")
+        assertEquals(DeviceActionType.OPEN_APP, listenArtist.actionType)
+        assertEquals("Spotify", listenArtist.primaryParam)
+        assertEquals("Stromae", listenArtist.secondaryParam)
+
+        val pauseCmd = router.parse("mets en pause")
+        assertEquals(DeviceActionType.MEDIA_CONTROL, pauseCmd.actionType)
+        assertEquals("pause", pauseCmd.primaryParam)
+
+        val resumeCmd = router.parse("reprends la musique")
+        assertEquals(DeviceActionType.MEDIA_CONTROL, resumeCmd.actionType)
+        assertEquals("play", resumeCmd.primaryParam)
+
+        val nextCmd = router.parse("musique suivante")
+        assertEquals(DeviceActionType.MEDIA_CONTROL, nextCmd.actionType)
+        assertEquals("next", nextCmd.primaryParam)
+
+        val prevCmd = router.parse("musique précédente")
+        assertEquals(DeviceActionType.MEDIA_CONTROL, prevCmd.actionType)
+        assertEquals("previous", prevCmd.primaryParam)
+
+        val sonUp = router.parse("monte le son")
+        assertEquals(DeviceActionType.VOLUME, sonUp.actionType)
+        assertEquals("increase", sonUp.primaryParam)
+
+        val sonDown = router.parse("baisse le son")
+        assertEquals(DeviceActionType.VOLUME, sonDown.actionType)
+        assertEquals("decrease", sonDown.primaryParam)
     }
 }

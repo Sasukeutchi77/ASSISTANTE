@@ -235,7 +235,7 @@ export class GrokProvider implements AIProvider {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 20000;
   }
 
-  private classifyHttpError(status: number, bodyText: string, model: string): GrokApiError {
+  private classifyHttpError(status: number, bodyText: string, _model: string): GrokApiError {
     const safeBody = redactSecrets(bodyText || '');
     const lower = safeBody.toLowerCase();
 
@@ -243,7 +243,7 @@ export class GrokProvider implements AIProvider {
       return new GrokApiError(
         'AUTH_INVALID_KEY',
         status,
-        `Authentification xAI Grok refusée (HTTP ${status}) : clé API XAI_API_KEY invalide ou non autorisée.`,
+        `Authentification du service distant refusée (HTTP ${status}) : clé serveur invalide ou non autorisée.`,
         false,
       );
     }
@@ -260,7 +260,7 @@ export class GrokProvider implements AIProvider {
       return new GrokApiError(
         'INSUFFICIENT_CREDITS',
         status,
-        `Crédits ou quota xAI Grok épuisés (HTTP ${status}) pour le modèle ${model}.`,
+        `Crédits ou quota du service distant épuisés (HTTP ${status}).`,
         false,
       );
     }
@@ -269,7 +269,7 @@ export class GrokProvider implements AIProvider {
       return new GrokApiError(
         'RATE_LIMITED',
         429,
-        `Limite de requêtes xAI Grok atteinte (HTTP 429) pour le modèle ${model}.`,
+        `Limite de requêtes du service distant atteinte (HTTP 429).`,
         true,
       );
     }
@@ -278,7 +278,7 @@ export class GrokProvider implements AIProvider {
       return new GrokApiError(
         'UPSTREAM_SERVER_ERROR',
         status,
-        `Erreur du serveur xAI Grok (HTTP ${status}) : ${safeBody.slice(0, 180) || 'Service temporairement indisponible'}`,
+        `Erreur du serveur distant (HTTP ${status}) : ${safeBody.slice(0, 180) || 'Service temporairement indisponible'}`,
         true,
       );
     }
@@ -286,7 +286,7 @@ export class GrokProvider implements AIProvider {
     return new GrokApiError(
       'INVALID_RESPONSE',
       status,
-      `Erreur xAI Grok HTTP ${status} : ${safeBody.slice(0, 200)}`,
+      `Erreur du service distant HTTP ${status} : ${safeBody.slice(0, 200)}`,
       false,
     );
   }
@@ -300,7 +300,7 @@ export class GrokProvider implements AIProvider {
       return new GrokApiError(
         'TIMEOUT',
         504,
-        `Délai d’attente xAI Grok dépassé après ${timeoutMs}ms.`,
+        `Délai d’attente du service distant dépassé après ${timeoutMs}ms.`,
         true,
       );
     }
@@ -311,12 +311,12 @@ export class GrokProvider implements AIProvider {
       return new GrokApiError(
         'NETWORK_OFFLINE',
         503,
-        `Connexion impossible à l’API xAI Grok (hors ligne ou réseau indisponible) : ${rawMsg}`,
+        `Connexion impossible au service distant (hors ligne ou réseau indisponible) : ${rawMsg}`,
         true,
       );
     }
 
-    return new GrokApiError('UPSTREAM_SERVER_ERROR', 502, `Erreur de communication xAI Grok : ${rawMsg}`, true);
+    return new GrokApiError('UPSTREAM_SERVER_ERROR', 502, `Erreur de communication avec le service distant : ${rawMsg}`, true);
   }
 
   /**
@@ -488,9 +488,45 @@ export class GrokProvider implements AIProvider {
   public formatChatMessagesToResponsesInput(messages: ChatMessage[]): GrokInputItem[] {
     const items: GrokInputItem[] = [];
     for (const m of messages) {
-      if (m.role === 'system') continue;
-      const role: 'user' | 'assistant' = m.role === 'assistant' ? 'assistant' : 'user';
-      if (m.images && m.images.length > 0 && role === 'user') {
+      if (m.role === 'system') {
+        if (m.content && m.content.trim()) {
+          items.push({ role: 'system', content: m.content });
+        }
+        continue;
+      }
+
+      if (m.role === 'tool') {
+        const callId = (m.toolCallId || m.name || `tool_${items.length}`).trim();
+        items.push({
+          type: 'function_call_output',
+          call_id: callId,
+          output: m.content || '',
+        });
+        continue;
+      }
+
+      if (m.role === 'assistant') {
+        if (m.content && m.content.trim()) {
+          items.push({ role: 'assistant', content: m.content });
+        }
+        if (Array.isArray(m.toolCalls)) {
+          for (const tc of m.toolCalls) {
+            if (!tc?.name) continue;
+            items.push({
+              type: 'function_call',
+              call_id: tc.callId || `call_${items.length}`,
+              name: tc.name,
+              arguments: tc.arguments || '{}',
+            });
+          }
+        }
+        if ((!m.content || !m.content.trim()) && (!m.toolCalls || m.toolCalls.length === 0)) {
+          items.push({ role: 'assistant', content: ' ' });
+        }
+        continue;
+      }
+
+      if (m.images && m.images.length > 0) {
         const parts: Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string }> = [];
         if (m.content && m.content.trim()) {
           parts.push({ type: 'input_text', text: m.content });
@@ -502,9 +538,9 @@ export class GrokProvider implements AIProvider {
               : `data:${img.mimeType || 'image/jpeg'};base64,${img.data}`;
           parts.push({ type: 'input_image', image_url: url });
         }
-        items.push({ role, content: parts });
+        items.push({ role: 'user', content: parts });
       } else {
-        items.push({ role, content: m.content || ' ' });
+        items.push({ role: 'user', content: m.content || ' ' });
       }
     }
     return items;
@@ -526,7 +562,7 @@ export class GrokProvider implements AIProvider {
         throw new GrokApiError(
           verification.errorCode,
           verification.errorCode === 'AUTH_INVALID_KEY' ? 401 : 402,
-          verification.errorMessage || 'Vérification du modèle xAI Grok refusée.',
+          verification.errorMessage || 'Vérification du service distant refusée.',
           false,
         );
       }
@@ -534,7 +570,7 @@ export class GrokProvider implements AIProvider {
         throw new GrokApiError(
           verification.errorCode,
           verification.errorCode === 'TIMEOUT' ? 504 : 503,
-          verification.errorMessage || 'API xAI Grok inaccessible.',
+          verification.errorMessage || 'Service d’intelligence distante inaccessible.',
           true,
         );
       }
@@ -568,7 +604,7 @@ export class GrokProvider implements AIProvider {
       throw new GrokApiError(
         'MISSING_API_KEY',
         503,
-        'xAI Grok non configuré : XAI_API_KEY absente de l’environnement serveur.',
+        'Service d’intelligence distante non configuré côté serveur.',
         false,
       );
     }
@@ -639,7 +675,7 @@ export class GrokProvider implements AIProvider {
 
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== 'object') {
-        throw new GrokApiError('INVALID_RESPONSE', 502, 'Réponse JSON invalide de l’API Responses xAI Grok.', true);
+        throw new GrokApiError('INVALID_RESPONSE', 502, 'Réponse JSON invalide du service distant.', true);
       }
 
       return this.parseNonStreamingResponsePayload(data, requestedModel, resolvedModel, fallbackApplied);
@@ -695,7 +731,7 @@ export class GrokProvider implements AIProvider {
       throw new GrokApiError(
         'INVALID_RESPONSE',
         502,
-        `Réponse vide renvoyée par xAI Grok (${resolvedModel}).`,
+        'Réponse vide renvoyée par le service distant.',
         true,
       );
     }
@@ -729,7 +765,7 @@ export class GrokProvider implements AIProvider {
     },
   ): Promise<GrokResponsesResult> {
     if (!res.body) {
-      throw new GrokApiError('INVALID_RESPONSE', 502, 'Flux de réponse xAI Grok illisible.', true);
+      throw new GrokApiError('INVALID_RESPONSE', 502, 'Flux de réponse distant illisible.', true);
     }
 
     const reader = res.body.getReader();
@@ -755,7 +791,7 @@ export class GrokProvider implements AIProvider {
       const type = String(parsed.type || eventType || '');
 
       if (type === 'error' || type === 'response.failed') {
-        const msg = parsed.error?.message || parsed.response?.error?.message || 'Échec du flux xAI Grok.';
+        const msg = parsed.error?.message || parsed.response?.error?.message || 'Échec du flux distant.';
         const code = Number(parsed.error?.status || parsed.error?.code || 502);
         throw this.classifyHttpError(Number.isFinite(code) && code >= 400 ? code : 502, msg, modelUsed);
       }
@@ -873,7 +909,7 @@ export class GrokProvider implements AIProvider {
       throw new GrokApiError(
         'INVALID_RESPONSE',
         502,
-        `Flux xAI Grok vide pour le modèle ${modelUsed}.`,
+        'Flux de réponse distant vide.',
         true,
       );
     }

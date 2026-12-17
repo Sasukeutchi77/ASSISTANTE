@@ -41,8 +41,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.communication.model.CommunicationActionResult
+import com.openjarvis.android.permissions.PermissionManager
+import com.openjarvis.android.permissions.PermissionState
 import com.openjarvis.android.ui.theme.JarvisAmber
 import com.openjarvis.android.ui.theme.JarvisCyan
 import com.openjarvis.android.ui.theme.JarvisCyanLight
@@ -59,11 +66,29 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunicationCenterCard() {
+    val context = LocalContext.current
+    val activity = context as? Activity
     val commController = JarvisApplication.instance.communicationController
     val scope = rememberCoroutineScope()
 
     var testOutput by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
+
+    val runtimePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        refreshKey++
+    }
+
+    val requestOrOpenSettings: (String) -> Unit = { permission ->
+        val state = PermissionManager.getPermissionState(activity, context, permission)
+        if (state == PermissionState.PERMANENTLY_DENIED) {
+            commController.permissionManager.openAppSettings()
+        } else {
+            PermissionManager.markPermissionRequested(context, permission)
+            runtimePermLauncher.launch(arrayOf(permission))
+        }
+    }
 
     val pendingConfirmation by commController.pendingConfirmation.collectAsState()
     val lastResult by commController.lastResult.collectAsState()
@@ -151,28 +176,28 @@ fun CommunicationCenterCard() {
                 CommunicationStatusRow(
                     label = "Accès aux contacts",
                     isOk = hasContacts,
-                    onActionClick = { commController.permissionManager.openAppSettings() },
+                    onActionClick = { requestOrOpenSettings(Manifest.permission.READ_CONTACTS) },
                     actionLabel = "Autoriser"
                 )
 
                 CommunicationStatusRow(
                     label = "Lecture des SMS",
                     isOk = hasSmsRead,
-                    onActionClick = { commController.permissionManager.openAppSettings() },
+                    onActionClick = { requestOrOpenSettings(Manifest.permission.READ_SMS) },
                     actionLabel = "Autoriser"
                 )
 
                 CommunicationStatusRow(
                     label = "Envoi de SMS",
                     isOk = hasSmsSend,
-                    onActionClick = { commController.permissionManager.openAppSettings() },
+                    onActionClick = { requestOrOpenSettings(Manifest.permission.SEND_SMS) },
                     actionLabel = "Autoriser"
                 )
 
                 CommunicationStatusRow(
                     label = "Appels directs",
                     isOk = hasCall,
-                    onActionClick = { commController.permissionManager.openAppSettings() },
+                    onActionClick = { requestOrOpenSettings(Manifest.permission.CALL_PHONE) },
                     actionLabel = "Autoriser"
                 )
             }

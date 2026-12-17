@@ -9,9 +9,18 @@ export interface ChatImage {
   data: string;     // Base64 encoded or URL
 }
 
+export interface ChatToolCall {
+  callId: string;
+  name: string;
+  arguments: string;
+}
+
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  name?: string;
+  toolCallId?: string;
+  toolCalls?: ChatToolCall[];
   images?: ChatImage[];
 }
 

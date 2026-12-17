@@ -2,6 +2,8 @@ package com.openjarvis.android.device.audio
 
 import android.content.Context
 import android.media.AudioManager
+import android.os.SystemClock
+import android.view.KeyEvent
 import com.openjarvis.android.device.model.ActionResultStatus
 import com.openjarvis.android.device.model.DeviceActionResult
 import com.openjarvis.android.device.model.DeviceActionType
@@ -198,6 +200,72 @@ class AudioVolumeController(private val context: Context) {
                 status = ActionResultStatus.FAILED,
                 spokenMessage = "Erreur lors du rétablissement du son : ${e.message}",
                 actionType = DeviceActionType.VOLUME,
+                error = e.message
+            )
+        }
+    }
+
+    /**
+     * Dispatch real Android media transport KeyEvents (pause, play, next, previous)
+     * via AudioManager without fabricating playback success.
+     */
+    fun dispatchMediaControl(command: String): DeviceActionResult {
+        val am = audioManager ?: return DeviceActionResult(
+            status = ActionResultStatus.FAILED,
+            spokenMessage = "Le gestionnaire audio système est indisponible.",
+            actionType = DeviceActionType.MEDIA_CONTROL,
+            error = "AudioManager is null"
+        )
+
+        val keyCode = when (command.lowercase()) {
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            "play", "resume" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> return DeviceActionResult(
+                status = ActionResultStatus.NOT_SUPPORTED,
+                spokenMessage = "Commande multimédia non reconnue : $command.",
+                actionType = DeviceActionType.MEDIA_CONTROL,
+                error = "Unsupported media command: $command"
+            )
+        }
+
+        val wasMusicActive = try {
+            am.isMusicActive
+        } catch (_: Exception) {
+            false
+        }
+
+        return try {
+            val eventTime = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0))
+            JarvisLogger.i("AudioVolumeController", "Dispatched media key command='$command' keyCode=$keyCode (wasActive=$wasMusicActive)")
+
+            val spoken = when (command.lowercase()) {
+                "pause" -> if (wasMusicActive) "Lecture audio mise en pause." else "Commande de pause envoyée au lecteur multimédia."
+                "play", "resume" -> "Commande de reprise envoyée au lecteur multimédia."
+                "next" -> "Commande morceau suivant envoyée."
+                "previous" -> "Commande morceau précédent envoyée."
+                else -> "Commande multimédia envoyée."
+            }
+
+            DeviceActionResult(
+                status = ActionResultStatus.SUCCESS,
+                spokenMessage = spoken,
+                actionType = DeviceActionType.MEDIA_CONTROL,
+                details = mapOf(
+                    "command" to command,
+                    "keyCode" to keyCode,
+                    "wasMusicActive" to wasMusicActive
+                )
+            )
+        } catch (e: Exception) {
+            JarvisLogger.e("AudioVolumeController", "Failed dispatching media key $command", e)
+            DeviceActionResult(
+                status = ActionResultStatus.FAILED,
+                spokenMessage = "Impossible d'envoyer la commande multimédia : ${e.message}",
+                actionType = DeviceActionType.MEDIA_CONTROL,
                 error = e.message
             )
         }

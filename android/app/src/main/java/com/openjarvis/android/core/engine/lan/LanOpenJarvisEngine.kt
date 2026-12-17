@@ -30,14 +30,19 @@ import java.util.concurrent.TimeUnit
 class LanOpenJarvisEngine(
     private val configManager: ConfigManager,
     private val secureVault: SecureVault? = null,
-    override val modelName: String = "qwen2.5:7b"
+    override val modelName: String = "qwen2.5:7b",
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .build(),
+    private val lanUrlOverride: (() -> String)? = null
 ) : InferenceEngine {
 
     override val providerType: ProviderType = ProviderType.LAN_OLLAMA
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
+    private val probeClient = client.newBuilder()
+        .connectTimeout(2, TimeUnit.SECONDS)
+        .readTimeout(3, TimeUnit.SECONDS)
         .build()
 
     private fun isAllowedTransportUrl(rawUrl: String): Boolean {
@@ -59,15 +64,21 @@ class LanOpenJarvisEngine(
         }
     }
 
-    override suspend fun isAvailable(): Boolean {
-        val baseUrl = configManager.getLanServerUrl().trim().trimEnd('/')
-        if (baseUrl.isBlank() || !isAllowedTransportUrl(baseUrl)) return false
-        return try {
+    override suspend fun isAvailable(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val baseUrl = (lanUrlOverride?.invoke() ?: configManager.getLanLlmServerUrl()).trim().trimEnd('/')
+        if (baseUrl.isBlank() || !isAllowedTransportUrl(baseUrl)) return@withContext false
+        return@withContext try {
             val req = Request.Builder().url("$baseUrl/health").get().build()
-            client.newCall(req).execute().use { resp ->
-                resp.isSuccessful
+            probeClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) return@withContext true
+                if (resp.code == 404) {
+                    val tagsReq = Request.Builder().url("$baseUrl/api/tags").get().build()
+                    probeClient.newCall(tagsReq).execute().use { it.isSuccessful }
+                } else {
+                    false
+                }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
     }
@@ -77,9 +88,9 @@ class LanOpenJarvisEngine(
         contextMemory: List<DocumentEntity>,
         tools: List<String>
     ): Flow<StreamChunk> = flow {
-        val baseUrl = configManager.getLanServerUrl().trim().trimEnd('/')
+        val baseUrl = (lanUrlOverride?.invoke() ?: configManager.getLanLlmServerUrl()).trim().trimEnd('/')
         if (baseUrl.isBlank()) {
-            emit(StreamChunk.Error("Adresse du serveur OpenJarvis LAN non configurée."))
+            emit(StreamChunk.Error("Adresse du serveur LLM local (LAN) non configurée."))
             return@flow
         }
         if (!isAllowedTransportUrl(baseUrl)) {

@@ -662,23 +662,31 @@ export class ScreenPrivacyManager {
     }
 
     for (const regex of [REGEX_CRYPTO_KEY, REGEX_API_SECRET, REGEX_JWT_OR_BEARER]) {
-      const m = params.combinedText.match(regex);
-      if (m?.[0]) {
-        const covered = coveredTokens.some((t) => t.category === 'api_secret' && t.text.includes(m[0]));
-        if (!covered) unlocalized.add('api_secret');
+      const globalFlags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
+      const matches = Array.from(params.combinedText.matchAll(new RegExp(regex.source, globalFlags)));
+      for (const m of matches) {
+        if (m[0]) {
+          const covered = coveredTokens.some((t) => t.category === 'api_secret' && t.text.includes(m[0]));
+          if (!covered) unlocalized.add('api_secret');
+        }
       }
     }
 
-    const cvvMatch = params.combinedText.match(REGEX_CVV);
-    if (cvvMatch?.[3]) {
-      const covered = coveredTokens.some((t) => t.category === 'pii_sensitive' && t.text.includes(cvvMatch[3]));
+    const cvvMatches = Array.from(params.combinedText.matchAll(new RegExp(REGEX_CVV.source, 'gi')));
+    for (const m of cvvMatches) {
+      const digits = m[3] || '';
+      const covered = coveredTokens.some(
+        (t) => t.category === 'pii_sensitive' && (!digits || t.text.includes(digits)),
+      );
       if (!covered) unlocalized.add('pii_sensitive');
     }
 
-    const ssnMatch = params.combinedText.match(REGEX_SSN);
-    if (ssnMatch?.[0]) {
-      const covered = coveredTokens.some((t) => t.category === 'pii_sensitive' && t.text.includes(ssnMatch[0]));
-      if (!covered) unlocalized.add('pii_sensitive');
+    const ssnMatches = Array.from(params.combinedText.matchAll(new RegExp(REGEX_SSN.source, 'g')));
+    for (const m of ssnMatches) {
+      if (m[0]) {
+        const covered = coveredTokens.some((t) => t.category === 'pii_sensitive' && t.text.includes(m[0]));
+        if (!covered) unlocalized.add('pii_sensitive');
+      }
     }
 
     return {

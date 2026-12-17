@@ -24,6 +24,7 @@ enum class DeviceActionType {
     SCHEDULED_SMS,
     READ_SMS,
     FACTORY_RESET,
+    MEDIA_CONTROL,
     UNKNOWN
 }
 

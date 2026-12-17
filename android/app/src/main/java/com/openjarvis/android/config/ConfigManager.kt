@@ -18,10 +18,32 @@ class ConfigManager(context: Context) {
         val modeStr = prefs.getString("execution_mode", ExecutionMode.HYBRID.name) ?: ExecutionMode.HYBRID.name
         val mode = try { ExecutionMode.valueOf(modeStr) } catch (e: Exception) { ExecutionMode.HYBRID }
 
+        val legacyLan = if (prefs.contains("lan_server_url")) {
+            (prefs.getString("lan_server_url", "") ?: "").trim()
+        } else {
+            ""
+        }
+
+        val storedBackend = prefs.getString("assistante_backend_url", null)?.trim()
+        val assistanteBackendUrl = when {
+            storedBackend != null -> storedBackend
+            legacyLan.isNotBlank() && !legacyLan.contains(":11434") -> legacyLan
+            else -> ""
+        }
+
+        val storedLanLlm = prefs.getString("lan_llm_server_url", null)?.trim()
+        val lanLlmServerUrl = when {
+            storedLanLlm != null -> storedLanLlm
+            legacyLan.isNotBlank() && (legacyLan.contains(":11434") || legacyLan != assistanteBackendUrl) -> legacyLan
+            else -> ""
+        }
+
         return JarvisConfig(
             executionMode = mode,
             localModelPath = prefs.getString("local_model_path", "") ?: "",
-            lanServerUrl = prefs.getString("lan_server_url", "http://192.168.1.100:11434") ?: "http://192.168.1.100:11434",
+            assistanteBackendUrl = assistanteBackendUrl,
+            lanLlmServerUrl = lanLlmServerUrl,
+            lanServerUrl = lanLlmServerUrl,
             defaultCloudModel = prefs.getString("default_cloud_model", "grok-4.7") ?: "grok-4.7",
             wakeWordEnabled = prefs.getBoolean("wake_word_enabled", true),
             wakeWordPhrase = prefs.getString("wake_word_phrase", "Hey JARVIS") ?: "Hey JARVIS",
@@ -38,29 +60,47 @@ class ConfigManager(context: Context) {
     }
 
     fun updateConfig(newConfig: JarvisConfig) {
+        val cleanBackend = newConfig.assistanteBackendUrl.trim().trimEnd('/')
+        val cleanLanLlm = newConfig.lanLlmServerUrl.ifBlank { newConfig.lanServerUrl }.trim().trimEnd('/')
+        val normalizedConfig = newConfig.copy(
+            assistanteBackendUrl = cleanBackend,
+            lanLlmServerUrl = cleanLanLlm,
+            lanServerUrl = cleanLanLlm
+        )
+
         prefs.edit()
-            .putString("execution_mode", newConfig.executionMode.name)
-            .putString("local_model_path", newConfig.localModelPath)
-            .putString("lan_server_url", newConfig.lanServerUrl)
-            .putString("default_cloud_model", newConfig.defaultCloudModel)
-            .putBoolean("wake_word_enabled", newConfig.wakeWordEnabled)
-            .putString("wake_word_phrase", newConfig.wakeWordPhrase)
-            .putFloat("wake_word_sensitivity", newConfig.wakeWordSensitivity)
-            .putFloat("wake_word_threshold", newConfig.wakeWordThreshold)
-            .putFloat("wake_word_cooldown_sec", newConfig.wakeWordCooldownSec)
-            .putBoolean("background_listening", newConfig.backgroundListening)
-            .putInt("command_timeout_sec", newConfig.commandTimeoutSec)
-            .putString("tts_voice_provider", newConfig.ttsVoiceProvider)
-            .putInt("max_turns", newConfig.maxTurns)
-            .putInt("rag_top_k", newConfig.ragTopK)
-            .putBoolean("memory_enabled", newConfig.memoryEnabled)
+            .putString("execution_mode", normalizedConfig.executionMode.name)
+            .putString("local_model_path", normalizedConfig.localModelPath)
+            .putString("assistante_backend_url", normalizedConfig.assistanteBackendUrl)
+            .putString("lan_llm_server_url", normalizedConfig.lanLlmServerUrl)
+            .putString("lan_server_url", normalizedConfig.lanLlmServerUrl)
+            .putString("default_cloud_model", normalizedConfig.defaultCloudModel)
+            .putBoolean("wake_word_enabled", normalizedConfig.wakeWordEnabled)
+            .putString("wake_word_phrase", normalizedConfig.wakeWordPhrase)
+            .putFloat("wake_word_sensitivity", normalizedConfig.wakeWordSensitivity)
+            .putFloat("wake_word_threshold", normalizedConfig.wakeWordThreshold)
+            .putFloat("wake_word_cooldown_sec", normalizedConfig.wakeWordCooldownSec)
+            .putBoolean("background_listening", normalizedConfig.backgroundListening)
+            .putInt("command_timeout_sec", normalizedConfig.commandTimeoutSec)
+            .putString("tts_voice_provider", normalizedConfig.ttsVoiceProvider)
+            .putInt("max_turns", normalizedConfig.maxTurns)
+            .putInt("rag_top_k", normalizedConfig.ragTopK)
+            .putBoolean("memory_enabled", normalizedConfig.memoryEnabled)
             .apply()
 
-        _config.value = newConfig
-        JarvisLogger.i("ConfigManager", "Configuration updated: mode=${newConfig.executionMode}")
+        _config.value = normalizedConfig
+        JarvisLogger.i("ConfigManager", "Configuration updated: mode=${normalizedConfig.executionMode}")
+    }
+
+    fun getAssistanteBackendUrl(): String {
+        return _config.value.assistanteBackendUrl
+    }
+
+    fun getLanLlmServerUrl(): String {
+        return _config.value.lanLlmServerUrl
     }
 
     fun getLanServerUrl(): String {
-        return _config.value.lanServerUrl
+        return _config.value.lanLlmServerUrl
     }
 }

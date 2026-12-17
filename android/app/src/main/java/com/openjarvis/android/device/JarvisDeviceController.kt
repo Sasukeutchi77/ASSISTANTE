@@ -278,6 +278,9 @@ class JarvisDeviceController(private val context: Context) {
                     webController.openUrl(parsed.primaryParam)
                 }
             }
+            DeviceActionType.MEDIA_CONTROL -> {
+                volumeController.dispatchMediaControl(parsed.primaryParam)
+            }
             DeviceActionType.UNKNOWN -> {
                 DeviceActionResult(
                     status = ActionResultStatus.NOT_SUPPORTED,

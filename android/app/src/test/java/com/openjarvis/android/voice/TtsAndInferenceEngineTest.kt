@@ -1,16 +1,25 @@
 package com.openjarvis.android.voice
 
+import com.openjarvis.android.config.ExecutionMode
+import com.openjarvis.android.config.JarvisConfig
 import com.openjarvis.android.core.engine.EngineMessage
 import com.openjarvis.android.core.engine.ProviderType
 import com.openjarvis.android.core.engine.StreamChunk
+import com.openjarvis.android.core.engine.cloud.GrokCloudEngine
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Unit Tests for Text-To-Speech sanitization, Barge-in interruption phrases,
- * and Multi-Provider Cloud AI engine models and message schemas.
+ * Hybrid Engine URL separation, HTTPS validation, and backend readiness probes.
  */
 class TtsAndInferenceEngineTest {
 
@@ -53,6 +62,75 @@ class TtsAndInferenceEngineTest {
         assertEquals("CLOUD_OPENAI", ProviderType.CLOUD_OPENAI.name)
         assertEquals("CLOUD_ANTHROPIC", ProviderType.CLOUD_ANTHROPIC.name)
         assertEquals("CLOUD_OPENROUTER", ProviderType.CLOUD_OPENROUTER.name)
+    }
+
+    @Test
+    fun testJarvisConfigSeparatesBackendAndLanUrls() {
+        val cfg = JarvisConfig(
+            executionMode = ExecutionMode.HYBRID,
+            assistanteBackendUrl = "https://assistante.example.com",
+            lanLlmServerUrl = "http://192.168.1.45:11434"
+        )
+        assertEquals("https://assistante.example.com", cfg.assistanteBackendUrl)
+        assertEquals("http://192.168.1.45:11434", cfg.lanLlmServerUrl)
+
+        val defaultCfg = JarvisConfig()
+        assertEquals("", defaultCfg.assistanteBackendUrl)
+        assertEquals("", defaultCfg.lanLlmServerUrl)
+    }
+
+    @Test
+    fun testBackendUrlValidationEnforcesHttpsForRemoteHosts() {
+        val (validHttps, errHttps) = GrokCloudEngine.validateBackendUrl("https://api.assistante.app/")
+        assertEquals("https://api.assistante.app", validHttps)
+        assertNull(errHttps)
+
+        val (validLocalHttp, errLocal) = GrokCloudEngine.validateBackendUrl("http://10.0.2.2:3000")
+        assertEquals("http://10.0.2.2:3000", validLocalHttp)
+        assertNull(errLocal)
+
+        val (rejectedPublicHttp, errPublic) = GrokCloudEngine.validateBackendUrl("http://assistante.example.com")
+        assertNull(rejectedPublicHttp)
+        assertNotNull(errPublic)
+
+        val (blankUrl, errBlank) = GrokCloudEngine.validateBackendUrl("   ")
+        assertNull(blankUrl)
+        assertNotNull(errBlank)
+    }
+
+    @Test
+    fun testGrokReadinessProbeDetectsConfiguredUnconfiguredAndErrors() {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .readTimeout(2, TimeUnit.SECONDS)
+            .build()
+
+        fun runSingleHttpResponse(statusLine: String, body: String): Boolean {
+            ServerSocket(0).use { server ->
+                val port = server.localPort
+                val t = thread(start = true) {
+                    server.accept().use { socket ->
+                        val reader = socket.getInputStream().bufferedReader()
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                        }
+                        val payload = "$statusLine\r\nContent-Type: application/json\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body"
+                        socket.getOutputStream().write(payload.toByteArray())
+                        socket.getOutputStream().flush()
+                    }
+                }
+                val ok = GrokCloudEngine.probeBackendStatusEndpoint(client, "http://127.0.0.1:$port", "test_token")
+                t.join(2000)
+                return ok
+            }
+        }
+
+        assertTrue(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":true,"model":"grok-4.7"}"""))
+        assertFalse(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":false,"errorCode":"MISSING_API_KEY"}"""))
+        assertFalse(runSingleHttpResponse("HTTP/1.1 401 Unauthorized", """{"error":"unauthorized"}"""))
+        assertFalse(runSingleHttpResponse("HTTP/1.1 503 Service Unavailable", """{"error":"offline"}"""))
+        assertFalse(GrokCloudEngine.probeBackendStatusEndpoint(client, "http://127.0.0.1:1", ""))
     }
 
     @Test

@@ -254,41 +254,70 @@ class OpenJarvisCoreBridge(
                     emptyList()
                 }
 
-                // 6. Select appropriate Engine based on ExecutionMode, Configured Model & Provider Availability
+                // 6. Select appropriate Engine based on ExecutionMode and real verified Provider Availability
                 val config = configManager.config.value
                 val executionMode = config.executionMode
-                val configuredModel = config.defaultCloudModel.lowercase()
+                val grokReady = if (executionMode == ExecutionMode.CLOUD_ONLY || executionMode == ExecutionMode.HYBRID) {
+                    grokEngine.isAvailable()
+                } else false
+                val lanReady = if (executionMode == ExecutionMode.LAN_ONLY || executionMode == ExecutionMode.HYBRID) {
+                    lanEngine.isAvailable()
+                } else false
 
-                val preferredCloudEngine: InferenceEngine = when {
-                    configuredModel.contains("grok") || configuredModel.contains("xai") -> {
-                        if (grokEngine.isAvailable()) grokEngine
-                        else if (geminiEngine.isAvailable()) geminiEngine
-                        else if (openAiEngine.isAvailable()) openAiEngine
-                        else anthropicEngine
+                val secondaryCloudEngine: InferenceEngine? = when {
+                    geminiEngine.isAvailable() -> geminiEngine
+                    openAiEngine.isAvailable() -> openAiEngine
+                    anthropicEngine.isAvailable() -> anthropicEngine
+                    else -> null
+                }
+
+                val selectedEngine: InferenceEngine? = when (executionMode) {
+                    ExecutionMode.LOCAL_ONLY -> null
+                    ExecutionMode.LAN_ONLY -> if (lanReady) lanEngine else null
+                    ExecutionMode.CLOUD_ONLY -> when {
+                        grokReady -> grokEngine
+                        else -> secondaryCloudEngine
                     }
-                    configuredModel.contains("gpt") || configuredModel.contains("openai") -> {
-                        if (openAiEngine.isAvailable()) openAiEngine else if (grokEngine.isAvailable()) grokEngine else if (geminiEngine.isAvailable()) geminiEngine else anthropicEngine
-                    }
-                    configuredModel.contains("claude") || configuredModel.contains("anthropic") -> {
-                        if (anthropicEngine.isAvailable()) anthropicEngine else if (grokEngine.isAvailable()) grokEngine else if (geminiEngine.isAvailable()) geminiEngine else openAiEngine
-                    }
-                    else -> {
-                        if (grokEngine.isAvailable()) grokEngine
-                        else if (geminiEngine.isAvailable()) geminiEngine
-                        else if (openAiEngine.isAvailable()) openAiEngine
-                        else anthropicEngine
+                    ExecutionMode.HYBRID -> when {
+                        grokReady -> grokEngine
+                        lanReady -> lanEngine
+                        secondaryCloudEngine != null -> secondaryCloudEngine
+                        else -> null
                     }
                 }
 
-                val engine: InferenceEngine = when (executionMode) {
-                    ExecutionMode.LOCAL_ONLY -> lanEngine
-                    ExecutionMode.CLOUD_ONLY -> preferredCloudEngine
-                    ExecutionMode.HYBRID -> {
-                        if (preferredCloudEngine.isAvailable()) preferredCloudEngine else lanEngine
+                if (selectedEngine == null) {
+                    val offlineReply = when (executionMode) {
+                        ExecutionMode.LOCAL_ONLY ->
+                            "Le mode local uniquement est activé. Les commandes Android, rappels et souvenirs locaux fonctionnent hors ligne, mais le raisonnement conversationnel libre nécessite le mode Hybride, En ligne ou un serveur réseau local configuré."
+                        ExecutionMode.LAN_ONLY ->
+                            "Le serveur réseau local configuré est inaccessible ou non défini. Vérifiez l'adresse du serveur local dans les Paramètres."
+                        ExecutionMode.CLOUD_ONLY ->
+                            "Le serveur principal est actuellement hors ligne ou non configuré. Vérifiez votre connexion Internet, l'adresse du serveur principal et la clé d'accès dans les Paramètres."
+                        ExecutionMode.HYBRID ->
+                            "Connexion au serveur principal et au serveur réseau local impossible. Les commandes Android locales restent opérationnelles hors ligne ; vérifiez le réseau ou la configuration serveur pour les questions complexes."
                     }
-                    ExecutionMode.LAN_ONLY -> {
-                        if (lanEngine.isAvailable()) lanEngine else preferredCloudEngine
-                    }
+                    updateState(AgentState.SPEAKING)
+                    _lastResponse.value = offlineReply
+                    onStreamDelta?.invoke(offlineReply)
+                    JarvisEventBus.emit(JarvisEvent.ContentStreamChunk(offlineReply))
+                    val durationMs = System.currentTimeMillis() - startTime
+                    database.memoryDao().insertTrace(
+                        TraceEntity(
+                            sessionId = "offline_${System.currentTimeMillis()}",
+                            prompt = userPrompt,
+                            modelUsed = "local_fallback_notice",
+                            engineType = executionMode.name,
+                            ttftMs = durationMs,
+                            totalTimeMs = durationMs,
+                            promptTokens = userPrompt.length / 4,
+                            completionTokens = 0,
+                            estimatedJoules = 0.0,
+                            success = false
+                        )
+                    )
+                    updateState(AgentState.IDLE)
+                    return@launch
                 }
 
                 // Append user message to active conversation session
@@ -303,7 +332,7 @@ class OpenJarvisCoreBridge(
 
                 updateState(AgentState.SPEAKING)
 
-                engine.generateStream(
+                selectedEngine.generateStream(
                     messages = conversationHistory,
                     contextMemory = contextMemoryDocs,
                     tools = toolRegistry.getAllTools().map { it.name }
@@ -321,7 +350,7 @@ class OpenJarvisCoreBridge(
                         is StreamChunk.Error -> {
                             hasError = true
                             JarvisLogger.w("CoreBridge", "Inference error: ${chunk.message}")
-                            val fallback = "Désolé, je rencontre une difficulté de connexion avec le moteur (${chunk.message}). Vérifiez vos clés API ou votre connexion serveur."
+                            val fallback = "Désolé, le service distant est momentanément indisponible (${chunk.message}). Les commandes Android locales restent actives."
                             responseBuilder.append(fallback)
                             _lastResponse.value = fallback
                             onStreamDelta?.invoke(fallback)
@@ -343,7 +372,7 @@ class OpenJarvisCoreBridge(
                     TraceEntity(
                         sessionId = "session_${System.currentTimeMillis()}",
                         prompt = userPrompt,
-                        modelUsed = engine.modelName,
+                        modelUsed = selectedEngine.modelName,
                         engineType = executionMode.name,
                         ttftMs = durationMs,
                         totalTimeMs = durationMs,

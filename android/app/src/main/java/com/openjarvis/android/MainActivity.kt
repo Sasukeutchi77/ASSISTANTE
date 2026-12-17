@@ -2,12 +2,14 @@ package com.openjarvis.android
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.openjarvis.android.logging.JarvisLogger
 import com.openjarvis.android.permissions.PermissionManager
 import com.openjarvis.android.services.VoiceAssistantForegroundService
@@ -18,16 +20,24 @@ import com.openjarvis.android.vision.ScreenVisionMode
 class MainActivity : ComponentActivity() {
 
     private var pendingVisionMode: ScreenVisionMode = ScreenVisionMode.MANUAL
+    private var pendingPermissionCallback: ((Map<String, Boolean>) -> Unit)? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val audioGranted = permissions[android.Manifest.permission.RECORD_AUDIO] ?: false
-        JarvisLogger.i("MainActivity", "Core permissions updated: audioGranted=$audioGranted")
-        if (audioGranted && JarvisApplication.instance.configManager.config.value.wakeWordEnabled) {
+        val audioGranted = permissions[android.Manifest.permission.RECORD_AUDIO]
+            ?: (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        JarvisLogger.i("MainActivity", "Runtime permissions updated: audioGranted=$audioGranted")
+        if (audioGranted &&
+            JarvisApplication.instance.configManager.config.value.wakeWordEnabled &&
+            JarvisApplication.instance.configManager.config.value.backgroundListening
+        ) {
             VoiceAssistantForegroundService.start(this)
         }
         JarvisApplication.instance.screenVisionManager.refreshPermissions()
+        val cb = pendingPermissionCallback
+        pendingPermissionCallback = null
+        cb?.invoke(permissions)
     }
 
     private val mediaProjectionLauncher = registerForActivityResult(
@@ -48,6 +58,33 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * Just-in-time runtime permission prompt: asks only when a specific feature
+     * is triggered by the user and returns current grant state for all requested permissions.
+     */
+    fun requestRuntimePermissions(
+        permissions: Array<String>,
+        onResult: (Map<String, Boolean>) -> Unit
+    ) {
+        val currentStatus = permissions.associateWith { perm ->
+            ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+        }
+        val missing = permissions.filter { perm -> currentStatus[perm] != true }
+        if (missing.isEmpty()) {
+            onResult(currentStatus)
+            return
+        }
+        missing.forEach { perm -> PermissionManager.markPermissionRequested(this, perm) }
+        pendingPermissionCallback = { grantedMap ->
+            val merged = permissions.associateWith { perm ->
+                grantedMap[perm]
+                    ?: (ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED)
+            }
+            onResult(merged)
+        }
+        permissionLauncher.launch(missing.toTypedArray())
+    }
+
+    /**
      * Prompts the Android system MediaProjection consent dialog for Real-Time Screen Vision.
      * Never activates screen capture silently.
      */
@@ -62,10 +99,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        JarvisLogger.i("MainActivity", "MainActivity initialized.")
-
-        // Request core permissions on startup
-        permissionLauncher.launch(PermissionManager.REQUIRED_CORE_PERMISSIONS)
+        JarvisLogger.i("MainActivity", "MainActivity initialized (lazy permission mode).")
 
         setContent {
             OpenJarvisTheme {
@@ -78,7 +112,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         JarvisApplication.instance.screenVisionManager.refreshPermissions()
         if (PermissionManager.checkStatus(this).hasAudioPermission &&
-            JarvisApplication.instance.configManager.config.value.wakeWordEnabled
+            JarvisApplication.instance.configManager.config.value.wakeWordEnabled &&
+            JarvisApplication.instance.configManager.config.value.backgroundListening
         ) {
             VoiceAssistantForegroundService.start(this)
         }

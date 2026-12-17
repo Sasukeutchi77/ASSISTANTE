@@ -10,7 +10,9 @@ enum class ExecutionMode {
 data class JarvisConfig(
     val executionMode: ExecutionMode = ExecutionMode.HYBRID,
     val localModelPath: String = "",
-    val lanServerUrl: String = "http://192.168.1.100:11434",
+    val assistanteBackendUrl: String = "",
+    val lanLlmServerUrl: String = "",
+    val lanServerUrl: String = "",
     val defaultCloudModel: String = "grok-4.7",
     val wakeWordEnabled: Boolean = true,
     val wakeWordPhrase: String = "Hey JARVIS",

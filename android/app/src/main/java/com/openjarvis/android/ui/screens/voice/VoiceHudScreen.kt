@@ -59,7 +59,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.openjarvis.android.JarvisApplication
+import com.openjarvis.android.MainActivity
 import com.openjarvis.android.core.events.AgentState
 import com.openjarvis.android.navigation.Screen
 import com.openjarvis.android.ui.components.JarvisHologramCanvas
@@ -129,6 +134,9 @@ fun VoiceHudScreen(
     val isSpeaking = effectiveState == VoiceState.SPEAKING
     val isThinking = effectiveState == VoiceState.PROCESSING
 
+    val context = LocalContext.current
+    val activity = context as? MainActivity
+
     val handleToggleVoice: () -> Unit = {
         when (effectiveState) {
             VoiceState.IDLE,
@@ -136,7 +144,15 @@ fun VoiceHudScreen(
             VoiceState.STOPPED,
             VoiceState.PAUSED,
             VoiceState.ERROR -> {
-                voiceEngine.startListeningForCommand()
+                if (activity != null) {
+                    activity.requestRuntimePermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+                        if (granted[Manifest.permission.RECORD_AUDIO] == true) {
+                            voiceEngine.startListeningForCommand()
+                        }
+                    }
+                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    voiceEngine.startListeningForCommand()
+                }
             }
             VoiceState.LISTENING_COMMAND, VoiceState.WAKE_WORD_DETECTED -> {
                 voiceEngine.speechProvider.stopListening()

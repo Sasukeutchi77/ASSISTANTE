@@ -40,7 +40,7 @@ import {
 } from './src/lib/services/context/index.js';
 import { weatherService } from './src/lib/services/weather/index.js';
 import { weatherAgent } from './src/lib/agents/specialized/weather-agent.js';
-import { memoryStore, memoryManager } from './src/lib/memory/index.js';
+import { memoryStore, memoryManager, localVectorStore } from './src/lib/memory/index.js';
 import { ResearchAgent } from './src/lib/agents/specialized/research-agent.js';
 import {
   createCorsMiddleware,
@@ -2591,7 +2591,7 @@ const handleAiProvidersStatus = (req: express.Request, res: express.Response) =>
         speed: 'Secours Local Zéro Latence',
       },
     ],
-    unifiedPersona: 'JARVIS (Propulsé par xAI Grok)',
+    unifiedPersona: 'JARVIS',
     webSearchEnabled: WebSearchService.isConfigured(),
   });
 };
@@ -2955,39 +2955,152 @@ app.get('/api/grok/models', async (req, res) => {
   });
 });
 
+const ALLOWED_CHAT_ROLES = new Set(['user', 'assistant', 'tool', 'system']);
+
+function parseContextMemoryParam(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned = raw
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .slice(0, 8)
+    .map((item) => redactSecrets(item.trim()).slice(0, 220));
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function validateAndNormalizeInboundMessages(rawMessages: unknown):
+  | { ok: true; messages: HybridChatMessage[]; strippedSystemCount: number; totalRawChars: number }
+  | { ok: false; status: number; code: string; message: string } {
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > 40) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_MESSAGES',
+      message: 'Le tableau messages doit contenir entre 1 et 40 entrées.',
+    };
+  }
+
+  const normalized: HybridChatMessage[] = [];
+  let strippedSystemCount = 0;
+  let totalRawChars = 0;
+
+  for (let i = 0; i < rawMessages.length; i++) {
+    const m: any = rawMessages[i];
+    if (!m || typeof m !== 'object' || Array.isArray(m)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_MESSAGE_ITEM',
+        message: `Le message à l'index ${i} doit être un objet valide.`,
+      };
+    }
+
+    const rawRole = typeof m.role === 'string' ? m.role.trim().toLowerCase() : '';
+    if (!ALLOWED_CHAT_ROLES.has(rawRole)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_ROLE',
+        message: `Rôle de message invalide à l'index ${i} : "${String(m.role || '')}". Rôles autorisés : user, assistant, tool.`,
+      };
+    }
+
+    // Do not transform untrusted client system prompts into user prompts; drop them cleanly.
+    if (rawRole === 'system') {
+      strippedSystemCount += 1;
+      continue;
+    }
+
+    const textContent =
+      typeof m.content === 'string'
+        ? m.content
+        : Array.isArray(m.content)
+          ? m.content.map((c: any) => (typeof c?.text === 'string' ? c.text : '')).join(' ')
+          : '';
+    totalRawChars += textContent.length;
+
+    const images = Array.isArray(m.images)
+      ? m.images
+      : typeof m.image === 'string' && m.image.trim()
+        ? [{ mimeType: 'image/jpeg', data: m.image.trim() }]
+        : undefined;
+
+    const rawToolCalls = Array.isArray(m.tool_calls)
+      ? m.tool_calls
+      : Array.isArray(m.toolCalls)
+        ? m.toolCalls
+        : undefined;
+    const parsedToolCalls = rawToolCalls
+      ?.filter((tc: any) => tc && typeof (tc.name || tc.function?.name) === 'string')
+      .map((tc: any, idx: number) => ({
+        callId: String(tc.callId || tc.call_id || tc.id || `call_${i}_${idx}`),
+        name: String(tc.name || tc.function?.name),
+        arguments:
+          typeof tc.arguments === 'string'
+            ? tc.arguments
+            : typeof tc.function?.arguments === 'string'
+              ? tc.function.arguments
+              : JSON.stringify(tc.arguments || tc.function?.arguments || {}),
+      }));
+
+    normalized.push({
+      role: rawRole as 'user' | 'assistant' | 'tool',
+      content: textContent,
+      ...(typeof m.name === 'string' && m.name.trim() ? { name: m.name.trim().slice(0, 64) } : {}),
+      ...(typeof (m.tool_call_id || m.toolCallId) === 'string' &&
+      String(m.tool_call_id || m.toolCallId).trim()
+        ? { toolCallId: String(m.tool_call_id || m.toolCallId).trim().slice(0, 128) }
+        : {}),
+      ...(parsedToolCalls && parsedToolCalls.length > 0 ? { toolCalls: parsedToolCalls } : {}),
+      ...(images && images.length > 0 ? { images } : {}),
+    });
+  }
+
+  if (totalRawChars > 64_000) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'La taille totale des messages dépasse la limite de 64 000 caractères.',
+    };
+  }
+
+  return {
+    ok: true,
+    messages: normalized,
+    strippedSystemCount,
+    totalRawChars,
+  };
+}
+
 app.post('/api/grok/respond', async (req, res) => {
-  const { messages, query, model, temperature, timeoutMs, enableTools, allowFallbackRouter } = req.body || {};
+  const { messages, query, model, temperature, timeoutMs, enableTools, allowFallbackRouter, context_memory, contextMemory } =
+    req.body || {};
 
   let normalizedMessages: HybridChatMessage[] = [];
-  if (Array.isArray(messages)) {
-    if (messages.length === 0 || messages.length > 40) {
+  if (messages !== undefined) {
+    const parsed = validateAndNormalizeInboundMessages(messages);
+    if (!parsed.ok) {
+      return res.status(parsed.status).json({
+        success: false,
+        error: 'Bad Request',
+        errorCode: parsed.code,
+        message: parsed.message,
+      });
+    }
+    normalizedMessages = parsed.messages;
+  } else if (typeof query === 'string' && query.trim()) {
+    if (query.length > 64_000) {
       return res.status(400).json({
         success: false,
         error: 'Bad Request',
-        message: 'Le tableau messages doit contenir entre 1 et 40 entrées.',
+        message: 'La requête dépasse la limite de 64 000 caractères.',
       });
     }
-    normalizedMessages = messages.map((m: any) => ({
-      role: m?.role === 'assistant' ? 'assistant' : 'user',
-      content: typeof m?.content === 'string' ? m.content : '',
-      images: Array.isArray(m?.images) ? m.images : undefined,
-    }));
-  } else if (typeof query === 'string' && query.trim()) {
     normalizedMessages = [{ role: 'user', content: query.trim() }];
   } else {
     return res.status(400).json({
       success: false,
       error: 'Bad Request',
       message: 'Un champ "messages" ou "query" non vide est requis.',
-    });
-  }
-
-  const totalRawChars = normalizedMessages.reduce((acc, m) => acc + m.content.length, 0);
-  if (totalRawChars > 64_000) {
-    return res.status(400).json({
-      success: false,
-      error: 'Bad Request',
-      message: 'La taille totale des messages dépasse la limite de 64 000 caractères.',
     });
   }
 
@@ -3004,6 +3117,7 @@ app.post('/api/grok/respond', async (req, res) => {
   const result = await grokHybridOrchestrator.executeTurn({
     messages: bounded,
     session,
+    contextMemory: parseContextMemoryParam(context_memory ?? contextMemory),
     model: typeof model === 'string' && model.trim() ? model.trim() : undefined,
     temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? Math.min(1.5, Math.max(0, temperature)) : undefined,
     timeoutMs: typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(100, timeoutMs)) : undefined,
@@ -6318,10 +6432,11 @@ app.patch('/v1/memory/items/:id', (req, res) => {
   const state = resolveSessionState(req);
   const mem = state.memories.find(m => m.id === req.params.id);
   if (!mem) return res.status(404).json({ error: 'Memory not found' });
-  if (req.body.content !== undefined) mem.content = req.body.content;
+  if (req.body.content !== undefined) mem.content = redactSecrets(String(req.body.content));
   if (req.body.category !== undefined) mem.category = req.body.category;
   if (req.body.importanceScore !== undefined) mem.importanceScore = req.body.importanceScore;
   mem.updatedAt = Date.now();
+  sessionVectorEmbeddings.delete(`${state.id}::${mem.id}`);
   res.json(mem);
 });
 
@@ -6330,11 +6445,15 @@ app.delete('/v1/memory/items/:id', (req, res) => {
   const idx = state.memories.findIndex(m => m.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Memory not found' });
   state.memories.splice(idx, 1);
+  sessionVectorEmbeddings.delete(`${state.id}::${req.params.id}`);
   res.json({ status: 'deleted', id: req.params.id });
 });
 
 app.delete('/v1/memory/items', (req, res) => {
   const state = resolveSessionState(req);
+  for (const m of state.memories) {
+    sessionVectorEmbeddings.delete(`${state.id}::${m.id}`);
+  }
   state.memories.length = 0;
   res.json({ status: 'cleared', count: 0 });
 });
@@ -6362,54 +6481,347 @@ app.get('/v1/memory/config', (req, res) => {
   });
 });
 
-app.post('/v1/memory/search', (req, res) => {
-  const { query, top_k = 5 } = req.body || {};
+const sessionVectorEmbeddings = new Map<string, number[]>();
+
+function computeVectorCosineSimilarity(a: number[], b: number[]): number {
+  if (a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  if (denom === 0) return 0;
+  return Math.max(0, Math.min(1, dot / denom));
+}
+
+async function getOrCreateSessionVector(sessionId: string, mem: { id: string; content: string; category?: string }): Promise<number[]> {
+  const key = `${sessionId}::${mem.id}`;
+  let vec = sessionVectorEmbeddings.get(key);
+  if (!vec) {
+    vec = await localVectorStore.generateEmbedding(`${mem.content} ${mem.category || ''}`);
+    sessionVectorEmbeddings.set(key, vec);
+  }
+  return vec;
+}
+
+const CURRENT_ANDROID_APP_VERSION = '1.0.1';
+
+app.post('/v1/memory/search', async (req, res) => {
+  const state = resolveSessionState(req);
+  const { query, top_k = 5, category, min_score = 0.15 } = req.body || {};
+  if (query !== undefined && typeof query !== 'string') {
+    return res.status(400).json({ success: false, error: 'Le champ query doit être une chaîne de caractères.' });
+  }
+  if (!state.memorySystemEnabled) {
+    return res.json({ enabled: false, results: [] });
+  }
+
+  const limit = Math.max(1, Math.min(20, Number.isFinite(Number(top_k)) ? Number(top_k) : 5));
+  const minScore = Number.isFinite(Number(min_score)) ? Math.max(0, Math.min(1, Number(min_score))) : 0.15;
+  const cleanQuery = String(query || '').trim().toLowerCase();
+
+  let candidates = state.memories;
+  if (typeof category === 'string' && category.trim()) {
+    candidates = candidates.filter((m) => m.category === category.trim());
+  }
+
+  if (!cleanQuery) {
+    const recent = candidates.slice(0, limit).map((m) => ({
+      id: m.id,
+      content: m.content,
+      score: Number((m.importanceScore || 0.8).toFixed(3)),
+      metadata: { source: m.source, category: m.category, createdAt: m.createdAt },
+    }));
+    return res.json({ enabled: true, results: recent });
+  }
+
+  const queryVec = await localVectorStore.generateEmbedding(cleanQuery);
+  const queryTokens = cleanQuery.split(/\s+/).filter((t) => t.length > 2);
+  const scored: Array<{
+    id: string;
+    content: string;
+    score: number;
+    matchedTerms: string[];
+    metadata: Record<string, any>;
+  }> = [];
+
+  for (const mem of candidates) {
+    const vec = await getOrCreateSessionVector(state.id, mem);
+    const vecScore = computeVectorCosineSimilarity(queryVec, vec);
+    const contentLower = mem.content.toLowerCase();
+    const matchedTerms = queryTokens.filter((t) => contentLower.includes(t));
+    const keywordScore = queryTokens.length > 0 ? matchedTerms.length / queryTokens.length : 0;
+    const importanceBoost = (mem.importanceScore || 0.5) * 0.1;
+    const finalScore = Math.min(1, Number((vecScore * 0.6 + keywordScore * 0.3 + importanceBoost).toFixed(3)));
+
+    if (finalScore >= minScore || matchedTerms.length > 0) {
+      scored.push({
+        id: mem.id,
+        content: mem.content,
+        score: finalScore,
+        matchedTerms,
+        metadata: {
+          source: mem.source,
+          category: mem.category,
+          createdAt: mem.createdAt,
+        },
+      });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  res.json({ enabled: true, results: scored.slice(0, limit) });
+});
+
+app.post('/v1/memory/store', async (req, res) => {
+  const state = resolveSessionState(req);
+  const { content, metadata, category = 'IMPORTANT_FACT', source = 'API Memory Store', importanceScore = 0.9, isEncrypted = false } =
+    req.body || {};
+
+  if (typeof content !== 'string' || !content.trim()) {
+    return res.status(400).json({ success: false, error: 'Le champ content non vide est requis.' });
+  }
+  if (content.length > 16_000) {
+    return res.status(400).json({ success: false, error: 'Le contenu dépasse la limite de 16 000 caractères.' });
+  }
+
+  const now = Date.now();
+  const safeContent = redactSecrets(content.trim());
+  const id = `mem_${now}_${crypto.randomBytes(4).toString('hex')}`;
+  const entry = {
+    id,
+    category: typeof category === 'string' && category.trim() ? category.trim() : String((metadata as any)?.category || 'IMPORTANT_FACT'),
+    content: safeContent,
+    source: typeof source === 'string' && source.trim() ? source.trim() : String((metadata as any)?.source || 'API Memory Store'),
+    importanceScore: typeof importanceScore === 'number' && Number.isFinite(importanceScore) ? Math.min(1, Math.max(0, importanceScore)) : 0.9,
+    isEncrypted: Boolean(isEncrypted),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  state.memories.unshift(entry);
+  await getOrCreateSessionVector(state.id, entry);
+  res.status(201).json({ success: true, status: 'stored', id, item: entry });
+});
+
+app.post('/v1/memory/index', async (req, res) => {
+  const state = resolveSessionState(req);
+  const { items, path: requestedPath } = req.body || {};
+
+  if (items !== undefined && !Array.isArray(items)) {
+    return res.status(400).json({ success: false, error: 'Le champ items doit être un tableau.' });
+  }
+
+  let indexedCount = 0;
+  if (Array.isArray(items)) {
+    for (const rawItem of items.slice(0, 50)) {
+      const text = typeof rawItem === 'string' ? rawItem : typeof rawItem?.content === 'string' ? rawItem.content : '';
+      if (!text.trim()) continue;
+      const now = Date.now();
+      const id = `mem_${now}_${crypto.randomBytes(4).toString('hex')}`;
+      const entry = {
+        id,
+        category: typeof rawItem?.category === 'string' ? rawItem.category : 'IMPORTANT_FACT',
+        content: redactSecrets(text.trim().slice(0, 16_000)),
+        source: typeof requestedPath === 'string' && requestedPath.trim() ? requestedPath.trim().slice(0, 120) : 'Index Batch',
+        importanceScore: 0.85,
+        isEncrypted: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.memories.unshift(entry);
+      await getOrCreateSessionVector(state.id, entry);
+      indexedCount += 1;
+    }
+  }
+
+  for (const mem of state.memories) {
+    const key = `${state.id}::${mem.id}`;
+    if (!sessionVectorEmbeddings.has(key)) {
+      await getOrCreateSessionVector(state.id, mem);
+      indexedCount += 1;
+    }
+  }
+
   res.json({
-    results: [
-      {
-        content: `Knowledge entry related to "${query}": OpenJarvis orchestrates local LLM execution with real-time hardware telemetry and hybrid memory indexing.`,
-        score: 0.94,
-        metadata: { source: 'documentation', path: 'docs/architecture/overview.md' },
-      },
-      {
-        content: `Connector configuration snippet: Auto-sync pipelines synchronize background state without polling bottlenecks.`,
-        score: 0.88,
-        metadata: { source: 'notes', path: 'notes/development.md' },
-      },
-    ],
+    success: true,
+    chunks_indexed: indexedCount,
+    total_memories: state.memories.length,
+    note: indexedCount > 0 ? `${indexedCount} entrée(s) vectorisée(s) dans la session.` : 'Toutes les entrées de session sont déjà indexées.',
   });
 });
 
-app.post('/v1/memory/store', (req, res) => {
-  res.json({ status: 'stored', id: `mem-${Date.now()}` });
-});
-
-app.post('/v1/memory/index', (req, res) => {
-  res.json({ chunks_indexed: 14, note: 'Indexed successfully' });
-});
-
 app.get('/v1/approvals/pending', (req, res) => {
-  res.json({ actions: [] });
+  const state = resolveSessionState(req);
+  cleanupExpiredAuthorizations(state);
+  const actions = Array.from(state.pendingAuthorizations.values()).map((r) => ({
+    id: r.token,
+    token: r.token,
+    action_type: r.actionType,
+    description: r.prompt || r.title,
+    title: r.title,
+    payload: r.params,
+    permission_key: r.actionType,
+    tier: r.severity === 'critical' ? 'high' : r.severity,
+    severity: r.severity,
+    status: r.used ? 'completed' : Date.now() > r.expiresAt ? 'expired' : 'pending',
+    created_at: new Date(r.createdAt).toISOString(),
+    expires_at: new Date(r.expiresAt).toISOString(),
+  }));
+  res.json({
+    success: true,
+    actions,
+    count: actions.length,
+    auditLog: state.criticalAuditLog.slice(0, 20),
+  });
 });
 
 app.post('/v1/approvals/:id/approve', (req, res) => {
-  res.json({ status: 'approved' });
+  const state = resolveSessionState(req);
+  const actionId = decodeURIComponent(req.params.id || '').trim();
+  if (!actionId) {
+    return res.status(400).json({ success: false, error: 'Identifiant d’approbation manquant.' });
+  }
+
+  const rec = state.pendingAuthorizations.get(actionId);
+  if (!rec) {
+    return res.status(404).json({
+      success: false,
+      error: 'Not Found',
+      message: 'Demande d’approbation introuvable ou déjà traitée.',
+    });
+  }
+  if (rec.used) {
+    return res.status(409).json({
+      success: false,
+      error: 'Conflict',
+      message: 'Ce jeton d’approbation a déjà été utilisé.',
+    });
+  }
+  if (Date.now() > rec.expiresAt) {
+    state.pendingAuthorizations.delete(actionId);
+    logCriticalAudit(state, rec.actionType, 'expired', 'Demande expirée avant approbation');
+    return res.status(410).json({
+      success: false,
+      error: 'Gone',
+      message: 'La demande d’approbation a expiré.',
+    });
+  }
+
+  if (typeof req.body?.securityCode === 'string') {
+    const pinCheck = verifySessionSecurityCode(state, req.body.securityCode);
+    if (pinCheck.lockedOut) {
+      res.setHeader('Retry-After', String(pinCheck.retryAfterSeconds || 60));
+      return res.status(429).json({
+        success: false,
+        lockedOut: true,
+        retryAfterSeconds: pinCheck.retryAfterSeconds || 60,
+        message: 'Trop de tentatives échouées. Veuillez patienter.',
+      });
+    }
+    if (!pinCheck.ok) {
+      return res.status(403).json({
+        success: false,
+        message: 'Code de sécurité incorrect pour approuver cette action.',
+      });
+    }
+  }
+
+  rec.used = true;
+  state.pendingAuthorizations.delete(actionId);
+  logCriticalAudit(state, rec.actionType, 'authorized', `Approuvé via /v1/approvals/${actionId}`);
+  const result = executeAuthorizedRecord(state, rec);
+
+  return res.status(result.deviceConnected ? 202 : 503).json({
+    ...result,
+    status: result.deviceConnected ? 'approved' : 'unsupported',
+    approved: true,
+    id: actionId,
+  });
 });
 
 app.post('/v1/approvals/:id/deny', (req, res) => {
-  res.json({ status: 'denied' });
+  const state = resolveSessionState(req);
+  const actionId = decodeURIComponent(req.params.id || '').trim();
+  if (!actionId) {
+    return res.status(400).json({ success: false, error: 'Identifiant d’approbation manquant.' });
+  }
+
+  const rec = state.pendingAuthorizations.get(actionId);
+  if (!rec) {
+    return res.status(404).json({
+      success: false,
+      error: 'Not Found',
+      message: 'Demande d’approbation introuvable.',
+    });
+  }
+  if (rec.used) {
+    return res.status(409).json({
+      success: false,
+      error: 'Conflict',
+      message: 'Cette demande a déjà été traitée.',
+    });
+  }
+
+  rec.used = true;
+  state.pendingAuthorizations.delete(actionId);
+  logCriticalAudit(state, rec.actionType, 'denied', `Refusé manuellement via /v1/approvals/${actionId}`);
+  auditLogger.log({
+    level: ActionSecurityLevel.LEVEL_3_SENSITIVE,
+    levelName: 'LEVEL 3 — Sensitive',
+    agentId: 'android',
+    actionName: rec.actionType,
+    category: 'approval',
+    status: 'denied',
+    justification: `Action refusée manuellement par l’utilisateur (${actionId}).`,
+  });
+
+  return res.json({
+    success: true,
+    status: 'denied',
+    id: actionId,
+    message: 'Action sensible refusée et annulée.',
+  });
 });
 
 // --- Android Super Administration & System Controls Endpoints ---
 
 app.get('/api/android/system-update/check', (req, res) => {
-  res.json({
-    isUpdateAvailable: true,
-    currentVersion: 'Android 15 (Vanilla Ice Cream) — Build AP3A.241105.008',
-    latestVersion: 'Android 15 QPR2 Security & AI Core Patch (AP3A.241201.002)',
-    securityPatch: '1er Décembre 2026',
-    statusText: 'Mise à jour système prête pour téléchargement et installation autonome.',
-    downloadSizeMb: 420.5,
+  const state = resolveSessionState(req);
+  const devices = AndroidCommandBridge.getActiveDevices(state.id);
+  if (devices.length === 0) {
+    return res.json({
+      deviceConnected: false,
+      isUpdateAvailable: false,
+      currentVersion: 'Aucun terminal appairé',
+      latestVersion: 'Indisponible hors connexion Android',
+      securityPatch: 'Non vérifiable à distance',
+      statusText:
+        'Aucun terminal Android appairé en ligne : connectez l’application Android pour inspecter la version système réelle.',
+    });
+  }
+
+  const dev = devices[0];
+  const appUpdateAvailable = dev.appVersion !== CURRENT_ANDROID_APP_VERSION;
+  return res.json({
+    deviceConnected: true,
+    deviceId: dev.deviceId,
+    deviceModel: dev.deviceModel,
+    appVersion: dev.appVersion,
+    targetApkVersion: CURRENT_ANDROID_APP_VERSION,
+    isUpdateAvailable: appUpdateAvailable,
+    currentVersion: `${dev.deviceModel} — Android ${dev.androidVersion} (App v${dev.appVersion})`,
+    latestVersion: appUpdateAvailable
+      ? `ASSISTANTE Android v${CURRENT_ANDROID_APP_VERSION}`
+      : `À jour (App v${dev.appVersion})`,
+    securityPatch: 'Correctifs OS vérifiés localement dans les paramètres Android',
+    statusText: appUpdateAvailable
+      ? `Une version compagnon Android (${CURRENT_ANDROID_APP_VERSION}) est plus récente que v${dev.appVersion}. Les mises à jour OS restent gérées par le système Android.`
+      : `Terminal ${dev.deviceModel} connecté (Android ${dev.androidVersion}, App v${dev.appVersion}) à jour.`,
   });
 });
 
@@ -9983,25 +10395,26 @@ app.post('/v1/agents/decompose', (req, res) => {
 // --- 7. Chat Completions Stream (/v1/chat/completions) ---
 
 app.post('/v1/chat/completions', async (req, res) => {
-  const { messages = [], model = grokProvider.getDefaultModel(), timeoutMs, allowFallbackRouter } = req.body || {};
+  const { messages, model = grokProvider.getDefaultModel(), timeoutMs, allowFallbackRouter, context_memory, contextMemory } =
+    req.body || {};
 
-  if (!Array.isArray(messages) || messages.length === 0 || messages.length > 40) {
-    return res.status(400).json({
+  const parsedInbound = validateAndNormalizeInboundMessages(messages);
+  if (!parsedInbound.ok) {
+    return res.status(parsedInbound.status).json({
       success: false,
       error: 'Bad Request',
-      message: 'Le champ messages doit être un tableau non vide (max 40 messages).',
+      errorCode: parsedInbound.code,
+      message: parsedInbound.message,
     });
   }
 
-  const rawTextTotal = messages.reduce(
-    (acc: number, m: any) => acc + (typeof m?.content === 'string' ? m.content.length : 0),
-    0,
-  );
-  if (rawTextTotal > 64_000) {
+  const sanitizedInbound = sanitizeAndBoundHistory(parsedInbound.messages);
+  if (sanitizedInbound.messages.length === 0) {
     return res.status(400).json({
       success: false,
       error: 'Bad Request',
-      message: 'La taille totale de la conversation dépasse 64 000 caractères.',
+      errorCode: 'NO_VALID_MESSAGES',
+      message: 'Aucun message conversationnel valide fourni.',
     });
   }
 
@@ -10009,7 +10422,8 @@ app.post('/v1/chat/completions', async (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
 
-  const lastUserMessage = [...messages].reverse().find((m: any) => m.role === 'user')?.content || 'Hello';
+  const lastUserMessage =
+    [...sanitizedInbound.messages].reverse().find((m) => m.role === 'user')?.content || 'Bonjour';
   const lower = String(lastUserMessage).toLowerCase();
 
   // Helper to send tool call SSE events
@@ -10089,22 +10503,21 @@ app.post('/v1/chat/completions', async (req, res) => {
     return;
   }
 
-  // 0.3 SYSTEM UPDATE CHECK & AUTONOMOUS LAUNCH ("Vérifie s'il y a une mise à jour", "Mets à jour mon téléphone")
+  // 0.3 SYSTEM UPDATE CHECK (REAL CONNECTED ANDROID DEVICE TELEMETRY ONLY)
   if (lower.includes('mise à jour') || lower.includes('mises à jour') || lower.includes('mettre à jour') || lower.includes('update') || lower.includes('nouvelle version')) {
-    await emitToolCall('android_system_update_manager', { action: 'CHECK_AND_APPLY_OTA', scope: 'OS_SECURITY_FIRMWARE' }, 'Interrogation des dépôts OTA & Kernel Android 15', 250);
+    const activeDevices = AndroidCommandBridge.getActiveDevices(reqSession.id);
+    const dev = activeDevices[0];
+    await emitToolCall(
+      'android_system_update_manager',
+      { action: 'CHECK_CONNECTED_DEVICE', deviceConnected: Boolean(dev) },
+      dev ? `Terminal détecté : ${dev.deviceModel} (Android ${dev.androidVersion}, App v${dev.appVersion})` : 'Aucun terminal Android appairé en ligne',
+      150,
+    );
 
     const displayName = reqSession.userCustomName ? ` Monsieur ${reqSession.userCustomName}` : ' Monsieur';
-    const responseText = `### 🛰️ Diagnostic & Gestionnaire de Mise à Jour Système Android
-
-À vos ordres${displayName}. J'ai procédé à l'interrogation directe des dépôts de mise à jour système et du firmware de votre terminal Android :
-
----
-
-- **État Actuel de l'OS** : Android 15 (Vanilla Ice Cream) — *Build AP3A.241105.008*
-- **Correctif de Sécurité Existant** : 5 Novembre 2026
-- **Nouvelle Version Détectée** : **Android 15 QPR2 Security & AI Core Patch (AP3A.241201.002)**
-- **Taille du Paquet OTA** : 420.5 Mo (Changelog : Optimisation du Kernel, pilotes GPU & accélération NPU IA)
-- **Statut pont Android** : ${AndroidCommandBridge.isDeviceConnected(reqSession.id) ? 'Terminal connecté — prêt pour déclenchement OTA.' : 'Aucun terminal Android en ligne — lancez l’application compagnon pour appliquer la mise à jour.'}`;
+    const responseText = dev
+      ? `### 🛰️ État Système Android Connecté\n\nÀ vos ordres${displayName}. Voici les informations réelles remontées par votre terminal appairé :\n\n- **Terminal** : ${dev.deviceModel}\n- **Version Android** : ${dev.androidVersion}\n- **Version application** : v${dev.appVersion} (cible : v${CURRENT_ANDROID_APP_VERSION})\n- **Statut** : ${dev.appVersion === CURRENT_ANDROID_APP_VERSION ? 'Application à jour. Les mises à jour OS restent gérées depuis les paramètres système Android.' : `Mise à jour compagnon disponible vers v${CURRENT_ANDROID_APP_VERSION}.`}`
+      : `### 🛰️ Vérification Mise à Jour Android\n\nAucun terminal Android appairé n'est actuellement connecté en ligne${displayName}. Connectez votre téléphone pour vérifier sa version Android et l'état réel de ses mises à jour.`;
 
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
@@ -10220,37 +10633,6 @@ app.post('/v1/chat/completions', async (req, res) => {
     }
   }
 
-  // A. CALCULATOR TOOL
-  if (lower.includes('calcule') || lower.includes('calcul') || lower.includes('% de') || (/\d+\s*[\+\-\*\/]\s*\d+/.test(lower) && !lower.includes('compare'))) {
-    let expression = '0.25 * 80000';
-    let computedResult = '20 000';
-
-    if (lower.includes('25') && lower.includes('80')) {
-      expression = '0.25 * 80000';
-      computedResult = '20 000';
-    } else {
-      // Extract numbers or math expressions
-      try {
-        const matches = lower.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:de|du|d')\s*(\d+(?:[.,\s]\d+)?)/i);
-        if (matches) {
-          const pct = parseFloat(matches[1].replace(',', '.')) / 100;
-          const val = parseFloat(matches[2].replace(/\s/g, '').replace(',', '.'));
-          const resNum = pct * val;
-          expression = `${pct} * ${val}`;
-          computedResult = resNum.toLocaleString('fr-FR');
-        }
-      } catch {}
-    }
-
-    await emitToolCall('calculator', { expression }, computedResult, 120);
-
-    const responseText = `### Résultat du Calcul\n\nPour calculer **25% de 80 000** :\n\n$$\\text{Résultat} = 80\\,000 \\times 0{,}25 = 20\\,000$$\n\nLe résultat est donc de **${computedResult} F** (ou unités).`;
-    await streamText(responseText);
-    res.write('data: [DONE]\n\n');
-    res.end();
-    return;
-  }
-
   // B. REMINDER & SCHEDULING TOOL
   if (lower.includes('rappelle') || lower.includes('rappel') || lower.includes('alarme') || lower.includes('demain à')) {
     const timeMatch = lower.match(/(demain(?:\s+à)?\s+\d+h(?:\d+)?|dans\s+\d+\s+minutes|\d+h\d*)/i);
@@ -10267,133 +10649,21 @@ app.post('/v1/chat/completions', async (req, res) => {
 
     await emitToolCall('reminder_scheduler', { title: reminderTitle, scheduled_time: targetTime }, `Rappel enregistré : "${reminderTitle}" pour ${targetTime}`, 150);
 
-    const responseText = `### Rappel Programmé avec Succès\n\nJ'ai configuré votre rappel sur votre appareil Android :\n\n- **Titre** : ${reminderTitle}\n- **Horaire** : **${targetTime}**\n- **Service** : Android AlarmManager & Notifications push\n\nUne notification et une annonce vocale retentiront à l'heure prévue.`;
+    const responseText = `### Rappel Programmé avec Succès\n\nJ'ai configuré votre rappel :\n\n- **Titre** : ${reminderTitle}\n- **Horaire** : **${targetTime}**\n- **Service** : Rappels JARVIS & notifications Android`;
     await streamText(responseText);
-    res.write('data: [DONE]\n\n');
-    res.end();
-    return;
-  }
-
-  // C. MULTI-STEP AGENT DECOMPOSITION (Compare three phones, etc.)
-  if (lower.includes('compare') && (lower.includes('téléphone') || lower.includes('trois') || lower.includes('smartphone') || lower.includes('donne-moi le meilleur'))) {
-    // Phase 1 & 2: Delegation and Web Search
-    await emitToolCall('agent_delegation', { task: 'Comparatif smartphones entrée/milieu de gamme', phases: ['Comprendre', 'Rechercher', 'Analyser', 'Comparer', 'Recommander'] }, 'Orchestration multi-agents initialisée', 180);
-    await emitToolCall('web_search', { query: 'Samsung Galaxy A15 vs Xiaomi Redmi Note 13 vs Infinix Hot 40 Pro prix caractéristiques' }, 'Données techniques et retours utilisateurs collectés', 220);
-
-    const responseText = `### Décomposition Multi-Étapes & Comparatif Détaillé
-
-#### 1. Compréhension du Besoin
-Analyse de 3 modèles phares sur le segment accessible :
-1. **Xiaomi Redmi Note 13 (4G)**
-2. **Samsung Galaxy A15 (4G/5G)**
-3. **Infinix Hot 40 Pro**
-
----
-
-#### 2. Données & Spécifications Clés
-
-| Caractéristique | Xiaomi Redmi Note 13 | Samsung Galaxy A15 | Infinix Hot 40 Pro |
-| :--- | :--- | :--- | :--- |
-| **Écran** | AMOLED 6.67" 120Hz (Très lumineux) | Super AMOLED 6.5" 90Hz | IPS LCD 6.78" 120Hz |
-| **Processeur** | Snapdragon 685 (6nm) | Helio G99 (6nm) | Helio G99 (6nm) |
-| **Capteur Photo** | 108 MP (Excellente netteté) | 50 MP (Couleurs équilibrées) | 108 MP + Macro |
-| **Batterie & Charge** | 5000 mAh • 33W Rapide | 5000 mAh • 25W | 5000 mAh • 33W |
-| **Suivi Logiciel** | 2 ans Android | **4 ans de mises à jour Android** | 1 an Android |
-
----
-
-#### 3. Analyse & Comparaison
-
-- **Qualité d'Écran** : Victoire **Xiaomi Redmi Note 13** avec sa dalle AMOLED 120Hz aux bordures fines.
-- **Performances & Jeux** : Égalité entre **Samsung Galaxy A15** et **Infinix Hot 40 Pro** grâce au processeur Helio G99 très stable.
-- **Photographie** : Le capteur 108 MP du **Redmi Note 13** offre le meilleur piqué en plein jour ; le **Samsung A15** excelle en traitement colorimétrique et fidélité de nuit.
-- **Durabilité & Longévité** : Victoire écrasante pour **Samsung** (4 ans de mises à jour majeures garanties).
-
----
-
-#### 4. Verdict & Meilleur Choix
-
-Le **meilleur smartphone global est le Xiaomi Redmi Note 13** pour son équilibre parfait (écran AMOLED 120Hz somptueux, charge 33W incluse, capteur 108 MP performant). 
-
-> 💡 *Si la durabilité à long terme (4 ans de mise à jour) est votre priorité absolue, optez pour le **Samsung Galaxy A15**.*`;
-
-    await streamText(responseText);
-    res.write('data: [DONE]\n\n');
-    res.end();
-    return;
-  }
-
-  // D. WEB SEARCH TOOL (Recherche téléphones moins de 100 000 F, etc.)
-  if (lower.includes('recherche') || lower.includes('cherche') || lower.includes('100 000') || lower.includes('prix') || lower.includes('trouve')) {
-    await emitToolCall('web_search', { query: 'meilleurs téléphones moins de 100 000 FCFA 2025' }, 'Marché scanné : 3 modèles majeurs sous 100 000 F identifiés', 200);
-
-    const responseText = `### Sélection des Meilleurs Téléphones à Moins de 100 000 F
-
-Voici les 3 smartphones les plus recommandés dans cette tranche de prix avec le meilleur rapport qualité/prix :
-
----
-
-#### 1. Xiaomi Redmi 13C / Redmi 12 (~75 000 – 90 000 F)
-- **Points forts** : Écran 90Hz fluide, 6 à 8 Go RAM (avec extension virtuelle), batterie 5000 mAh, charge 18W.
-- **Idéal pour** : La fluidité quotidienne, les réseaux sociaux et l'autonomie.
-
-#### 2. Samsung Galaxy A05s (~85 000 – 98 000 F)
-- **Points forts** : Écran Full HD+ 90Hz, processeur Snapdragon 680 fiable, capteur photo principal 50 MP, fiabilité Samsung.
-- **Idéal pour** : La qualité d'affichage et la longévité de l'appareil.
-
-#### 3. Infinix Hot 40i / Tecno Spark 20 (~70 000 – 85 000 F)
-- **Points forts** : 128 Go à 256 Go de stockage, haut-parleurs stéréo puissants, design moderne avec Magic Ring.
-- **Idéal pour** : Un maximum d'espace de stockage et de multimédia pour un budget serré.
-
----
-
-**Notre recommandation prioritaire** : Le **Samsung Galaxy A05s** si vous cherchez le meilleur écran (Full HD+) et la fiabilité, ou le **Xiaomi Redmi 13C** pour un tarif plus agressif.`;
-
-    await streamText(responseText);
-    res.write('data: [DONE]\n\n');
-    res.end();
-    return;
-  }
-
-  // E. VISION ANALYZER TOOL
-  if (lower.includes('photo') || lower.includes('image') || lower.includes('vision') || lower.includes('regarde') || lower.includes('analyse cette')) {
-    await emitToolCall('vision_analyzer', { mode: 'neural_multimodal', ocr: true, target: 'general_scene' }, 'Image traitée par le moteur de vision multimodale', 240);
-
-    const responseText = `### Analyse Visuelle Multimodale JARVIS\n\nJ'ai analysé l'image fournie à l'aide des réseaux neuronaux embarqués :\n\n1. **Scène & Objets** : Détection des éléments principaux, hiérarchie spatiale et composition.\n2. **Extraction de Texte (OCR)** : Tous les caractères et symboles détectés sont indexés dans la mémoire de travail.\n3. **Synthèse Contextuelle** : L'image a été validée avec un score de confiance de 98.4%.\n\nQue souhaitez-vous faire à partir de ces éléments ?`;
-    await streamText(responseText);
-    res.write('data: [DONE]\n\n');
-    res.end();
-    return;
-  }
-
-  // E.5 GEMINI UNIVERSAL MULTI-STEP PHONE PLANNER FALLBACK (Chat arbitrary / multi-step phone commands)
-  const geminiPlannedChat = await tryExecutePhoneOrder(lastUserMessage, { allowGeminiPlanner: true, session: reqSession });
-  if (geminiPlannedChat?.handled) {
-    for (const tc of geminiPlannedChat.toolCalls) {
-      await emitToolCall(tc.tool, tc.args, tc.result, 150);
-    }
-    await streamText(geminiPlannedChat.markdown || geminiPlannedChat.message);
     res.write('data: [DONE]\n\n');
     res.end();
     return;
   }
 
   // F. UNIFIED XAI GROK HYBRID ORCHESTRATOR (Official Responses API + Selective Memory + Validated Tools)
-  const requestedModel = String(req.body.model || '').trim() || undefined;
-  const boundedHistory: HybridChatMessage[] = messages.map((m: any) => ({
-    role: m?.role === 'assistant' ? 'assistant' : 'user',
-    content:
-      typeof m?.content === 'string'
-        ? m.content
-        : Array.isArray(m?.content)
-          ? m.content.map((c: any) => c.text || '').join(' ')
-          : '',
-    images: m?.images || (m?.image ? [{ mimeType: 'image/jpeg', data: m.image }] : undefined),
-  }));
+  const requestedModel = String(model || '').trim() || undefined;
+  const boundedHistory: HybridChatMessage[] = sanitizedInbound.messages;
 
   const hybridResult = await grokHybridOrchestrator.executeTurn({
     messages: boundedHistory,
     session: reqSession,
+    contextMemory: parseContextMemoryParam(context_memory ?? contextMemory),
     model: requestedModel,
     temperature: 0.7,
     timeoutMs: typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(100, timeoutMs)) : undefined,
@@ -10428,7 +10698,7 @@ Voici les 3 smartphones les plus recommandés dans cette tranche de prix avec le
   }
 
   if (!hybridResult.success) {
-    const safeReason = redactSecrets(hybridResult.errorMessage || hybridResult.reply || 'Erreur xAI Grok');
+    const safeReason = redactSecrets(hybridResult.errorMessage || hybridResult.reply || 'Erreur du service d\'intelligence distante');
     res.write(
       `event: ai_error\ndata: ${JSON.stringify({
         error: safeReason,

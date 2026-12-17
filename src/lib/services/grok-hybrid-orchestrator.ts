@@ -45,8 +45,11 @@ export const MAX_HYBRID_HISTORY_CHARS = 64_000;
 export const MAX_TOOL_ORCHESTRATION_ROUNDS = 4;
 
 export interface HybridChatMessage {
-  role: 'user' | 'assistant' | 'system';
+  role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
+  name?: string;
+  toolCallId?: string;
+  toolCalls?: Array<{ callId: string; name: string; arguments: string }>;
   images?: Array<{ mimeType: string; data: string }>;
 }
 
@@ -111,6 +114,7 @@ export interface HybridExecutionResult {
 export interface HybridExecutionOptions {
   messages: HybridChatMessage[];
   session?: SessionScopedState;
+  contextMemory?: string[];
   model?: string;
   temperature?: number;
   timeoutMs?: number;
@@ -302,16 +306,36 @@ function isStandaloneLocalAndroidCommand(query: string): boolean {
 
 export function sanitizeAndBoundHistory(
   rawMessages: HybridChatMessage[],
-): { messages: HybridChatMessage[]; totalChars: number; truncated: boolean } {
+): {
+  messages: HybridChatMessage[];
+  totalChars: number;
+  truncated: boolean;
+  ignoredSystemMessages: number;
+} {
   const normalized: HybridChatMessage[] = [];
+  let ignoredSystemMessages = 0;
+
   for (const m of rawMessages) {
     if (!m || typeof m !== 'object') continue;
-    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    // Strip untrusted client system/developer prompt injections: system instructions stay server-authoritative.
+    if (m.role === 'system') {
+      ignoredSystemMessages += 1;
+      continue;
+    }
+    if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'tool') continue;
+
     const text = typeof m.content === 'string' ? m.content.trim() : '';
-    if (!text && (!m.images || m.images.length === 0)) continue;
+    const hasToolCalls = m.role === 'assistant' && Array.isArray(m.toolCalls) && m.toolCalls.length > 0;
+    if (!text && (!m.images || m.images.length === 0) && !hasToolCalls) continue;
+
     normalized.push({
       role: m.role,
       content: text.slice(0, 16_000),
+      ...(typeof m.name === 'string' && m.name.trim() ? { name: m.name.trim().slice(0, 64) } : {}),
+      ...(typeof m.toolCallId === 'string' && m.toolCallId.trim()
+        ? { toolCallId: m.toolCallId.trim().slice(0, 128) }
+        : {}),
+      ...(hasToolCalls ? { toolCalls: m.toolCalls } : {}),
       ...(m.images && m.images.length > 0 ? { images: m.images } : {}),
     });
   }
@@ -340,6 +364,7 @@ export function sanitizeAndBoundHistory(
     messages: keptReversed.reverse(),
     totalChars,
     truncated,
+    ignoredSystemMessages,
   };
 }
 
@@ -351,6 +376,7 @@ export async function buildSelectiveMemoryContext(
   query: string,
   session?: SessionScopedState,
   maxItems = 3,
+  externalMemoryHints?: string[],
 ): Promise<{ contextBlock: string; injectedCount: number; snippets: string[] }> {
   const cleanQuery = query.trim();
   const snippets: string[] = [];
@@ -359,6 +385,17 @@ export async function buildSelectiveMemoryContext(
   if (session?.userCustomName?.trim()) {
     snippets.push(`Nom de l'utilisateur : ${session.userCustomName.trim()}`);
     seen.add(snippets[0].toLowerCase());
+  }
+
+  if (Array.isArray(externalMemoryHints) && (!session || session.memorySystemEnabled !== false)) {
+    for (const rawHint of externalMemoryHints) {
+      if (snippets.length >= maxItems) break;
+      if (typeof rawHint !== 'string') continue;
+      const hint = redactSecrets(rawHint.trim()).slice(0, 220);
+      if (!hint || seen.has(hint.toLowerCase())) continue;
+      seen.add(hint.toLowerCase());
+      snippets.push(`(android_local) ${hint}`);
+    }
   }
 
   if (cleanQuery && (!session || session.memorySystemEnabled !== false)) {
@@ -1116,7 +1153,12 @@ export class GrokHybridOrchestrator {
     }
 
     // Selective memory retrieval (never dumps full memory)
-    const memoryContext = await buildSelectiveMemoryContext(lastUserMessage, options.session, 3);
+    const memoryContext = await buildSelectiveMemoryContext(
+      lastUserMessage,
+      options.session,
+      3,
+      options.contextMemory,
+    );
     const displayName = options.session?.userCustomName?.trim()
       ? `Monsieur ${options.session.userCustomName.trim()}`
       : 'Monsieur';
@@ -1271,7 +1313,7 @@ export class GrokHybridOrchestrator {
           : new GrokApiError(
               'UPSTREAM_SERVER_ERROR',
               502,
-              formatSafeErrorMessage(err, 'Erreur lors de la communication avec xAI Grok.'),
+              formatSafeErrorMessage(err, 'Erreur lors de la communication avec le service d’intelligence distante.'),
               true,
             );
 

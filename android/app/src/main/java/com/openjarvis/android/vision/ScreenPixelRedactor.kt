@@ -77,6 +77,78 @@ object ScreenPixelRedactor {
     }
 
     /**
+     * Computes deterministic pixel coordinates to verify inside a clamped bitmap region:
+     * all 4 corners, exact center, plus up to a 5x5 interior grid so partial/corner tampering fails closed.
+     */
+    fun computeVerificationSamplePoints(
+        bounds: UiBounds,
+        imageWidth: Int,
+        imageHeight: Int
+    ): List<Pair<Int, Int>> {
+        if (imageWidth <= 0 || imageHeight <= 0) return emptyList()
+        val left = bounds.left.coerceIn(0, imageWidth - 1)
+        val top = bounds.top.coerceIn(0, imageHeight - 1)
+        val rightInclusive = (bounds.right - 1).coerceIn(left, imageWidth - 1)
+        val bottomInclusive = (bounds.bottom - 1).coerceIn(top, imageHeight - 1)
+        val midX = (left + rightInclusive) / 2
+        val midY = (top + bottomInclusive) / 2
+
+        val points = linkedSetOf(
+            left to top,
+            rightInclusive to top,
+            left to bottomInclusive,
+            rightInclusive to bottomInclusive,
+            midX to midY
+        )
+
+        val steps = 4
+        for (iy in 0..steps) {
+            val y = top + ((bottomInclusive - top) * iy) / steps
+            for (ix in 0..steps) {
+                val x = left + ((rightInclusive - left) * ix) / steps
+                points.add(x to y)
+            }
+        }
+        return points.toList()
+    }
+
+    /**
+     * Pure-JVM helper verifying that every sampled point inside every redacted region in an ARGB pixel
+     * buffer is solid opaque black (0xFF000000).
+     */
+    fun verifyArgbBufferRegionsMasked(
+        argbPixels: IntArray,
+        imageWidth: Int,
+        imageHeight: Int,
+        regions: List<UiBounds>
+    ): Boolean {
+        if (imageWidth <= 0 || imageHeight <= 0 || argbPixels.size < imageWidth * imageHeight || regions.isEmpty()) {
+            return false
+        }
+        for (r in regions) {
+            if (r.right <= 0 || r.bottom <= 0 || r.left >= imageWidth || r.top >= imageHeight) {
+                return false
+            }
+            if (r.right <= r.left || r.bottom <= r.top) {
+                return false
+            }
+            val samples = computeVerificationSamplePoints(r, imageWidth, imageHeight)
+            if (samples.isEmpty()) return false
+            for ((sx, sy) in samples) {
+                val pixel = argbPixels[sy * imageWidth + sx]
+                val alpha = (pixel ushr 24) and 0xFF
+                val red = (pixel ushr 16) and 0xFF
+                val green = (pixel ushr 8) and 0xFF
+                val blue = pixel and 0xFF
+                if (alpha != 255 || red != 0 || green != 0 || blue != 0) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /**
      * Stage 3: Overwrites all localized sensitive bounding boxes on a fresh mutable Bitmap copy
      * using solid opaque black pixels (irreversible redaction). Never mutates or returns the raw
      * unmasked bitmap if redaction fails.
@@ -95,12 +167,28 @@ object ScreenPixelRedactor {
         }
 
         val unlocalized = matches
-            .filter { it.bounds == null || it.bounds.right <= it.bounds.left || it.bounds.bottom <= it.bounds.top }
+            .filter { bMatch ->
+                val b = bMatch.bounds
+                b == null ||
+                    b.right <= b.left ||
+                    b.bottom <= b.top ||
+                    b.right <= 0 ||
+                    b.bottom <= 0 ||
+                    b.left >= source.width ||
+                    b.top >= source.height
+            }
             .map { it.category }
             .distinct()
 
         val validBounds = matches.mapNotNull { it.bounds }
-            .filter { it.right > it.left && it.bottom > it.top }
+            .filter {
+                it.right > it.left &&
+                    it.bottom > it.top &&
+                    it.right > 0 &&
+                    it.bottom > 0 &&
+                    it.left < source.width &&
+                    it.top < source.height
+            }
 
         if (unlocalized.isNotEmpty()) {
             return PixelRedactionResult(
@@ -148,18 +236,27 @@ object ScreenPixelRedactor {
                 drawnRects.add(UiBounds(left, top, right, bottom))
             }
 
-            // Stage 4 pixel verification: ensure every masked region center pixel is opaque black
+            // Stage 4 pixel verification: verify corners, center, and interior grid of every masked region
             for (r in drawnRects) {
-                val cx = ((r.left + r.right) / 2).coerceIn(0, workingCopy.width - 1)
-                val cy = ((r.top + r.bottom) / 2).coerceIn(0, workingCopy.height - 1)
-                val pixel = workingCopy.getPixel(cx, cy)
-                if (Color.alpha(pixel) != 255 || Color.red(pixel) != 0 || Color.green(pixel) != 0 || Color.blue(pixel) != 0) {
+                val samples = computeVerificationSamplePoints(r, workingCopy.width, workingCopy.height)
+                if (samples.isEmpty()) {
                     workingCopy.recycle()
                     return PixelRedactionResult(
                         sanitizedBitmap = null,
                         allSensitivePixelsMasked = false,
-                        failureReason = "Échec de vérification du masquage des pixels."
+                        failureReason = "Région de masquage invalide lors de la vérification."
                     )
+                }
+                for ((sx, sy) in samples) {
+                    val pixel = workingCopy.getPixel(sx, sy)
+                    if (Color.alpha(pixel) != 255 || Color.red(pixel) != 0 || Color.green(pixel) != 0 || Color.blue(pixel) != 0) {
+                        workingCopy.recycle()
+                        return PixelRedactionResult(
+                            sanitizedBitmap = null,
+                            allSensitivePixelsMasked = false,
+                            failureReason = "Échec de vérification du masquage des pixels."
+                        )
+                    }
                 }
             }
 

@@ -1,7 +1,10 @@
 package com.openjarvis.android.ui.screens.main
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
+import com.openjarvis.android.MainActivity
 import com.openjarvis.android.navigation.Screen
+import com.openjarvis.android.permissions.PermissionManager
 import com.openjarvis.android.services.VoiceAssistantForegroundService
 import com.openjarvis.android.ui.components.AndroidNotificationsModal
 import com.openjarvis.android.ui.components.AndroidPhoneDialerModal
@@ -168,13 +173,29 @@ fun MainScreen() {
                 },
                 onToggleWakeWord = {
                     val nextEnabled = !config.wakeWordEnabled
-                    configManager.updateConfig(config.copy(wakeWordEnabled = nextEnabled))
                     if (nextEnabled) {
-                        voiceEngine.startBackgroundListening()
-                        if (config.backgroundListening) {
-                            VoiceAssistantForegroundService.start(context)
+                        val activity = context as? MainActivity
+                        val startWakeWord = {
+                            configManager.updateConfig(config.copy(wakeWordEnabled = true))
+                            voiceEngine.startBackgroundListening()
+                            if (config.backgroundListening) {
+                                VoiceAssistantForegroundService.start(context)
+                            }
+                        }
+                        if (activity != null) {
+                            activity.requestRuntimePermissions(PermissionManager.REQUIRED_CORE_PERMISSIONS) { granted ->
+                                val audioOk = granted[Manifest.permission.RECORD_AUDIO] == true
+                                if (audioOk) {
+                                    startWakeWord()
+                                } else {
+                                    configManager.updateConfig(config.copy(wakeWordEnabled = false))
+                                }
+                            }
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startWakeWord()
                         }
                     } else {
+                        configManager.updateConfig(config.copy(wakeWordEnabled = false))
                         voiceEngine.stopBackgroundListening()
                         VoiceAssistantForegroundService.stop(context)
                     }
@@ -183,7 +204,16 @@ fun MainScreen() {
                 onBackToAssistant = { currentScreen = Screen.VoiceHud },
                 onTriggerVoice = {
                     currentScreen = Screen.VoiceHud
-                    voiceEngine.startListeningForCommand()
+                    val activity = context as? MainActivity
+                    if (activity != null) {
+                        activity.requestRuntimePermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+                            if (granted[Manifest.permission.RECORD_AUDIO] == true) {
+                                voiceEngine.startListeningForCommand()
+                            }
+                        }
+                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        voiceEngine.startListeningForCommand()
+                    }
                 }
             )
 

@@ -47,5 +47,11 @@
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
 -keep class org.json.** { *; }
 
+# OpenJarvis Engines, Config, Vision & Device Models
+-keep class com.openjarvis.android.config.** { *; }
+-keep class com.openjarvis.android.core.engine.** { *; }
+-keep class com.openjarvis.android.device.model.** { *; }
+-keep class com.openjarvis.android.vision.** { *; }
+
 # Compose Runtime
 -dontwarn androidx.compose.**

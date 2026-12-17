@@ -75,7 +75,18 @@ class JarvisCommandRouter {
         }
 
         // 4. Volume / Sound
-        if (normalized.contains("volume") || normalized.contains("sonore") || normalized.contains("silencieux") || normalized.contains("coupe le son") || normalized.contains("remets le son")) {
+        if (normalized.contains("volume") ||
+            normalized.contains("sonore") ||
+            normalized.contains("silencieux") ||
+            normalized.contains("coupe le son") ||
+            normalized.contains("remets le son") ||
+            normalized.contains("monte le son") ||
+            normalized.contains("baisse le son") ||
+            normalized.contains("augmente le son") ||
+            normalized.contains("diminue le son") ||
+            normalized.contains("plus fort") ||
+            normalized.contains("moins fort")
+        ) {
             val percentMatch = Regex("(\\d{1,3})\\s*%").find(normalized)
             val percent = percentMatch?.groupValues?.get(1)?.toIntOrNull()
 
@@ -338,14 +349,85 @@ class JarvisCommandRouter {
             )
         }
 
-        // 15B. Direct Spotify / Music Launch ("mets de la musique", "je veux écouter ... sur Spotify", "joue du jazz")
-        val isMediaStop = normalized.contains("pause") || normalized.contains("coupe la musique") || normalized.contains("arrete la musique") || normalized.contains("stop la musique")
-        if (!isMediaStop && !normalized.contains("youtube") && (normalized.contains("spotify") || normalized.contains("musique") || normalized.contains("chanson") || normalized.startsWith("joue ") || normalized.startsWith("ecoute ") || normalized.contains("ecouter de la musique"))) {
+        // 15A. Media Transport Controls (pause, reprendre, suivant, précédent)
+        val isPauseMedia = normalized == "pause" ||
+            normalized.contains("mets en pause") ||
+            normalized.contains("met en pause") ||
+            normalized.contains("mets pause") ||
+            normalized.contains("pause la musique") ||
+            normalized.contains("pause l'audio") ||
+            normalized.contains("arrete la musique") ||
+            normalized.contains("coupe la musique") ||
+            normalized.contains("stop la musique") ||
+            normalized.contains("arrete spotify") ||
+            normalized.contains("coupe spotify")
+        if (isPauseMedia) {
+            return ParsedCommandIntent(
+                actionType = DeviceActionType.MEDIA_CONTROL,
+                securityLevel = ActionSecurityLevel.SAFE_ACTION,
+                primaryParam = "pause"
+            )
+        }
+
+        val isResumeMedia = normalized.contains("reprends la musique") ||
+            normalized.contains("reprends la lecture") ||
+            normalized.contains("relance la musique") ||
+            normalized.contains("reprends l'audio") ||
+            normalized.contains("reprends spotify") ||
+            normalized.contains("remets la musique") ||
+            normalized.contains("continue la musique") ||
+            normalized == "reprends"
+        if (isResumeMedia) {
+            return ParsedCommandIntent(
+                actionType = DeviceActionType.MEDIA_CONTROL,
+                securityLevel = ActionSecurityLevel.SAFE_ACTION,
+                primaryParam = "play"
+            )
+        }
+
+        val isNextTrack = normalized.contains("musique suivante") ||
+            normalized.contains("chanson suivante") ||
+            normalized.contains("morceau suivant") ||
+            normalized.contains("titre suivant") ||
+            normalized.contains("piste suivante") ||
+            normalized.contains("passe la chanson") ||
+            normalized.contains("passe le morceau") ||
+            normalized.contains("passe cette chanson") ||
+            normalized == "suivant" ||
+            normalized == "suivante"
+        if (isNextTrack) {
+            return ParsedCommandIntent(
+                actionType = DeviceActionType.MEDIA_CONTROL,
+                securityLevel = ActionSecurityLevel.SAFE_ACTION,
+                primaryParam = "next"
+            )
+        }
+
+        val isPreviousTrack = normalized.contains("musique precedente") ||
+            normalized.contains("chanson precedente") ||
+            normalized.contains("morceau precedent") ||
+            normalized.contains("titre precedent") ||
+            normalized.contains("piste precedente") ||
+            normalized.contains("reviens a la chanson precedente") ||
+            normalized == "precedent" ||
+            normalized == "precedente"
+        if (isPreviousTrack) {
+            return ParsedCommandIntent(
+                actionType = DeviceActionType.MEDIA_CONTROL,
+                securityLevel = ActionSecurityLevel.SAFE_ACTION,
+                primaryParam = "previous"
+            )
+        }
+
+        // 15B. Direct Spotify / Music Launch ("démarre Spotify", "mets de la musique", "je veux écouter ... sur Spotify", "joue du jazz")
+        if (!normalized.contains("youtube") && (normalized.contains("spotify") || normalized.contains("musique") || normalized.contains("chanson") || normalized.startsWith("joue ") || normalized.startsWith("ecoute ") || normalized.contains("ecouter de la musique"))) {
+            val spotifyToken = Regex("\\bspotify\\b", RegexOption.IGNORE_CASE).find(raw)?.value ?: "Spotify"
             val musicQuery = raw
                 .replace(Regex("^(jarvis|assistant)[\\s,:]*", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("^(je veux|j'aimerais|peux-tu|tu peux|s'il te plait|stp)\\s+", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("^(écouter|ecouter|écoute|ecoute|mets|mettre|joue|jouer|lance|lancer|ouvre|ouvrir)\\s+", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("^(de la musique|la musique|du son|une chanson|un morceau|quelque chose|de l'audio)\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(je veux|j'aimerais|peux-tu|tu peux|s'il te plait|s'il te plaît|stp)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(écouter|ecouter|écoute|ecoute|mets|mettre|joue|jouer|lance|lancer|démarre|demarre|démarrer|demarrer|ouvre|ouvrir|start|open|cherche|recherche)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(l'application|l'app|l'appli|application|app|appli)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^(de la musique|la musique|du son|une chanson|un morceau|quelque chose|de l'audio|des morceaux)\\s*", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\s*(sur|avec|dans)\\s+spotify\\b", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\bspotify\\b", RegexOption.IGNORE_CASE), "")
                 .trim()
@@ -353,7 +435,7 @@ class JarvisCommandRouter {
             return ParsedCommandIntent(
                 actionType = DeviceActionType.OPEN_APP,
                 securityLevel = ActionSecurityLevel.SAFE_ACTION,
-                primaryParam = "spotify",
+                primaryParam = spotifyToken,
                 secondaryParam = musicQuery
             )
         }

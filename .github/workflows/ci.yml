@@ -46,7 +46,7 @@ jobs:
             echo "::error::Forbidden client secret or unsafe HTML pattern found in src/"
             exit 1
           fi
-          if grep -rnE "gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" src/; then
+          if grep -rnE "xai-[a-zA-Z0-9_-]{20,}|gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" src/; then
             echo "::error::Hardcoded provider secret detected in src/"
             exit 1
           fi
@@ -85,6 +85,9 @@ jobs:
       - name: Mandatory Screen Vision privacy & non-transmission tests
         run: bun run test:privacy
 
+      - name: Hybrid AI routing & responses stream tests
+        run: bun run test:grok
+
       - name: Build production web & server bundle
         run: |
           set -euo pipefail
@@ -95,7 +98,7 @@ jobs:
       - name: Static server secret scan
         run: |
           set -euo pipefail
-          if grep -rnE "gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" server.ts src/lib/server/; then
+          if grep -rnE "xai-[a-zA-Z0-9_-]{20,}|gsk_[a-zA-Z0-9_-]{20,}|AIza[a-zA-Z0-9_-]{35}|sk-ant-[a-zA-Z0-9_-]{20,}|sk-or-v1-[a-zA-Z0-9_-]{20,}" server.ts src/lib/server/; then
             echo "::error::Hardcoded provider secret detected in server code"
             exit 1
           fi

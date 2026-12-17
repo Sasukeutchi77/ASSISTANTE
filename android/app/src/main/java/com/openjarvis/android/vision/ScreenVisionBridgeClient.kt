@@ -3,6 +3,7 @@ package com.openjarvis.android.vision
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import com.openjarvis.android.BuildConfig
 import com.openjarvis.android.config.ConfigManager
 import com.openjarvis.android.logging.JarvisLogger
 import com.openjarvis.android.services.JarvisAccessibilityService
@@ -69,7 +70,7 @@ class ScreenVisionBridgeClient(
     }
 
     private fun authConfig(): Pair<String, String>? {
-        val baseUrl = configManager.config.value.lanServerUrl.trim().trimEnd('/')
+        val baseUrl = configManager.getAssistanteBackendUrl().trim().trimEnd('/')
         val token = secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER).trim()
         if (baseUrl.isEmpty() || token.isEmpty()) return null
         if (!isAllowedTransportUrl(baseUrl)) {
@@ -87,7 +88,7 @@ class ScreenVisionBridgeClient(
                 put("deviceId", deviceId())
                 put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
                 put("androidVersion", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                put("appVersion", "1.0.1")
+                put("appVersion", BuildConfig.VERSION_NAME)
                 put("isAccessibilityActive", JarvisAccessibilityService.instance != null)
                 put("capabilities", JSONArray(listOf(
                     "screen_vision",

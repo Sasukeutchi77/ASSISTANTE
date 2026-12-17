@@ -462,6 +462,75 @@ async function main() {
     }
   });
 
+  await test('6. Client pixelRedactionApplied boolean is NEVER trusted on unverified JPEG or corner-tampered PNG', async () => {
+    // Partially masked PNG: center is black, top-left corner inside region is bright red -> MUST re-mask or reject if corrupted
+    const partiallyBlackPng = await makeTestPng(120, 120, [240, 240, 240, 255], {
+      left: 25,
+      top: 25,
+      right: 95,
+      bottom: 55,
+      color: [0, 0, 0, 255],
+    });
+    const decoded = await decodePngToRgba(partiallyBlackPng);
+    // Tamper top-left corner inside sensitive box (20,20..100,60) with unmasked pixel
+    const tamperIdx = (20 * decoded.width + 20) * 4;
+    decoded.rgba[tamperIdx] = 255;
+    decoded.rgba[tamperIdx + 1] = 0;
+    decoded.rgba[tamperIdx + 2] = 0;
+    decoded.rgba[tamperIdx + 3] = 255;
+    const tamperedPng = await encodeRgbaToPngBase64(decoded.width, decoded.height, decoded.rgba);
+
+    const { verifyPngRegionsMasked } = await import('../src/lib/android/screen/screen-pixel-masker.js');
+    const verified = await verifyPngRegionsMasked(tamperedPng, [
+      { category: 'otp_code', bounds: { left: 20, top: 20, right: 100, bottom: 60 }, confidence: 0.9, source: 'ocr_line' },
+    ]);
+    assert.equal(verified, false, 'Corner-tampered PNG must fail Stage 4 verification');
+
+    // Spoofed client flag with JPEG payload containing password MUST fail closed
+    const spoofedJpegAudit = await screenPrivacyManager.auditScreenCapture({
+      activePackage: 'com.example.login',
+      activeAppTitle: 'Connexion',
+      screenText: 'Code OTP : 918273',
+      ocrRegions: [{ text: 'Code OTP : 918273', bounds: { left: 10, top: 20, right: 110, bottom: 50 } }],
+      rawBase64: Buffer.from('not-a-valid-png-jpeg').toString('base64'),
+      mimeType: 'image/jpeg',
+      width: 120,
+      height: 120,
+      isAccessibilityEnabled: true,
+      pixelRedactionApplied: true,
+    });
+    assert.equal(spoofedJpegAudit.pixelRedactionApplied, false);
+    assert.equal(spoofedJpegAudit.sanitizedBase64, undefined);
+    assert.equal(spoofedJpegAudit.transmissionAuth?.allowedRemoteImage, false);
+    assert.equal(spoofedJpegAudit.transmissionAuth?.allowedPreview, false);
+  });
+
+  await test('7. Multiple sensitive secrets on one screen fail closed if any secret lacks bounding-box localization', async () => {
+    const png = await makeTestPng(200, 200);
+    const partialLocalization = await screenPrivacyManager.auditScreenCapture({
+      activePackage: 'com.example.vault',
+      activeAppTitle: 'Notes techniques',
+      screenText: 'Token 1: sk-abcdefghijklmnop123456\nToken 2: sk-zyxwvutsrqponmlk987654',
+      ocrRegions: [
+        {
+          text: 'Token 1: sk-abcdefghijklmnop123456',
+          bounds: { left: 10, top: 20, right: 190, bottom: 50 },
+        },
+      ],
+      rawBase64: png,
+      mimeType: 'image/png',
+      width: 200,
+      height: 200,
+      isAccessibilityEnabled: true,
+    });
+
+    assert.equal(partialLocalization.unlocalizedSensitive, true);
+    assert.equal(partialLocalization.sanitizedBase64, undefined);
+    assert.equal(partialLocalization.transmissionAuth?.allowedRemoteImage, false);
+    assert.equal(partialLocalization.transmissionAuth?.allowedRemoteText, false);
+    assert.equal(partialLocalization.transmissionAuth?.allowedPreview, false);
+  });
+
   console.log(`\nPrivacy summary: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

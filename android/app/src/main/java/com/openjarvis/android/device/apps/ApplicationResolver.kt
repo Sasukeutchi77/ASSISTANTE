@@ -1,11 +1,13 @@
 package com.openjarvis.android.device.apps
 
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
+import android.provider.MediaStore
 import com.openjarvis.android.device.model.ActionResultStatus
 import com.openjarvis.android.device.model.DeviceActionResult
 import com.openjarvis.android.device.model.DeviceActionType
@@ -139,12 +141,24 @@ class ApplicationResolver(private val context: Context) {
 
         if (candidates.isEmpty()) {
             JarvisLogger.w("ApplicationResolver", "No app found for query: '$cleanedQuery'")
+            val isSpotifyQuery = cleanedQuery.equals("spotify", ignoreCase = true)
+            val missingMessage = if (isSpotifyQuery) {
+                "Spotify n'est pas installé sur cet appareil."
+            } else {
+                "Je n'ai pas trouvé d'application correspondant à \"$cleanedQuery\" sur cet appareil."
+            }
             return DeviceActionResult(
                 status = ActionResultStatus.NOT_SUPPORTED,
-                spokenMessage = "Je n'ai pas trouvé d'application correspondant à \"$cleanedQuery\" sur cet appareil.",
+                spokenMessage = missingMessage,
                 actionType = DeviceActionType.OPEN_APP,
-                details = mapOf("query" to cleanedQuery),
-                error = "App not found"
+                details = buildMap {
+                    put("query", cleanedQuery)
+                    if (isSpotifyQuery) {
+                        put("packageName", "com.spotify.music")
+                        put("missingApp", true)
+                    }
+                },
+                error = if (isSpotifyQuery) "Spotify is not installed" else "App not found"
             )
         }
 
@@ -161,7 +175,36 @@ class ApplicationResolver(private val context: Context) {
         val targetApp = candidates.first()
         val pm = context.packageManager
 
+        var spotifySearchFallbackNotice = false
         if (targetApp.packageName == "com.spotify.music" && mediaSearchQuery.isNotBlank()) {
+            // 1. Try standard Android voice assistant media play intent on Spotify
+            try {
+                val playIntent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                    setPackage("com.spotify.music")
+                    putExtra(SearchManager.QUERY, mediaSearchQuery)
+                    putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                }
+                if (pm.resolveActivity(playIntent, 0) != null) {
+                    context.startActivity(playIntent)
+                    JarvisLogger.i("ApplicationResolver", "Sent MEDIA_PLAY_FROM_SEARCH to Spotify for '$mediaSearchQuery'")
+                    return DeviceActionResult(
+                        status = ActionResultStatus.SUCCESS,
+                        spokenMessage = "J'ai transmis la demande de lecture « $mediaSearchQuery » à Spotify.",
+                        actionType = DeviceActionType.OPEN_APP,
+                        details = mapOf(
+                            "appName" to targetApp.label,
+                            "packageName" to targetApp.packageName,
+                            "searchQuery" to mediaSearchQuery,
+                            "launchMode" to "media_play_from_search"
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                JarvisLogger.w("ApplicationResolver", "MEDIA_PLAY_FROM_SEARCH for Spotify failed, falling back to spotify:search", e)
+            }
+
+            // 2. Fallback to Spotify search deep link (honest message: opens search, never claims audio is guaranteed playing)
             try {
                 val spotifyIntent = Intent(
                     Intent.ACTION_VIEW,
@@ -174,15 +217,17 @@ class ApplicationResolver(private val context: Context) {
                 JarvisLogger.i("ApplicationResolver", "Opened Spotify search for '$mediaSearchQuery'")
                 return DeviceActionResult(
                     status = ActionResultStatus.SUCCESS,
-                    spokenMessage = "J'ouvre Spotify pour écouter $mediaSearchQuery.",
+                    spokenMessage = "J'ai ouvert la recherche Spotify pour « $mediaSearchQuery ». Sélectionnez le titre si la lecture ne démarre pas automatiquement.",
                     actionType = DeviceActionType.OPEN_APP,
                     details = mapOf(
                         "appName" to targetApp.label,
                         "packageName" to targetApp.packageName,
-                        "searchQuery" to mediaSearchQuery
+                        "searchQuery" to mediaSearchQuery,
+                        "launchMode" to "spotify_search"
                     )
                 )
             } catch (e: Exception) {
+                spotifySearchFallbackNotice = true
                 JarvisLogger.w("ApplicationResolver", "Spotify deep-link failed, falling back to app launch", e)
             }
         }
@@ -203,9 +248,14 @@ class ApplicationResolver(private val context: Context) {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             context.startActivity(launchIntent)
             JarvisLogger.i("ApplicationResolver", "Successfully launched ${targetApp.label} (${targetApp.packageName})")
+            val launchSpoken = if (spotifySearchFallbackNotice && mediaSearchQuery.isNotBlank()) {
+                "J'ai ouvert ${targetApp.label}, mais la recherche directe pour « $mediaSearchQuery » n'a pas pu être lancée."
+            } else {
+                "J'ouvre ${targetApp.label}."
+            }
             DeviceActionResult(
                 status = ActionResultStatus.SUCCESS,
-                spokenMessage = "J'ouvre ${targetApp.label}.",
+                spokenMessage = launchSpoken,
                 actionType = DeviceActionType.OPEN_APP,
                 details = mapOf(
                     "appName" to targetApp.label,

@@ -960,4 +960,50 @@ class ScreenVisionUnitTest {
         )
         assertTrue(openOk)
     }
+
+    @Test
+    fun pixelRedactorMultiPointVerificationDetectsTamperedCornersAndOutOfBounds() {
+        val width = 100
+        val height = 100
+        val opaqueBlack = 0xFF000000.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        val translucentBlack = 0x80000000.toInt()
+
+        val region = UiBounds(left = 10, top = 20, right = 60, bottom = 50)
+        val samples = ScreenPixelRedactor.computeVerificationSamplePoints(region, width, height)
+        assertTrue(samples.contains(10 to 20)) // top-left corner
+        assertTrue(samples.contains(59 to 20)) // top-right corner
+        assertTrue(samples.contains(10 to 49)) // bottom-left corner
+        assertTrue(samples.contains(59 to 49)) // bottom-right corner
+        assertTrue(samples.contains(34 to 34)) // interior center
+
+        // 1. Fully opaque black box passes verification
+        val validPixels = IntArray(width * height) { white }
+        for (y in region.top until region.bottom) {
+            for (x in region.left until region.right) {
+                validPixels[y * width + x] = opaqueBlack
+            }
+        }
+        assertTrue(ScreenPixelRedactor.verifyArgbBufferRegionsMasked(validPixels, width, height, listOf(region)))
+
+        // 2. Corner left unmasked fails closed even when center is black
+        val cornerTampered = validPixels.copyOf()
+        cornerTampered[region.top * width + (region.right - 1)] = white
+        assertFalse(ScreenPixelRedactor.verifyArgbBufferRegionsMasked(cornerTampered, width, height, listOf(region)))
+
+        // 3. Semi-transparent mask fails closed
+        val semiTransparent = validPixels.copyOf()
+        semiTransparent[34 * width + 34] = translucentBlack
+        assertFalse(ScreenPixelRedactor.verifyArgbBufferRegionsMasked(semiTransparent, width, height, listOf(region)))
+
+        // 4. Completely out-of-bounds region fails closed
+        assertFalse(
+            ScreenPixelRedactor.verifyArgbBufferRegionsMasked(
+                validPixels,
+                width,
+                height,
+                listOf(UiBounds(120, 20, 180, 50))
+            )
+        )
+    }
 }
