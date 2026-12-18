@@ -14,21 +14,44 @@ interface JarvisHologramCanvasProps {
   onCoreClick?: () => void;
 }
 
-// 3D Particle Model in Polar / Cartesian Coordinates
 interface HologramParticle {
-  // Base spherical coordinates
-  theta: number; // Longitude [0, 2PI]
-  phi: number;   // Latitude [-PI/2, PI/2]
-  radius: number;// Distance from core center
+  theta: number;
+  phi: number;
   baseRadius: number;
+  radius: number;
   speedTheta: number;
   speedPhi: number;
   size: number;
   alpha: number;
   pulsePhase: number;
-  // Dynamic offset during apparition / thinking / speaking
-  liftY: number; // for beam launch
-  colorType: 'cyan' | 'blue' | 'bright' | 'white';
+  liftY: number;
+  colorType: 'cyan' | 'indigo' | 'bright' | 'white';
+}
+
+interface ProjectedPt {
+  px: number;
+  py: number;
+  pz: number;
+  prevPx: number;
+  prevPy: number;
+  scale: number;
+  size: number;
+  alpha: number;
+  colorType: 'cyan' | 'indigo' | 'bright' | 'white';
+  isPeak: boolean;
+}
+
+interface RingPt {
+  px: number;
+  py: number;
+  pz: number;
+}
+
+interface BeamMote {
+  phase: number;
+  offsetFrac: number;
+  speed: number;
+  size: number;
 }
 
 export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
@@ -45,10 +68,8 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Engine telemetry state
   const [telemetry, setTelemetry] = useState<HologramVisualTelemetry>(() => hologramEngine.telemetry);
 
-  // Sync with engine
   useEffect(() => {
     const unsub = hologramEngine.subscribe((newTelem) => {
       setTelemetry(newTelem);
@@ -56,7 +77,6 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
     return unsub;
   }, []);
 
-  // Update engine properties when props change
   useEffect(() => {
     if (state && state !== hologramEngine.state) {
       hologramEngine.setState(state);
@@ -75,7 +95,6 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
     hologramEngine.setEcoMode(ecoMode);
   }, [ecoMode]);
 
-  // Main Canvas Rendering Engine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -83,57 +102,90 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
     let animationFrameId: number;
     let lastTime = performance.now();
     let frameCount = 0;
     let lastFpsUpdateTime = performance.now();
 
-    // 3D Matrix & Rotation angles
     let angleY = 0;
-    let angleX = 0.22; // slight downward viewing pitch for 3D depth
+    const angleX = 0.24;
     let angleZ = 0;
-
-    // Pulse & Wave clock
     let globalTime = 0;
 
-    // Initialize 3D particle cloud
+    // 3D Fibonacci Particle Shell (pre-allocated)
+    const MAX_PARTICLES = 240;
     const particles: HologramParticle[] = [];
-    const MAX_PARTICLES = 300;
+    const projectedList: ProjectedPt[] = [];
 
     for (let i = 0; i < MAX_PARTICLES; i++) {
-      // Golden spiral distribution on sphere for uniform aesthetic coverage
       const phi = Math.acos(1 - (2 * (i + 0.5)) / MAX_PARTICLES) - Math.PI / 2;
       const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-      const baseRadius = 85 + (Math.random() * 25 - 12);
-
-      const colorTypes: ('cyan' | 'blue' | 'bright' | 'white')[] = ['cyan', 'cyan', 'blue', 'bright', 'white'];
-      const colorType = colorTypes[Math.floor(Math.random() * colorTypes.length)];
+      const baseRadius = 84 + (Math.random() * 26 - 13);
+      const roll = i % 7;
+      const colorType: HologramParticle['colorType'] =
+        roll === 0 ? 'white' : roll === 1 || roll === 2 ? 'bright' : roll === 3 ? 'indigo' : 'cyan';
 
       particles.push({
         theta,
         phi,
-        radius: baseRadius,
         baseRadius,
-        speedTheta: (Math.random() * 0.008 + 0.003) * (Math.random() > 0.5 ? 1 : -1),
-        speedPhi: (Math.random() * 0.004 + 0.001) * (Math.random() > 0.5 ? 1 : -1),
-        size: Math.random() * 2.4 + 1.2,
-        alpha: Math.random() * 0.6 + 0.35,
-        pulsePhase: Math.random() * Math.PI * 2,
-        liftY: Math.random() * 200,
+        radius: baseRadius,
+        speedTheta: (0.003 + (i % 5) * 0.0014) * (i % 2 === 0 ? 1 : -1),
+        speedPhi: (0.0012 + (i % 4) * 0.0008) * (i % 3 === 0 ? 1 : -1),
+        size: 1.15 + (i % 4) * 0.48,
+        alpha: 0.38 + (i % 5) * 0.11,
+        pulsePhase: (i * 0.6180339887) % (Math.PI * 2),
+        liftY: (i * 17) % 180,
         colorType,
+      });
+
+      projectedList.push({
+        px: 0,
+        py: 0,
+        pz: 0,
+        prevPx: 0,
+        prevPy: 0,
+        scale: 1,
+        size: 1.5,
+        alpha: 0.6,
+        colorType,
+        isPeak: false,
       });
     }
 
-    // Resize Handler
+    // Pre-allocated Beam Motes
+    const beamMotes: BeamMote[] = Array.from({ length: 18 }, (_, i) => ({
+      phase: i / 18,
+      offsetFrac: ((i * 0.381966) % 1) * 2 - 1,
+      speed: 0.24 + (i % 5) * 0.06,
+      size: 1.0 + (i % 3) * 0.5,
+    }));
+
+    // Pre-allocated Ring Coordinate Buffers (up to 64 segments)
+    const RING_MAX_SEG = 64;
+    const eqRingPts: RingPt[] = Array.from({ length: RING_MAX_SEG + 1 }, () => ({ px: 0, py: 0, pz: 0 }));
+    const gyroRing1Pts: RingPt[] = Array.from({ length: RING_MAX_SEG + 1 }, () => ({ px: 0, py: 0, pz: 0 }));
+    const gyroRing2Pts: RingPt[] = Array.from({ length: RING_MAX_SEG + 1 }, () => ({ px: 0, py: 0, pz: 0 }));
+    const sortedIndices: number[] = Array.from({ length: MAX_PARTICLES }, (_, i) => i);
+
+    let logicalW = width || 340;
+    let logicalH = height || 400;
+
     const handleResize = () => {
       if (!containerRef.current || !canvas) return;
       const rect = containerRef.current.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2); // Cap at 2x for Android performance
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = width || rect.width || 340;
-      const h = height || rect.height || 420;
+      const h = height || rect.height || 400;
+      logicalW = w;
+      logicalH = h;
 
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -143,15 +195,65 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
     const resizeObserver = new ResizeObserver(handleResize);
     if (containerRef.current) resizeObserver.observe(containerRef.current);
 
-    // ----------------------------------------------------
-    // ANIMATION RENDER LOOP (60 FPS OPTIMIZED)
-    // ----------------------------------------------------
+    const rgbaForType = (type: HologramParticle['colorType'], alpha: number, alertMode: boolean) => {
+      if (alertMode) {
+        if (type === 'white') return `rgba(254, 226, 226, ${alpha})`;
+        if (type === 'bright') return `rgba(251, 146, 60, ${alpha})`;
+        return `rgba(248, 113, 113, ${alpha})`;
+      }
+      switch (type) {
+        case 'white':
+          return `rgba(224, 242, 254, ${alpha})`;
+        case 'bright':
+          return `rgba(56, 189, 248, ${alpha})`;
+        case 'indigo':
+          return `rgba(99, 102, 241, ${alpha})`;
+        case 'cyan':
+        default:
+          return `rgba(6, 182, 212, ${alpha})`;
+      }
+    };
+
+    const drawSplitRing = (
+      pts: RingPt[],
+      segCount: number,
+      drawFrontHalf: boolean,
+      strokeStyle: string,
+      lineWidth: number,
+      dash?: number[]
+    ) => {
+      ctx.save();
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      if (dash) ctx.setLineDash(dash);
+
+      let drawing = false;
+      ctx.beginPath();
+      for (let i = 0; i <= segCount; i++) {
+        const pt = pts[i];
+        const isFront = pt.pz >= 0;
+        if (isFront === drawFrontHalf) {
+          if (!drawing) {
+            ctx.moveTo(pt.px, pt.py);
+            drawing = true;
+          } else {
+            ctx.lineTo(pt.px, pt.py);
+          }
+        } else {
+          drawing = false;
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
     const render = (currentTime: number) => {
-      const delta = Math.min((currentTime - lastTime) / 1000, 0.1);
+      const rawDelta = Math.min((currentTime - lastTime) / 1000, 0.08);
+      const delta = prefersReducedMotion ? rawDelta * 0.25 : rawDelta;
       lastTime = currentTime;
       globalTime += delta;
 
-      // Calculate Real-time FPS & report to engine for mobile auto-degradation
       frameCount++;
       if (currentTime - lastFpsUpdateTime > 800) {
         const currentFps = (frameCount * 1000) / (currentTime - lastFpsUpdateTime);
@@ -160,28 +262,27 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
         lastFpsUpdateTime = currentTime;
       }
 
-      // Telemetry readings
       const curTelem = hologramEngine.telemetry;
       const curState = curTelem.state;
       const curAudio = curTelem.audioLevel;
+      const normAudio = Math.min(1, Math.max(0, curAudio / 100));
       const curIntensity = curTelem.intensity;
       const beamHeight = curTelem.beamHeight;
       const condensation = curTelem.coreCondensation;
+      const glitch = curTelem.glitchFactor || 0;
+      const isAlertPulse = glitch > 0.2;
       const isDegraded = curTelem.autoDegraded || ecoMode;
 
-      // Active particle count (adjusted by performance mode & clamped to allocated buffer)
-      const requestedCount = isDegraded ? 80 : (curTelem.particleDensity || 0);
-      const activeCount = Math.min(particles.length, Math.max(0, requestedCount));
+      const requestedCount = isDegraded ? 90 : Math.min(MAX_PARTICLES, curTelem.particleDensity || 200);
+      const activeCount = Math.max(0, requestedCount);
 
-      // Virtual dimensions
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = canvas.width / dpr;
-      const h = canvas.height / dpr;
+      const w = logicalW;
+      const h = logicalH;
       const centerX = w / 2;
-      const centerY = h * 0.44; // Position sphere slightly above center
-      const baseY = h * 0.88;    // Position projector base near bottom
+      const centerY = h * 0.43;
+      const baseY = h * 0.87;
+      const fitScale = Math.min(1.18, Math.max(0.62, Math.min(w / 320, h / 295)));
 
-      // Clear Canvas Frame
       ctx.clearRect(0, 0, w, h);
 
       if (curState === 'hidden') {
@@ -189,7 +290,6 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
         return;
       }
 
-      // Dynamic rotation speed based on state & audio
       const bass = curTelem.bassEnergy || 0;
       const mid = curTelem.midEnergy || 0;
       const treble = curTelem.trebleEnergy || 0;
@@ -197,80 +297,161 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
 
       let rotSpeed = curTelem.rotationSpeed;
       if (curState === 'thinking') {
-        rotSpeed = 4.8;
+        rotSpeed = 3.8;
       } else if (curState === 'listening') {
-        rotSpeed = 1.6 + (curAudio / 100) * 1.8;
+        rotSpeed = 1.4 + normAudio * 1.9;
       } else if (curState === 'speaking') {
-        // Voice-reactive modulation: speed increases with vocal energy and formant intensity
-        rotSpeed = 1.5 + mid * 2.2 + (curAudio / 100) * 2.5;
+        rotSpeed = 1.4 + mid * 2.1 + normAudio * 2.4;
+      } else {
+        rotSpeed = 0.65;
       }
-      angleY += rotSpeed * delta * 0.6;
-      angleZ = Math.sin(globalTime * 0.8) * 0.08;
+      angleY += rotSpeed * delta * 0.58;
+      angleZ = Math.sin(globalTime * 0.65) * 0.065;
 
-      // Dynamic viewport scale so compact mobile canvases (e.g. 210–230px tall or 300px wide) keep clean proportions
-      const fitScale = Math.min(1, w / 320, h / 290);
+      // Palette tones calibrated to Obsidian Dark
+      const primaryRgb = isAlertPulse ? '239, 68, 68' : '6, 182, 212';
+      const brightRgb = isAlertPulse ? '251, 146, 60' : '56, 189, 248';
+      const indigoRgb = isAlertPulse ? '220, 38, 38' : '99, 102, 241';
+      const blueRgb = isAlertPulse ? '248, 113, 113' : '59, 130, 246';
 
       // ----------------------------------------------------
-      // 1. CERCLE ÉNERGÉTIQUE À LA BASE (Projecteur Holographique)
+      // 0. DEEP ATMOSPHERIC VIGNETTE & OPTICAL RETICLE
       // ----------------------------------------------------
-      const baseRadiusX = (110 + (curState === 'speaking' ? bass * 25 : 0)) * condensation * fitScale;
-      const baseRadiusY = (32 + (curState === 'speaking' ? bass * 8 : 0)) * condensation * fitScale;
-      const baseGlow = curTelem.glowIntensity * curIntensity;
+      const ambientR = 170 * fitScale;
+      const bgGlow = ctx.createRadialGradient(centerX, centerY, 12, centerX, centerY, ambientR);
+      bgGlow.addColorStop(0, `rgba(${primaryRgb}, ${0.14 * condensation * curIntensity})`);
+      bgGlow.addColorStop(0.55, `rgba(${indigoRgb}, ${0.06 * condensation * curIntensity})`);
+      bgGlow.addColorStop(1, 'rgba(9, 13, 20, 0)');
+      ctx.fillStyle = bgGlow;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, ambientR, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (!isDegraded && condensation > 0.25) {
+        const reticleR = 114 * fitScale * condensation;
+        ctx.save();
+        ctx.strokeStyle = `rgba(${brightRgb}, ${0.075 * curIntensity})`;
+        ctx.lineWidth = 0.9;
+
+        // Outer precision ring
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, reticleR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner calibration ring
+        ctx.setLineDash([3, 7]);
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, reticleR * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 24 subtle degree ticks
+        ctx.beginPath();
+        for (let tIdx = 0; tIdx < 24; tIdx++) {
+          const a = (tIdx / 24) * Math.PI * 2 + globalTime * 0.05;
+          const rIn = reticleR - (tIdx % 6 === 0 ? 7 : 3.5);
+          const rOut = reticleR + (tIdx % 6 === 0 ? 3.5 : 1.5);
+          ctx.moveTo(centerX + Math.cos(a) * rIn, centerY + Math.sin(a) * rIn);
+          ctx.lineTo(centerX + Math.cos(a) * rOut, centerY + Math.sin(a) * rOut);
+        }
+        ctx.stroke();
+
+        // Delicate broken optical crosshairs
+        ctx.strokeStyle = `rgba(${brightRgb}, ${0.06 * curIntensity})`;
+        ctx.beginPath();
+        ctx.moveTo(centerX - reticleR - 14, centerY);
+        ctx.lineTo(centerX - reticleR + 8, centerY);
+        ctx.moveTo(centerX + reticleR - 8, centerY);
+        ctx.lineTo(centerX + reticleR + 14, centerY);
+        ctx.restore();
+      }
+
+      // ----------------------------------------------------
+      // 1. TRIPLE-TIER ISOMETRIC PROJECTOR PEDESTAL
+      // ----------------------------------------------------
+      const baseRadiusX = (108 + (curState === 'speaking' ? bass * 20 + normAudio * 10 : normAudio * 6)) * condensation * fitScale;
+      const baseRadiusY = (27 + (curState === 'speaking' ? bass * 6 + normAudio * 3 : normAudio * 2)) * condensation * fitScale;
+      const baseGlow = Math.min(1.4, curTelem.glowIntensity * curIntensity);
 
       if (condensation > 0.05) {
         ctx.save();
         ctx.translate(centerX, baseY);
 
-        // Ground Glow Aura
-        const groundGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, baseRadiusX * 1.4);
-        groundGrad.addColorStop(0, `rgba(6, 182, 212, ${0.45 * baseGlow})`);
-        groundGrad.addColorStop(0.5, `rgba(2, 132, 199, ${0.2 * baseGlow})`);
-        groundGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+        // Floor specular reflection pool
+        const groundGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, baseRadiusX * 1.45);
+        groundGrad.addColorStop(0, `rgba(${brightRgb}, ${0.42 * baseGlow})`);
+        groundGrad.addColorStop(0.42, `rgba(${primaryRgb}, ${0.18 * baseGlow})`);
+        groundGrad.addColorStop(0.75, `rgba(${indigoRgb}, ${0.08 * baseGlow})`);
+        groundGrad.addColorStop(1, 'rgba(9, 13, 20, 0)');
         ctx.fillStyle = groundGrad;
         ctx.beginPath();
-        ctx.ellipse(0, 0, baseRadiusX * 1.4, baseRadiusY * 1.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, baseRadiusX * 1.45, baseRadiusY * 1.5, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Base Outer Ring (Rotating Dashes)
-        ctx.save();
-        ctx.rotate(-globalTime * (0.4 + (curState === 'speaking' ? mid * 0.8 : 0)));
+        // Outer calibrated tick ellipse (rotates slowly)
+        const tickRot = -globalTime * (0.28 + (curState === 'speaking' ? mid * 0.4 : 0));
+        ctx.strokeStyle = `rgba(${primaryRgb}, ${0.5 * curIntensity})`;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.ellipse(0, 0, baseRadiusX, baseRadiusY, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(6, 182, 212, ${0.75 * curIntensity})`;
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([14, 8, 4, 8]);
-        ctx.stroke();
-        ctx.restore();
-
-        // Base Intermediate Concentric Ring (Counter-Rotating)
-        ctx.save();
-        ctx.rotate(globalTime * (0.7 + (curState === 'speaking' ? treble * 1.2 : 0)));
-        ctx.beginPath();
-        ctx.ellipse(0, 0, baseRadiusX * 0.72, baseRadiusY * 0.72, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(59, 130, 246, ${0.85 * curIntensity})`;
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([6, 6]);
-        ctx.stroke();
-        ctx.restore();
-
-        // Base Emitter Core Lens
-        ctx.beginPath();
-        ctx.ellipse(0, 0, baseRadiusX * 0.35, baseRadiusY * 0.35, 0, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(6, 182, 212, ${0.4 * curIntensity})`;
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([]);
+        ctx.ellipse(0, 0, baseRadiusX * 1.06, baseRadiusY * 1.06, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Base Hologram Tech Crosshairs / Quadrant Markers
-        for (let i = 0; i < 4; i++) {
-          const a = (i * Math.PI) / 2 + globalTime * 0.2;
-          const px = Math.cos(a) * (baseRadiusX + 12);
-          const py = Math.sin(a) * (baseRadiusY + 4);
-          ctx.fillStyle = '#38bdf8';
+        if (!isDegraded) {
           ctx.beginPath();
-          ctx.arc(px, py, 2, 0, Math.PI * 2);
+          const baseTicks = 32;
+          for (let b = 0; b < baseTicks; b++) {
+            const a = (b / baseTicks) * Math.PI * 2 + tickRot;
+            const len = b % 4 === 0 ? 1.12 : 1.085;
+            ctx.moveTo(Math.cos(a) * baseRadiusX * 1.02, Math.sin(a) * baseRadiusY * 1.02);
+            ctx.lineTo(Math.cos(a) * baseRadiusX * len, Math.sin(a) * baseRadiusY * len);
+          }
+          ctx.strokeStyle = `rgba(${brightRgb}, ${0.42 * curIntensity})`;
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+        }
+
+        // Middle rotating dashed bezel
+        const midPhase = -globalTime * (0.5 + (curState === 'speaking' ? mid * 0.7 : 0));
+        ctx.strokeStyle = `rgba(${brightRgb}, ${0.8 * curIntensity})`;
+        ctx.lineWidth = 1.7;
+        ctx.setLineDash([14 * fitScale, 8 * fitScale, 4 * fitScale, 8 * fitScale]);
+        ctx.lineDashOffset = midPhase * 28;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRadiusX * 0.88, baseRadiusY * 0.88, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner counter-rotating blue ring
+        ctx.strokeStyle = `rgba(${blueRgb}, ${0.85 * curIntensity})`;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([7 * fitScale, 7 * fitScale]);
+        ctx.lineDashOffset = -midPhase * 42;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRadiusX * 0.64, baseRadiusY * 0.64, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Central Fresnel Emitter Dish & Mirror Reflection Bounce
+        const lensGrad = ctx.createRadialGradient(0, -1, 1, 0, 0, baseRadiusX * 0.36);
+        lensGrad.addColorStop(0, `rgba(224, 242, 254, ${0.75 * condensation})`);
+        lensGrad.addColorStop(0.5, `rgba(${brightRgb}, ${0.45 * condensation})`);
+        lensGrad.addColorStop(1, `rgba(${primaryRgb}, 0.1)`);
+        ctx.fillStyle = lensGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRadiusX * 0.34, baseRadiusY * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(224, 242, 254, ${0.9 * condensation})`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // 4 Orbital Anchor Pips
+        for (let q = 0; q < 4; q++) {
+          const a = (q * Math.PI) / 2 + globalTime * 0.35;
+          const px = Math.cos(a) * (baseRadiusX * 1.13);
+          const py = Math.sin(a) * (baseRadiusY * 1.13);
+          ctx.fillStyle = `rgba(${brightRgb}, ${0.95 * condensation})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.0 * fitScale, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -278,57 +459,80 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
       }
 
       // ----------------------------------------------------
-      // 2. FAISCEAU VERTICAL (PROJECTION HOLOGRAPHIQUE)
+      // 2. VOLUMETRIC PROJECTION BEAM & ASCENDING MOTES
       // ----------------------------------------------------
       if (beamHeight > 0.02) {
         ctx.save();
-        const curBeamTop = baseY - (baseY - (centerY - 90)) * beamHeight;
+        const curBeamTop = baseY - (baseY - (centerY - 94 * fitScale)) * beamHeight;
 
-        // Volumetric Cone Light Gradient (Modulated by vocal energy)
-        const beamAlphaMod = curState === 'speaking' ? 0.35 + mid * 0.35 + (curAudio / 100) * 0.3 : 0.45;
-        const beamGrad = ctx.createLinearGradient(centerX, baseY, centerX, curBeamTop);
-        beamGrad.addColorStop(0, `rgba(6, 182, 212, ${beamAlphaMod * curIntensity})`);
-        beamGrad.addColorStop(0.4, `rgba(59, 130, 246, ${0.25 * curIntensity})`);
-        beamGrad.addColorStop(0.8, `rgba(6, 182, 212, ${0.12 * curIntensity})`);
-        beamGrad.addColorStop(1, 'rgba(6, 182, 212, 0.0)');
+        // Soft Wide Outer Cone
+        const outerSpread = (102 + (curState === 'speaking' ? normAudio * 18 : 0)) * fitScale * condensation;
+        const beamAlpha = (curState === 'speaking' ? 0.24 + mid * 0.2 + normAudio * 0.18 : 0.24) * curIntensity;
+        const outerBeamGrad = ctx.createLinearGradient(centerX, baseY, centerX, curBeamTop);
+        outerBeamGrad.addColorStop(0, `rgba(${primaryRgb}, ${beamAlpha})`);
+        outerBeamGrad.addColorStop(0.42, `rgba(${blueRgb}, ${0.12 * curIntensity})`);
+        outerBeamGrad.addColorStop(0.85, `rgba(${indigoRgb}, ${0.04 * curIntensity})`);
+        outerBeamGrad.addColorStop(1, 'rgba(6, 182, 212, 0)');
 
-        const coneSpread = (100 + (curState === 'speaking' ? (curAudio / 100) * 20 : 0)) * condensation;
-        ctx.fillStyle = beamGrad;
+        ctx.fillStyle = outerBeamGrad;
         ctx.beginPath();
-        ctx.moveTo(centerX - baseRadiusX * 0.75, baseY);
-        ctx.lineTo(centerX - coneSpread, curBeamTop);
-        ctx.lineTo(centerX + coneSpread, curBeamTop);
-        ctx.lineTo(centerX + baseRadiusX * 0.75, baseY);
+        ctx.moveTo(centerX - baseRadiusX * 0.72, baseY);
+        ctx.lineTo(centerX - outerSpread, curBeamTop);
+        ctx.lineTo(centerX + outerSpread, curBeamTop);
+        ctx.lineTo(centerX + baseRadiusX * 0.72, baseY);
         ctx.closePath();
         ctx.fill();
 
-        // Vertical Holographic Scanlines / Beam Strands
-        const strandCount = isDegraded ? 4 : 8;
-        for (let s = 0; s < strandCount; s++) {
-          const xOffset = ((s - strandCount / 2) / (strandCount / 2)) * (baseRadiusX * 0.6);
-          const topXOffset = xOffset * 0.9;
-          const strandAlpha = (0.25 + 0.2 * Math.sin(globalTime * 4 + s) + (curState === 'speaking' ? treble * 0.25 : 0)) * curIntensity * condensation;
+        // Focused Inner Core Beam
+        const innerSpread = outerSpread * 0.48;
+        const innerBeamGrad = ctx.createLinearGradient(centerX, baseY, centerX, curBeamTop + 18 * fitScale);
+        innerBeamGrad.addColorStop(0, `rgba(${brightRgb}, ${beamAlpha * 1.15})`);
+        innerBeamGrad.addColorStop(0.5, `rgba(${brightRgb}, ${0.14 * curIntensity})`);
+        innerBeamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
 
-          ctx.strokeStyle = `rgba(56, 189, 248, ${strandAlpha})`;
-          ctx.lineWidth = 1;
+        ctx.fillStyle = innerBeamGrad;
+        ctx.beginPath();
+        ctx.moveTo(centerX - baseRadiusX * 0.34, baseY);
+        ctx.lineTo(centerX - innerSpread, curBeamTop + 18 * fitScale);
+        ctx.lineTo(centerX + innerSpread, curBeamTop + 18 * fitScale);
+        ctx.lineTo(centerX + baseRadiusX * 0.34, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Delicate Perspective Beam Strands
+        const strandCount = isDegraded ? 4 : 6;
+        for (let s = 0; s < strandCount; s++) {
+          const frac = (s - (strandCount - 1) / 2) / ((strandCount - 1) / 2);
+          const xOff = frac * (baseRadiusX * 0.56);
+          const topXOff = frac * (outerSpread * 0.78);
+          const strandAlpha = (0.14 + 0.12 * Math.sin(globalTime * 3.2 + s * 0.9)) * curIntensity * condensation;
+
+          ctx.strokeStyle = `rgba(${brightRgb}, ${strandAlpha})`;
+          ctx.lineWidth = 0.85;
           ctx.beginPath();
-          ctx.moveTo(centerX + xOffset, baseY);
-          ctx.lineTo(centerX + topXOffset, curBeamTop);
+          ctx.moveTo(centerX + xOff, baseY);
+          ctx.lineTo(centerX + topXOff, curBeamTop + 8 * fitScale);
           ctx.stroke();
         }
 
-        // Ascending Light Pulses along beam (Data Packets speed up with voice)
-        const beamSpan = baseY - curBeamTop;
-        if (beamSpan > 1) {
-          const pulseSpeed = curState === 'speaking' ? 260 + (curAudio / 100) * 200 : 180;
-          const pulseY = baseY - ((globalTime * pulseSpeed) % beamSpan);
-          if (pulseY > curBeamTop && pulseY < baseY) {
-            ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 * curIntensity})`;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(centerX - 60, pulseY);
-            ctx.lineTo(centerX + 60, pulseY);
-            ctx.stroke();
+        // Ascending Beam Motes
+        if (!isDegraded) {
+          const moteCount = beamMotes.length;
+          const beamSpan = baseY - curBeamTop;
+          if (beamSpan > 20) {
+            for (let m = 0; m < moteCount; m++) {
+              const mote = beamMotes[m];
+              const progress = (mote.phase + globalTime * mote.speed * (curState === 'thinking' ? 1.8 : 1)) % 1;
+              const my = baseY - progress * beamSpan;
+              const halfWidthAtY = (baseRadiusX * 0.65) * (1 - progress) + outerSpread * 0.75 * progress;
+              const mx = centerX + mote.offsetFrac * halfWidthAtY + Math.sin(globalTime * 2.5 + m) * 4;
+              const mAlpha = Math.sin(progress * Math.PI) * 0.55 * condensation * curIntensity;
+
+              ctx.fillStyle = `rgba(224, 242, 254, ${mAlpha})`;
+              ctx.beginPath();
+              ctx.arc(mx, my, mote.size * fitScale, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
 
@@ -336,29 +540,23 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
       }
 
       // ----------------------------------------------------
-      // 3. SPHÈRE ÉNERGÉTIQUE 3D & NUAGE DE PARTICULES
+      // 3. 3D PROJECTION HELPER & SPHERE GEOMETRY
       // ----------------------------------------------------
-      const CAMERA_DIST = 320;
+      const CAMERA_DIST = 320 * fitScale;
+      const cosY = Math.cos(angleY);
+      const sinY = Math.sin(angleY);
+      const cosX = Math.cos(angleX);
+      const sinX = Math.sin(angleX);
+      const cosZ = Math.cos(angleZ);
+      const sinZ = Math.sin(angleZ);
+
       const project3D = (x: number, y: number, z: number) => {
-        // Rotate around Y axis
-        const cosY = Math.cos(angleY);
-        const sinY = Math.sin(angleY);
         const x1 = x * cosY + z * sinY;
         const z1 = -x * sinY + z * cosY;
-
-        // Rotate around X axis (pitch)
-        const cosX = Math.cos(angleX);
-        const sinX = Math.sin(angleX);
         const y2 = y * cosX - z1 * sinX;
         const z2 = y * sinX + z1 * cosX;
-
-        // Rotate around Z axis
-        const cosZ = Math.cos(angleZ);
-        const sinZ = Math.sin(angleZ);
         const x3 = x1 * cosZ - y2 * sinZ;
         const y3 = x1 * sinZ + y2 * cosZ;
-
-        // Perspective scale factor
         const scale = CAMERA_DIST / (CAMERA_DIST + z2);
         return {
           px: centerX + x3 * scale,
@@ -368,246 +566,332 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
         };
       };
 
-      // Calculate dynamic sphere radius from vocal acoustics
-      let sphereBaseRadius = 88 * condensation;
+      let sphereBaseRadius = 86 * fitScale * condensation;
       if (curState === 'listening') {
-        sphereBaseRadius += (curAudio / 100) * 18;
+        sphereBaseRadius += normAudio * 17 * fitScale;
       } else if (curState === 'speaking') {
-        // Multi-frequency spectral expansion
-        sphereBaseRadius += bass * 20 + mid * 12 + (curAudio / 100) * 16;
+        sphereBaseRadius += (bass * 18 + mid * 10 + normAudio * 14) * fitScale;
       } else if (curState === 'thinking') {
-        sphereBaseRadius = 80 + Math.sin(globalTime * 12) * 5;
+        sphereBaseRadius = (79 + Math.sin(globalTime * 10) * 4.5) * fitScale * condensation;
       }
 
-      // Projected particle cache for sorting and line drawing
-      interface ProjectedPt {
-        px: number;
-        py: number;
-        pz: number;
-        scale: number;
-        size: number;
-        alpha: number;
-        color: string;
-      }
-      const projectedList: ProjectedPt[] = [];
-
-      // Update particle physics
+      // Update & project particles (store prev position for subtle velocity streaks)
+      const radiusRatio = sphereBaseRadius / 86;
       for (let i = 0; i < activeCount; i++) {
         const p = particles[i];
-        if (!p) continue;
+        const prevTheta = p.theta;
+        const prevPhi = p.phi;
 
-        // State-specific particle behavior
         if (curState === 'appearing') {
           p.liftY = Math.max(0, p.liftY - delta * 220);
         } else if (curState === 'thinking') {
-          p.theta += p.speedTheta * 5;
-          p.phi += p.speedPhi * 3;
-          p.radius = p.baseRadius * (0.75 + 0.25 * Math.sin(globalTime * 4 + i));
+          p.theta += p.speedTheta * 5.2 * (delta * 60);
+          p.phi += p.speedPhi * 3.0 * (delta * 60);
+          p.radius = p.baseRadius * (0.76 + 0.24 * Math.sin(globalTime * 4.5 + i));
         } else if (curState === 'listening') {
-          p.theta += p.speedTheta * (1.5 + (curAudio / 100) * 2.0);
-          p.radius = p.baseRadius + Math.sin(globalTime * 6 + i) * ((curAudio / 100) * 16);
+          p.theta += p.speedTheta * (1.5 + normAudio * 2.2) * (delta * 60);
+          p.radius = p.baseRadius + Math.sin(globalTime * 5.5 + i) * (normAudio * 14);
         } else if (curState === 'speaking') {
-          // Dynamic voice-driven harmonic oscillation
-          const speedMultiplier = 1.6 + (curAudio / 100) * 2.5 + treble * 1.5;
-          p.theta += p.speedTheta * speedMultiplier;
-          p.phi += p.speedPhi * (1.2 + mid * 1.5);
-          
-          // Organic breathing & acoustic expansion
-          const vocalVibration = Math.sin(globalTime * 12 + p.phi * 5) * (bass * 16 + (curAudio / 100) * 10);
-          p.radius = p.baseRadius + vocalVibration;
+          const speedMult = 1.5 + normAudio * 2.4 + treble * 1.4;
+          p.theta += p.speedTheta * speedMult * (delta * 60);
+          p.phi += p.speedPhi * (1.2 + mid * 1.4) * (delta * 60);
+          p.radius = p.baseRadius + Math.sin(globalTime * 11 + p.phi * 5) * (bass * 14 + normAudio * 10);
         } else {
-          // Idle: gentle floating
-          p.theta += p.speedTheta * 1.0;
-          p.phi += p.speedPhi * 1.0;
-          p.radius = p.baseRadius + Math.sin(globalTime * 1.5 + p.pulsePhase) * 4;
+          p.theta += p.speedTheta * (delta * 60);
+          p.phi += p.speedPhi * (delta * 60);
+          p.radius = p.baseRadius + Math.sin(globalTime * 1.6 + p.pulsePhase) * 3.5;
         }
 
-        // Compute 3D Cartesian coordinates on sphere
-        const r = p.radius * (sphereBaseRadius / 88);
+        const r = p.radius * radiusRatio;
         const x3d = r * Math.cos(p.phi) * Math.sin(p.theta);
         const y3d = r * Math.sin(p.phi);
         const z3d = r * Math.cos(p.phi) * Math.cos(p.theta);
-
         const proj = project3D(x3d, y3d, z3d);
 
-        // Alpha calculation based on depth and state
-        const depthAlpha = Math.max(0.15, (proj.pz + 100) / 200);
-        let colorStr = 'rgba(6, 182, 212, ';
-        if (p.colorType === 'white' || (curState === 'speaking' && energyLevel === 'PEAK' && i % 3 === 0)) {
-          colorStr = 'rgba(255, 255, 255, ';
-        } else if (p.colorType === 'bright') {
-          colorStr = 'rgba(56, 189, 248, ';
-        } else if (p.colorType === 'blue') {
-          colorStr = 'rgba(59, 130, 246, ';
-        }
+        // Previous projected spot for comet trail
+        const px3d = r * Math.cos(prevPhi) * Math.sin(prevTheta);
+        const py3d = r * Math.sin(prevPhi);
+        const pz3d = r * Math.cos(prevPhi) * Math.cos(prevTheta);
+        const prevProj = project3D(px3d, py3d, pz3d);
 
-        const voiceAlphaBoost = curState === 'speaking' ? 0.2 * (curAudio / 100) : 0;
-        const finalAlpha = Math.min(1.0, (p.alpha + voiceAlphaBoost) * depthAlpha * curIntensity * condensation);
+        const depthAlpha = Math.max(0.14, Math.min(1.0, (proj.pz + 115 * fitScale) / (215 * fitScale)));
+        const voiceBoost = curState === 'speaking' ? 0.22 * normAudio : 0;
+        const finalAlpha = Math.min(1.0, (p.alpha + voiceBoost) * depthAlpha * curIntensity * condensation);
 
-        projectedList.push({
-          px: proj.px,
-          py: proj.py,
-          pz: proj.pz,
-          scale: proj.scale,
-          size: (p.size + (curState === 'speaking' && energyLevel === 'PEAK' ? 0.8 : 0)) * proj.scale,
-          alpha: finalAlpha,
-          color: `${colorStr}${finalAlpha})`,
-        });
+        const pt = projectedList[i];
+        pt.px = proj.px;
+        pt.py = proj.py;
+        pt.pz = proj.pz;
+        pt.prevPx = prevProj.px;
+        pt.prevPy = prevProj.py;
+        pt.scale = proj.scale;
+        pt.size = (p.size + (curState === 'speaking' && energyLevel === 'PEAK' ? 0.7 : 0)) * fitScale * proj.scale;
+        pt.alpha = finalAlpha;
+        pt.colorType = p.colorType;
+        pt.isPeak = curState === 'speaking' && energyLevel === 'PEAK' && i % 3 === 0;
       }
 
-      // Sort particles back-to-front for accurate holographic depth
-      projectedList.sort((a, b) => a.pz - b.pz);
+      // Compute 3-Axis Precessing 3D Gyroscope Rings
+      const ringSegs = isDegraded ? 32 : 56;
+      if (condensation > 0.25) {
+        // Ring 1: Equatorial Harmonic Wave Ring
+        const eqR = sphereBaseRadius + 15 * fitScale;
+        for (let s = 0; s <= ringSegs; s++) {
+          const rad = (s / ringSegs) * Math.PI * 2;
+          const rx = eqR * Math.cos(rad);
+          const rz = eqR * Math.sin(rad);
+          const ry =
+            curState === 'speaking'
+              ? Math.sin(rad * 4 + globalTime * 8) * (4 + mid * 16 + normAudio * 10) * fitScale
+              : curState === 'listening'
+              ? Math.sin(rad * 5 - globalTime * 5) * (2.5 + normAudio * 8) * fitScale
+              : Math.sin(rad * 3 + globalTime * 3.5) * 2.2 * fitScale;
+          const rp = project3D(rx, ry, rz);
+          eqRingPts[s].px = rp.px;
+          eqRingPts[s].py = rp.py;
+          eqRingPts[s].pz = rp.pz;
+        }
+
+        // Ring 2: Tilted Gyroscopic Gimbal Ring (+32° tilt, precessing)
+        const g1R = sphereBaseRadius + 24 * fitScale;
+        const g1Tilt = 0.56;
+        const g1Prec = globalTime * (curState === 'thinking' ? 1.5 : 0.45);
+        const cosT1 = Math.cos(g1Tilt);
+        const sinT1 = Math.sin(g1Tilt);
+        const cosP1 = Math.cos(g1Prec);
+        const sinP1 = Math.sin(g1Prec);
+        for (let s = 0; s <= ringSegs; s++) {
+          const rad = (s / ringSegs) * Math.PI * 2;
+          const lx = g1R * Math.cos(rad);
+          const lz = g1R * Math.sin(rad);
+          // Tilt around X then precess around Y
+          const ty = -lz * sinT1;
+          const tz = lz * cosT1;
+          const wx = lx * cosP1 + tz * sinP1;
+          const wz = -lx * sinP1 + tz * cosP1;
+          const rp = project3D(wx, ty, wz);
+          gyroRing1Pts[s].px = rp.px;
+          gyroRing1Pts[s].py = rp.py;
+          gyroRing1Pts[s].pz = rp.pz;
+        }
+
+        // Ring 3: Counter-Tilted Meridian Accelerator Ring (-48° tilt, counter-precessing)
+        const g2R = sphereBaseRadius + 9 * fitScale;
+        const g2Tilt = -0.84;
+        const g2Prec = -globalTime * (curState === 'thinking' ? 2.1 : 0.68);
+        const cosT2 = Math.cos(g2Tilt);
+        const sinT2 = Math.sin(g2Tilt);
+        const cosP2 = Math.cos(g2Prec);
+        const sinP2 = Math.sin(g2Prec);
+        for (let s = 0; s <= ringSegs; s++) {
+          const rad = (s / ringSegs) * Math.PI * 2;
+          const lx = g2R * Math.cos(rad);
+          const lz = g2R * Math.sin(rad);
+          const ty = -lz * sinT2;
+          const tz = lz * cosT2;
+          const wx = lx * cosP2 + tz * sinP2;
+          const wz = -lx * sinP2 + tz * cosP2;
+          const rp = project3D(wx, ty, wz);
+          gyroRing2Pts[s].px = rp.px;
+          gyroRing2Pts[s].py = rp.py;
+          gyroRing2Pts[s].pz = rp.pz;
+        }
+      }
+
+      // Sort indices back-to-front without mutating pool references
+      const activeIndices = sortedIndices.slice(0, activeCount);
+      activeIndices.sort((ia, ib) => projectedList[ia].pz - projectedList[ib].pz);
 
       // ----------------------------------------------------
-      // 4. RÉSEAU DE LIGNES LUMINEUSES & ANNEAUX ORBITAUX
+      // 4. BACK HEMISPHERE: RINGS, PARTICLES & CONSTELLATION
       // ----------------------------------------------------
-      if (condensation > 0.3) {
-        // A. Equatorial Orbital Ring (Deforms with voice frequency formants)
-        ctx.save();
-        ctx.lineWidth = curState === 'speaking' ? 1.5 + mid * 0.8 : 1.2;
-        ctx.strokeStyle = `rgba(6, 182, 212, ${(0.5 + (curState === 'speaking' ? mid * 0.35 : 0)) * curIntensity * condensation})`;
+      if (condensation > 0.25) {
+        drawSplitRing(gyroRing1Pts, ringSegs, false, `rgba(${indigoRgb}, ${0.26 * condensation * curIntensity})`, 1.2, [10, 6]);
+        drawSplitRing(gyroRing2Pts, ringSegs, false, `rgba(${blueRgb}, ${0.22 * condensation * curIntensity})`, 1.0, [4, 6]);
+        drawSplitRing(eqRingPts, ringSegs, false, `rgba(${primaryRgb}, ${0.25 * condensation * curIntensity})`, 1.1);
+      }
+
+      // Draw Back Particles (pz < 0)
+      for (let k = 0; k < activeIndices.length; k++) {
+        const pt = projectedList[activeIndices[k]];
+        if (pt.pz >= 0) break;
+        ctx.fillStyle = rgbaForType(pt.isPeak ? 'white' : pt.colorType, pt.alpha * 0.72, isAlertPulse);
         ctx.beginPath();
-        const ringSegments = isDegraded ? 24 : 48;
-        for (let s = 0; s <= ringSegments; s++) {
-          const rad = (s / ringSegments) * Math.PI * 2;
-          const rx = (sphereBaseRadius + 14) * Math.cos(rad);
-          const rz = (sphereBaseRadius + 14) * Math.sin(rad);
-          
-          // Formant harmonic wave modulation
-          const formantWave = curState === 'speaking'
-            ? Math.sin(rad * 4 + globalTime * 8) * (4 + mid * 18 + (curAudio / 100) * 12)
-            : Math.sin(rad * 3 + globalTime * 4) * 2;
-          
-          const ry = formantWave;
-          const rp = project3D(rx, ry, rz);
-          if (s === 0) ctx.moveTo(rp.px, rp.py);
-          else ctx.lineTo(rp.px, rp.py);
-        }
-        ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
+        ctx.arc(pt.px, pt.py, Math.max(0.6, pt.size), 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-        // B. Polar Meridian Arc (3D Rotational Gyro Ring)
+      // Inner Geodesic Wireframe Meridian Shell (2 subtle ellipses)
+      if (!isDegraded && condensation > 0.35) {
         ctx.save();
-        ctx.lineWidth = 1.0;
-        ctx.strokeStyle = `rgba(59, 130, 246, ${0.45 * curIntensity * condensation})`;
-        ctx.setLineDash([4, 6]);
-        ctx.beginPath();
-        for (let s = 0; s <= ringSegments; s++) {
-          const rad = (s / ringSegments) * Math.PI * 2;
-          const rx = (sphereBaseRadius + 8) * Math.sin(rad) * Math.cos(globalTime * 0.6);
-          const ry = (sphereBaseRadius + 8) * Math.cos(rad);
-          const rz = (sphereBaseRadius + 8) * Math.sin(rad) * Math.sin(globalTime * 0.6);
-          const rp = project3D(rx, ry, rz);
-          if (s === 0) ctx.moveTo(rp.px, rp.py);
-          else ctx.lineTo(rp.px, rp.py);
-        }
-        ctx.stroke();
-        ctx.restore();
-
-        // C. Dynamic Particle Constellation Lines (Inter-particle links)
-        if (!isDegraded && condensation > 0.5) {
-          const maxDist = curState === 'thinking' ? 44 : (curState === 'speaking' ? 38 + (curAudio / 100) * 10 : 32);
-          const maxDistSq = maxDist * maxDist;
-          ctx.lineWidth = 0.7;
-
-          const step = curState === 'thinking' ? 1 : 2;
-          for (let i = 0; i < projectedList.length; i += step) {
-            const p1 = projectedList[i];
-            for (let j = i + 1; j < Math.min(i + 8, projectedList.length); j++) {
-              const p2 = projectedList[j];
-              const dx = p1.px - p2.px;
-              const dy = p1.py - p2.py;
-              const distSq = dx * dx + dy * dy;
-              if (distSq < maxDistSq) {
-                const linkAlpha = (1 - Math.sqrt(distSq) / maxDist) * 0.35 * curIntensity * condensation;
-                ctx.strokeStyle = `rgba(6, 182, 212, ${linkAlpha})`;
-                ctx.beginPath();
-                ctx.moveTo(p1.px, p1.py);
-                ctx.lineTo(p2.px, p2.py);
-                ctx.stroke();
-              }
-            }
+        ctx.strokeStyle = `rgba(${primaryRgb}, ${0.13 * condensation * curIntensity})`;
+        ctx.lineWidth = 0.85;
+        const latticeSegs = 32;
+        const latticeR = sphereBaseRadius * 0.76;
+        for (let m = 0; m < 2; m++) {
+          const rot = m * (Math.PI / 2) + globalTime * 0.22;
+          ctx.beginPath();
+          for (let s = 0; s <= latticeSegs; s++) {
+            const rad = (s / latticeSegs) * Math.PI * 2;
+            const lx = latticeR * Math.sin(rad) * Math.cos(rot);
+            const ly = latticeR * Math.cos(rad);
+            const lz = latticeR * Math.sin(rad) * Math.sin(rot);
+            const rp = project3D(lx, ly, lz);
+            if (s === 0) ctx.moveTo(rp.px, rp.py);
+            else ctx.lineTo(rp.px, rp.py);
           }
+          ctx.stroke();
         }
+        ctx.restore();
       }
 
       // ----------------------------------------------------
-      // 5. NOYAU LUMINEUX (QUANTUM / ARC FUSION CORE)
+      // 5. ARC REACTOR FUSION CORE + IRIS + SPECTRAL CROWN
       // ----------------------------------------------------
       if (condensation > 0.1) {
         ctx.save();
         const coreProj = project3D(0, 0, 0);
 
-        // Core dynamic radius with Bass, Formants & Energy Levels
-        let coreRadius = 24 * condensation * curIntensity;
+        let coreRadius = 22 * fitScale * condensation * Math.min(1.3, curIntensity);
         if (curState === 'idle') {
-          coreRadius += Math.sin(globalTime * 2.0) * 3;
+          coreRadius += Math.sin(globalTime * 2.0) * 2.5 * fitScale;
         } else if (curState === 'listening') {
-          coreRadius += 4 + (curAudio / 100) * 12;
+          coreRadius += (3 + normAudio * 10) * fitScale;
         } else if (curState === 'thinking') {
-          coreRadius += 6 + Math.sin(globalTime * 14) * 5;
+          coreRadius += (4 + Math.sin(globalTime * 14) * 4) * fitScale;
         } else if (curState === 'speaking') {
-          // Granular voice dynamics: Bass expands core, Mid pulses core, Peak bursts core
-          const speechPulse = Math.sin(globalTime * (8 + mid * 10)) * (4 + mid * 6);
-          coreRadius += 6 + speechPulse + bass * 18 + (curAudio / 100) * 14;
-          if (energyLevel === 'PEAK') coreRadius += 8;
+          const speechPulse = Math.sin(globalTime * (8 + mid * 10)) * (3.5 + mid * 5);
+          coreRadius += (5 + speechPulse + bass * 14 + normAudio * 11) * fitScale;
+          if (energyLevel === 'PEAK') coreRadius += 6 * fitScale;
         }
-        coreRadius = Math.max(1, coreRadius);
+        coreRadius = Math.max(4, coreRadius);
 
-        // Layer 1: Outermost Soft Glow Halo (Expands broadly with acoustic energy)
-        const outerAuraRad = coreRadius * (2.8 + (curState === 'speaking' ? mid * 1.2 + (curAudio / 100) * 0.8 : 0.4));
+        // Layer A: Outer Volumetric Halo
+        const outerAuraRad = coreRadius * (2.9 + (curState === 'speaking' ? mid * 1.1 + normAudio * 0.7 : 0.35));
         const outerGrad = ctx.createRadialGradient(
-          coreProj.px, coreProj.py, coreRadius * 0.4,
+          coreProj.px, coreProj.py, coreRadius * 0.35,
           coreProj.px, coreProj.py, outerAuraRad
         );
-        const glowBoost = curState === 'speaking' ? 0.65 + (curAudio / 100) * 0.35 : 0.65;
-        outerGrad.addColorStop(0, `rgba(6, 182, 212, ${glowBoost * curIntensity})`);
-        outerGrad.addColorStop(0.4, `rgba(59, 130, 246, ${0.35 * curIntensity})`);
-        outerGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+        const glowBoost = curState === 'speaking' ? 0.62 + normAudio * 0.32 : 0.56;
+        outerGrad.addColorStop(0, `rgba(${brightRgb}, ${glowBoost * curIntensity})`);
+        outerGrad.addColorStop(0.42, `rgba(${blueRgb}, ${0.3 * curIntensity})`);
+        outerGrad.addColorStop(0.76, `rgba(${indigoRgb}, ${0.1 * curIntensity})`);
+        outerGrad.addColorStop(1, 'rgba(9, 13, 20, 0)');
         ctx.fillStyle = outerGrad;
         ctx.beginPath();
         ctx.arc(coreProj.px, coreProj.py, outerAuraRad, 0, Math.PI * 2);
         ctx.fill();
 
-        // Layer 2: Intermediate High-Energy Plasma Sphere
+        // Layer B: Radial Spectral Audio Crown (32 plasma equalizer petals around core)
+        const petalCount = isDegraded ? 18 : 32;
+        const petalInnerR = coreRadius * 1.28;
+        ctx.lineCap = 'round';
+        for (let pIdx = 0; pIdx < petalCount; pIdx++) {
+          const ang = (pIdx / petalCount) * Math.PI * 2 + globalTime * 0.45;
+          const waveA = Math.sin(pIdx * 0.8 + globalTime * (curState === 'speaking' ? 12 : 3.5));
+          const waveB = Math.cos(pIdx * 1.7 - globalTime * 7);
+          const audioAmp =
+            curState === 'speaking'
+              ? 4 + (normAudio * 18 + bass * 10 + treble * 8) * Math.abs(waveA * 0.65 + waveB * 0.35)
+              : curState === 'listening'
+              ? 3 + normAudio * 15 * Math.abs(waveA)
+              : curState === 'thinking'
+              ? 4 + 5.5 * Math.abs(waveA)
+              : 2 + 1.8 * Math.abs(waveA);
+          const pOuterR = petalInnerR + audioAmp * fitScale;
+          const pAlpha = (curState === 'idle' ? 0.32 : 0.58 + normAudio * 0.36) * condensation;
+          ctx.strokeStyle =
+            pIdx % 4 === 0
+              ? `rgba(224, 242, 254, ${pAlpha})`
+              : `rgba(${brightRgb}, ${pAlpha})`;
+          ctx.lineWidth = pIdx % 2 === 0 ? 1.6 * fitScale : 1.1 * fitScale;
+          ctx.beginPath();
+          ctx.moveTo(coreProj.px + Math.cos(ang) * petalInnerR, coreProj.py + Math.sin(ang) * petalInnerR);
+          ctx.lineTo(coreProj.px + Math.cos(ang) * pOuterR, coreProj.py + Math.sin(ang) * pOuterR);
+          ctx.stroke();
+        }
+
+        // Layer C: Segmented Turbine Iris Ring (8 curved blades rotating smoothly)
+        const irisRadius = coreRadius * 1.38;
+        const irisRot = globalTime * (curState === 'thinking' ? 2.8 : curState === 'speaking' ? 1.4 : 0.55);
+        const bladeCount = 8;
+        const bladeSpan = (Math.PI * 2) / bladeCount;
+        ctx.strokeStyle = `rgba(${brightRgb}, ${0.88 * condensation})`;
+        ctx.lineWidth = 2.1 * fitScale;
+        for (let b = 0; b < bladeCount; b++) {
+          const startA = irisRot + b * bladeSpan + 0.08;
+          const endA = startA + bladeSpan * 0.58;
+          ctx.beginPath();
+          ctx.arc(coreProj.px, coreProj.py, irisRadius, startA, endA);
+          ctx.stroke();
+        }
+
+        // Counter-rotating Outer Precision Bezel (4 long technical arcs)
+        const bezelRadius = coreRadius * 1.62;
+        const bezelRot = -globalTime * (curState === 'thinking' ? 1.9 : 0.4);
+        ctx.strokeStyle = `rgba(${indigoRgb}, ${0.65 * condensation})`;
+        ctx.lineWidth = 1.2 * fitScale;
+        for (let b = 0; b < 4; b++) {
+          const startA = bezelRot + b * (Math.PI / 2) + 0.14;
+          const endA = startA + Math.PI / 2 - 0.36;
+          ctx.beginPath();
+          ctx.arc(coreProj.px, coreProj.py, bezelRadius, startA, endA);
+          ctx.stroke();
+        }
+
+        // Layer D: Plasma Fusion Sphere
         const coreGrad = ctx.createRadialGradient(
-          coreProj.px - coreRadius * 0.2, coreProj.py - coreRadius * 0.2, 0,
-          coreProj.px, coreProj.py, coreRadius
+          coreProj.px - coreRadius * 0.22,
+          coreProj.py - coreRadius * 0.22,
+          0,
+          coreProj.px,
+          coreProj.py,
+          coreRadius
         );
-        if (curState === 'speaking' && energyLevel === 'PEAK') {
+        if (isAlertPulse) {
           coreGrad.addColorStop(0, '#ffffff');
-          coreGrad.addColorStop(0.4, '#e0f2fe');
+          coreGrad.addColorStop(0.35, '#fecaca');
+          coreGrad.addColorStop(0.72, '#ef4444');
+          coreGrad.addColorStop(1, 'rgba(220, 38, 38, 0.3)');
+        } else if (curState === 'speaking' && energyLevel === 'PEAK') {
+          coreGrad.addColorStop(0, '#ffffff');
+          coreGrad.addColorStop(0.42, '#e0f2fe');
           coreGrad.addColorStop(0.8, '#38bdf8');
           coreGrad.addColorStop(1, 'rgba(6, 182, 212, 0.4)');
         } else {
           coreGrad.addColorStop(0, '#ffffff');
-          coreGrad.addColorStop(0.3, '#38bdf8');
-          coreGrad.addColorStop(0.7, '#0284c7');
-          coreGrad.addColorStop(1, 'rgba(6, 182, 212, 0.2)');
+          coreGrad.addColorStop(0.28, '#e0f2fe');
+          coreGrad.addColorStop(0.58, '#38bdf8');
+          coreGrad.addColorStop(0.85, '#0284c7');
+          coreGrad.addColorStop(1, 'rgba(6, 182, 212, 0.25)');
         }
         ctx.fillStyle = coreGrad;
         ctx.beginPath();
         ctx.arc(coreProj.px, coreProj.py, coreRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        // Layer 3: Concentric Core Orbit Ring
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = curState === 'speaking' && energyLevel === 'PEAK' ? 2.2 : 1.4;
+        // Crisp Specular Inner Aperture Ring
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.92 * condensation})`;
+        ctx.lineWidth = (curState === 'speaking' && energyLevel === 'PEAK' ? 2.1 : 1.45) * fitScale;
         ctx.beginPath();
-        ctx.arc(coreProj.px, coreProj.py, coreRadius * 1.18, 0, Math.PI * 2);
+        ctx.arc(coreProj.px, coreProj.py, coreRadius * 1.12, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Layer 4: Acoustic Shockwave Ripples (Expanding outward on vocal surges)
-        if ((curState === 'speaking' || curState === 'listening') && curAudio > 8) {
+        // Layer E: Acoustic Shockwave Ripples
+        if ((curState === 'speaking' || curState === 'listening') && (curAudio > 8 || curState === 'speaking')) {
           const rippleCount = energyLevel === 'PEAK' ? 2 : 1;
+          const maxRippleSpan = 74 * fitScale;
           for (let r = 0; r < rippleCount; r++) {
-            const speed = energyLevel === 'PEAK' ? 95 : 65;
-            const rippleOffset = (r * 32);
-            const rippleRad = coreRadius + ((globalTime * speed + rippleOffset) % 80);
-            const rippleAlpha = Math.max(0, 1 - (rippleRad - coreRadius) / 80) * (energyLevel === 'PEAK' ? 0.85 : 0.6);
-            ctx.strokeStyle = energyLevel === 'PEAK' ? `rgba(255, 255, 255, ${rippleAlpha})` : `rgba(56, 189, 248, ${rippleAlpha})`;
-            ctx.lineWidth = energyLevel === 'PEAK' ? 2.0 : 1.5;
+            const speed = (energyLevel === 'PEAK' ? 92 : 64) * fitScale;
+            const rippleRad = coreRadius + ((globalTime * speed + r * 34 * fitScale) % maxRippleSpan);
+            const rippleAlpha =
+              Math.max(0, 1 - (rippleRad - coreRadius) / maxRippleSpan) *
+              (energyLevel === 'PEAK' ? 0.8 : 0.52);
+            ctx.strokeStyle =
+              energyLevel === 'PEAK'
+                ? `rgba(224, 242, 254, ${rippleAlpha})`
+                : `rgba(${brightRgb}, ${rippleAlpha})`;
+            ctx.lineWidth = (energyLevel === 'PEAK' ? 1.8 : 1.3) * fitScale;
             ctx.beginPath();
             ctx.arc(coreProj.px, coreProj.py, rippleRad, 0, Math.PI * 2);
             ctx.stroke();
@@ -618,17 +902,110 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
       }
 
       // ----------------------------------------------------
-      // 6. DRAW 3D PARTICLES
+      // 6. FRONT HEMISPHERE: CONSTELLATION, PARTICLES & RINGS
       // ----------------------------------------------------
-      for (let i = 0; i < projectedList.length; i++) {
-        const pt = projectedList[i];
-        ctx.fillStyle = pt.color;
+      // Constellation Links among front particles
+      if (!isDegraded && condensation > 0.45) {
+        const maxDist =
+          (curState === 'thinking' ? 44 : curState === 'speaking' ? 38 + normAudio * 9 : 33) * fitScale;
+        const maxDistSq = maxDist * maxDist;
+        ctx.lineWidth = 0.75;
+        const step = curState === 'thinking' ? 1 : 2;
+        for (let a = 0; a < activeIndices.length; a += step) {
+          const p1 = projectedList[activeIndices[a]];
+          if (p1.pz < -24) continue;
+          const endB = Math.min(a + 8, activeIndices.length);
+          for (let b = a + 1; b < endB; b++) {
+            const p2 = projectedList[activeIndices[b]];
+            const dx = p1.px - p2.px;
+            const dy = p1.py - p2.py;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < maxDistSq) {
+              const linkAlpha = (1 - Math.sqrt(distSq) / maxDist) * 0.34 * curIntensity * condensation;
+              ctx.strokeStyle = `rgba(${brightRgb}, ${linkAlpha})`;
+              ctx.beginPath();
+              ctx.moveTo(p1.px, p1.py);
+              ctx.lineTo(p2.px, p2.py);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      // Front 3D Orbital Rings (Occluding core cleanly)
+      if (condensation > 0.25) {
+        const eqAlpha = (0.58 + (curState === 'speaking' ? mid * 0.32 : 0)) * curIntensity * condensation;
+        drawSplitRing(
+          eqRingPts,
+          ringSegs,
+          true,
+          `rgba(${brightRgb}, ${Math.min(1, eqAlpha)})`,
+          (curState === 'speaking' ? 1.8 + mid * 0.8 : 1.45) * fitScale
+        );
+        drawSplitRing(
+          gyroRing1Pts,
+          ringSegs,
+          true,
+          `rgba(${indigoRgb}, ${Math.min(1, 0.72 * condensation * curIntensity)})`,
+          1.45 * fitScale,
+          [14 * fitScale, 7 * fitScale]
+        );
+        drawSplitRing(
+          gyroRing2Pts,
+          ringSegs,
+          true,
+          `rgba(224, 242, 254, ${Math.min(1, 0.56 * condensation * curIntensity)})`,
+          1.15 * fitScale,
+          [5 * fitScale, 7 * fitScale]
+        );
+
+        // Orbital Satellite Node riding on Ring 1
+        const satIdx = Math.floor(((globalTime * 0.35) % 1) * ringSegs);
+        const satPt = gyroRing1Pts[satIdx];
+        if (satPt && satPt.pz >= -12) {
+          ctx.fillStyle = `rgba(224, 242, 254, ${0.95 * condensation})`;
+          ctx.beginPath();
+          ctx.arc(satPt.px, satPt.py, 2.7 * fitScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Draw Front Particles (pz >= 0) with subtle motion streaks & bokeh
+      const drawTrails = !isDegraded && (curState === 'thinking' || curState === 'speaking');
+      for (let k = 0; k < activeIndices.length; k++) {
+        const pt = projectedList[activeIndices[k]];
+        if (pt.pz < 0) continue;
+
+        const rSize = Math.max(0.75, pt.size);
+
+        // Subtle bokeh halo on closest bright particles
+        if (!isDegraded && pt.pz > sphereBaseRadius * 0.42 && pt.colorType !== 'cyan') {
+          ctx.fillStyle = rgbaForType(pt.colorType, pt.alpha * 0.22, isAlertPulse);
+          ctx.beginPath();
+          ctx.arc(pt.px, pt.py, rSize * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Velocity comet tail when thinking/speaking
+        if (drawTrails) {
+          const dx = pt.px - pt.prevPx;
+          const dy = pt.py - pt.prevPy;
+          if (dx * dx + dy * dy > 0.25) {
+            ctx.strokeStyle = rgbaForType(pt.colorType, pt.alpha * 0.45, isAlertPulse);
+            ctx.lineWidth = rSize * 0.85;
+            ctx.beginPath();
+            ctx.moveTo(pt.px, pt.py);
+            ctx.lineTo(pt.px - dx * 2.4, pt.py - dy * 2.4);
+            ctx.stroke();
+          }
+        }
+
+        ctx.fillStyle = rgbaForType(pt.isPeak ? 'white' : pt.colorType, pt.alpha, isAlertPulse);
         ctx.beginPath();
-        ctx.arc(pt.px, pt.py, Math.max(0.6, pt.size), 0, Math.PI * 2);
+        ctx.arc(pt.px, pt.py, rSize, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Request next frame if page is visible
       if (!document.hidden) {
         animationFrameId = requestAnimationFrame(render);
       }
@@ -665,7 +1042,6 @@ export const JarvisHologramCanvas: React.FC<JarvisHologramCanvasProps> = ({
         height: height ? `${height}px` : '400px',
       }}
     >
-      {/* Real-time WebGL/2D Canvas */}
       <canvas
         ref={canvasRef}
         className="absolute inset-0 w-full h-full pointer-events-none"

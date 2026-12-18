@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import com.openjarvis.android.logging.JarvisLogger
 import com.openjarvis.android.permissions.PermissionManager
@@ -102,7 +104,8 @@ class MainActivity : ComponentActivity() {
         JarvisLogger.i("MainActivity", "MainActivity initialized (lazy permission mode).")
 
         setContent {
-            OpenJarvisTheme {
+            val config by JarvisApplication.instance.configManager.config.collectAsState()
+            OpenJarvisTheme(themeMode = config.themeMode) {
                 MainScreen()
             }
         }

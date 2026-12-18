@@ -28,6 +28,7 @@ import {
   isPngBytes,
   isReliableActiveApp,
   maskPngRegions,
+  readPngDimensions,
   scaleBoundsToImage,
   verifyPngRegionsMasked,
 } from './screen-pixel-masker.js';
@@ -208,6 +209,8 @@ const REGEX_CVV = /\b(cvv|cvc|cryptogramme|code\s+de\s+s[ée]curit[ée])\b([^0-9
 const REGEX_SSN = /\b([12]\d{2}(?:0[1-9]|1[0-2])\d{2}\d{3}\d{3}(?:\s?\d{2})?|\d{3}-\d{2}-\d{4})\b/;
 const REGEX_PASSWORD_LINE =
   /\b(mot de passe|password|passwd|code pin|passcode|phrase de r[ée]cup[ée]ration|seed phrase)\b/i;
+const REGEX_INLINE_PASSWORD_SECRET =
+  /(?:mot de passe|password|passwd|code pin|passcode)\s*[:=]\s*(?!\[MASQU)([^\s,;]{2,})/gi;
 
 export class ScreenPrivacyManager {
   private static instance: ScreenPrivacyManager;
@@ -447,18 +450,40 @@ export class ScreenPrivacyManager {
       );
     }
 
-    // Stage 2: Localize every sensitive element into image pixel coordinates
+    const rawBytes = params.rawBase64 ? base64ToUint8Array(params.rawBase64) : null;
+    const isValidPng = rawBytes ? isPngBytes(rawBytes) : false;
+    const pngDims = isValidPng && rawBytes ? readPngDimensions(rawBytes) : null;
+    const authoritativeWidth = pngDims ? pngDims.width : (params.width || 0);
+    const authoritativeHeight = pngDims ? pngDims.height : (params.height || 0);
+
+    const hasWidthSpoof = Boolean(
+      pngDims && params.width && params.width > 0 && Math.abs(params.width - pngDims.width) > 2,
+    );
+    const hasHeightSpoof = Boolean(
+      pngDims && params.height && params.height > 0 && Math.abs(params.height - pngDims.height) > 2,
+    );
+    const dimensionMismatch = hasWidthSpoof || hasHeightSpoof;
+    if (dimensionMismatch) {
+      violations.push({
+        code: 'UNLOCALIZED_SENSITIVE_BLOCKED',
+        severity: 'warning',
+        description:
+          'Les dimensions déclarées de la capture ne correspondent pas à l’image PNG réelle : coordonnées rejetées par prudence.',
+      });
+    }
+
+    // Stage 2: Localize every sensitive element into authoritative image pixel coordinates
     const { localized, unlocalized } = this.localizeSensitiveRegions({
       combinedText,
       uiHierarchy: params.uiHierarchy || [],
       ocrRegions: params.ocrRegions || [],
-      imageWidth: params.width || 0,
-      imageHeight: params.height || 0,
+      imageWidth: authoritativeWidth,
+      imageHeight: authoritativeHeight,
       displayWidth: params.displayWidth || 0,
       displayHeight: params.displayHeight || 0,
     });
-    const unlocalizedSensitive = unlocalized.length > 0;
-    if (unlocalizedSensitive) {
+    const unlocalizedSensitive = unlocalized.length > 0 || (dimensionMismatch && (localized.length > 0 || maskedRegionsCount > 0 || passwordDetected || otpDetected));
+    if (unlocalized.length > 0) {
       violations.push({
         code: 'UNLOCALIZED_SENSITIVE_BLOCKED',
         severity: 'warning',
@@ -474,10 +499,16 @@ export class ScreenPrivacyManager {
     const hasSensitiveVisualRegions = localized.length > 0 || maskedRegionsCount > 0 || passwordDetected || otpDetected;
 
     if (params.rawBase64) {
-      const rawBytes = base64ToUint8Array(params.rawBase64);
-      const isValidPng = isPngBytes(rawBytes);
-
-      if (!isValidPng && hasSensitiveVisualRegions) {
+      if (isValidPng && !pngDims) {
+        // Corrupt or invalid PNG IHDR dimensions -> fail closed
+        sanitizedBase64 = undefined;
+        pixelRedactionApplied = false;
+        violations.push({
+          code: 'UNVERIFIED_NON_PNG_SENSITIVE_BLOCKED',
+          severity: 'warning',
+          description: 'En-tête PNG invalide ou corrompu : image bloquée avant aperçu et envoi.',
+        });
+      } else if (!isValidPng && hasSensitiveVisualRegions) {
         // Non-PNG (e.g. JPEG/WebP): client boolean claims (`pixelRedactionApplied: true`) are NEVER trusted.
         // Fail closed whenever sensitive content is present and pixels cannot be verified server-side.
         sanitizedBase64 = undefined;
@@ -686,6 +717,17 @@ export class ScreenPrivacyManager {
       if (m[0]) {
         const covered = coveredTokens.some((t) => t.category === 'pii_sensitive' && t.text.includes(m[0]));
         if (!covered) unlocalized.add('pii_sensitive');
+      }
+    }
+
+    const inlinePwdMatches = Array.from(params.combinedText.matchAll(new RegExp(REGEX_INLINE_PASSWORD_SECRET.source, 'gi')));
+    for (const m of inlinePwdMatches) {
+      const secretVal = (m[1] || '').trim();
+      if (secretVal) {
+        const covered = coveredTokens.some(
+          (t) => (t.category === 'password_field' || t.category === 'otp_code') && t.text.includes(secretVal),
+        );
+        if (!covered) unlocalized.add('password_field');
       }
     }
 

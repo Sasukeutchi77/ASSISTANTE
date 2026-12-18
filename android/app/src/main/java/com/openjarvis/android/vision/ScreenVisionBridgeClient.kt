@@ -5,6 +5,8 @@ import android.os.Build
 import android.provider.Settings
 import com.openjarvis.android.BuildConfig
 import com.openjarvis.android.config.ConfigManager
+import com.openjarvis.android.device.update.AndroidUpdateVerifier
+import com.openjarvis.android.device.update.ReleaseManifestCandidate
 import com.openjarvis.android.logging.JarvisLogger
 import com.openjarvis.android.services.JarvisAccessibilityService
 import com.openjarvis.android.storage.SecureVault
@@ -84,11 +86,23 @@ class ScreenVisionBridgeClient(
         if (isShutDown.get()) return@withContext false
         val (baseUrl, token) = authConfig() ?: return@withContext false
         try {
+            val securityPatchLevel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Build.VERSION.SECURITY_PATCH
+            } else {
+                "unavailable"
+            }
+            val signingCert = AndroidUpdateVerifier.getInstalledSigningCertSha256(context)
             val payload = JSONObject().apply {
                 put("deviceId", deviceId())
                 put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
                 put("androidVersion", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                put("androidSdk", Build.VERSION.SDK_INT)
+                put("securityPatch", securityPatchLevel)
                 put("appVersion", BuildConfig.VERSION_NAME)
+                put("appVersionCode", BuildConfig.VERSION_CODE)
+                if (!signingCert.isNullOrBlank()) {
+                    put("signingCertSha256", signingCert)
+                }
                 put("isAccessibilityActive", JarvisAccessibilityService.instance != null)
                 put("capabilities", JSONArray(listOf(
                     "screen_vision",
@@ -216,6 +230,48 @@ class ScreenVisionBridgeClient(
                         userConfirmedSensitive = params.optBoolean("userConfirmedSensitive", false)
                     )
                 )
+            }
+            "open_system_update_settings" -> {
+                val opened = AndroidUpdateVerifier.openAndroidSystemUpdateSettings(context)
+                if (opened) {
+                    ScreenInteractionResult("executed", "Paramètres système de mise à jour Android ouverts sur le terminal.")
+                } else {
+                    ScreenInteractionResult("failed", "Impossible d'ouvrir l'écran des mises à jour système Android.")
+                }
+            }
+            "companion_app_update" -> {
+                val candidate = ReleaseManifestCandidate(
+                    versionName = params.optString("versionName"),
+                    versionCode = params.optInt("versionCode", 0),
+                    downloadUrl = params.optString("downloadUrl"),
+                    sha256 = params.optString("sha256"),
+                    minAndroidSdk = params.optInt("minAndroidSdk", 26),
+                    signingCertSha256 = params.optString("signingCertSha256"),
+                    isCritical = params.optBoolean("isCritical", false)
+                )
+                val check = AndroidUpdateVerifier.validateReleaseCandidate(
+                    candidate = candidate,
+                    installedVersionCode = BuildConfig.VERSION_CODE,
+                    deviceSdkInt = Build.VERSION.SDK_INT,
+                    installedSigningCertSha256 = AndroidUpdateVerifier.getInstalledSigningCertSha256(context)
+                )
+                if (!check.allowed) {
+                    ScreenInteractionResult(
+                        status = "failed",
+                        message = check.reason,
+                        errorCode = check.outcome.name
+                    )
+                } else {
+                    val opened = AndroidUpdateVerifier.openVerifiedReleaseDownloadPage(context, candidate.downloadUrl)
+                    if (opened) {
+                        ScreenInteractionResult(
+                            status = "executed",
+                            message = "Page de téléchargement vérifiée v${candidate.versionName} ouverte (signature et SHA-256 validés)."
+                        )
+                    } else {
+                        ScreenInteractionResult("failed", "Impossible d'ouvrir l'URL de release vérifiée sur le terminal.")
+                    }
+                }
             }
             else -> ScreenInteractionResult("unsupported", "Commande non gérée par ScreenVisionBridge : $actionType")
         }

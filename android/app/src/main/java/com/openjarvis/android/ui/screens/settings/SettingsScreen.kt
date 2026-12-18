@@ -1,28 +1,40 @@
 package com.openjarvis.android.ui.screens.settings
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -39,37 +51,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.MainActivity
 import com.openjarvis.android.config.ExecutionMode
+import com.openjarvis.android.hologram.HologramQuality
+import com.openjarvis.android.hologram.HologramThemeColor
 import com.openjarvis.android.permissions.PermissionManager
+import com.openjarvis.android.services.VoiceAssistantForegroundService
 import com.openjarvis.android.storage.SecureVault
 import com.openjarvis.android.ui.components.jarvisHudBackdrop
-import com.openjarvis.android.ui.theme.JarvisAmber
-import com.openjarvis.android.ui.theme.JarvisCyan
-import com.openjarvis.android.ui.theme.JarvisCyanLight
-import com.openjarvis.android.ui.theme.JarvisGreen
-import com.openjarvis.android.ui.theme.JarvisRed
-import com.openjarvis.android.ui.theme.JarvisSlate950
-import com.openjarvis.android.ui.theme.JarvisTextPrimary
-import com.openjarvis.android.ui.theme.JarvisTextSecondary
+import com.openjarvis.android.ui.theme.OpenJarvisThemeColors
 import com.openjarvis.android.voice.diagnostics.VoiceDiagnosticReport
 import com.openjarvis.android.voice.diagnostics.VoiceDiagnostics
+import java.util.Locale
 
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
+    val palette = OpenJarvisThemeColors.current
     val configManager = JarvisApplication.instance.configManager
     val secureVault = JarvisApplication.instance.secureVault
+    val hologramController = JarvisApplication.instance.hologramController
+
     val config by configManager.config.collectAsState()
+    val hologramConfig by hologramController.hologramConfig.collectAsState()
 
     var wakeWordPhrase by remember { mutableStateOf(config.wakeWordPhrase) }
     var wakeWordSensitivity by remember { mutableStateOf(config.wakeWordSensitivity) }
@@ -82,640 +96,849 @@ fun SettingsScreen() {
 
     var diagnosticReport by remember { mutableStateOf<VoiceDiagnosticReport?>(null) }
 
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = palette.accent,
+        uncheckedThumbColor = palette.textSecondary,
+        uncheckedTrackColor = palette.bgTertiary,
+        uncheckedBorderColor = palette.border
+    )
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = palette.accent,
+        unfocusedBorderColor = palette.inputBorder,
+        focusedContainerColor = palette.inputBg,
+        unfocusedContainerColor = palette.inputBg,
+        focusedTextColor = palette.text,
+        unfocusedTextColor = palette.text,
+        focusedLabelColor = palette.accent,
+        unfocusedLabelColor = palette.textSecondary,
+        cursorColor = palette.accent
+    )
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .jarvisHudBackdrop(JarvisSlate950)
+            .jarvisHudBackdrop(palette.bgPrimary)
             .navigationBarsPadding()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Page Header matching Web SettingsPage.tsx
         item {
-            Text(
-                text = "ASSISTANT VOCAL & WAKE-WORD",
-                color = JarvisCyanLight,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-        }
-
-        // Wake-word toggle & phrase configuration
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Activation vocale « $wakeWordPhrase »",
-                                color = JarvisTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Écoute continue en arrière-plan (basse consommation)",
-                                color = JarvisTextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Switch(
-                            checked = config.wakeWordEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    val activity = context as? MainActivity
-                                    val enableWakeWord = {
-                                        configManager.updateConfig(config.copy(wakeWordEnabled = true))
-                                        JarvisApplication.instance.voiceEngine.startBackgroundListening()
-                                        if (config.backgroundListening) {
-                                            com.openjarvis.android.services.VoiceAssistantForegroundService.start(context)
-                                        }
-                                    }
-                                    if (activity != null) {
-                                        activity.requestRuntimePermissions(PermissionManager.REQUIRED_CORE_PERMISSIONS) { granted ->
-                                            if (granted[Manifest.permission.RECORD_AUDIO] == true) {
-                                                enableWakeWord()
-                                            } else {
-                                                configManager.updateConfig(config.copy(wakeWordEnabled = false))
-                                            }
-                                        }
-                                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        enableWakeWord()
-                                    }
-                                } else {
-                                    configManager.updateConfig(config.copy(wakeWordEnabled = false))
-                                    JarvisApplication.instance.voiceEngine.stopBackgroundListening()
-                                    com.openjarvis.android.services.VoiceAssistantForegroundService.stop(context)
-                                }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = JarvisTextPrimary,
-                                checkedTrackColor = JarvisCyan
-                            )
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = wakeWordPhrase,
-                        onValueChange = {
-                            wakeWordPhrase = it
-                            JarvisApplication.instance.voiceEngine.wakeWordEngine.setWakeWord(it)
-                        },
-                        label = { Text("Mot-clé d'activation") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = JarvisCyanLight,
-                            unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Paramètres",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-
-                    Column {
+                    if (savedSuccess) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("Sensibilité de détection", color = JarvisTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                            Text("${(wakeWordSensitivity * 100).toInt()} %", color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Slider(
-                            value = wakeWordSensitivity,
-                            onValueChange = {
-                                wakeWordSensitivity = it
-                                JarvisApplication.instance.voiceEngine.wakeWordEngine.setSensitivity(it)
-                            },
-                            valueRange = 0.1f..1.0f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = JarvisCyan,
-                                activeTrackColor = JarvisCyan
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = palette.success,
+                                modifier = Modifier.size(14.dp)
                             )
-                        )
-                    }
-
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Délai entre détections", color = JarvisTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                            Text("${String.format("%.1f", wakeWordCooldownSec)} s", color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Slider(
-                            value = wakeWordCooldownSec,
-                            onValueChange = {
-                                wakeWordCooldownSec = it
-                                JarvisApplication.instance.voiceEngine.wakeWordEngine.setCooldownMs((it * 1000).toLong())
-                            },
-                            valueRange = 0.5f..4.0f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = JarvisCyan,
-                                activeTrackColor = JarvisCyan
+                            Text(
+                                text = "Enregistré",
+                                color = palette.success,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
                             )
-                        )
+                        }
                     }
                 }
+                Text(
+                    text = "Affichage, voix, sécurité et sauvegarde de vos échanges.",
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 13.sp
+                )
             }
         }
 
-        // Holographic HUD & Floating Overlay Settings
+        // Section 1: Apparence (Web SettingsPage 1:1 Theme Picker)
         item {
-            Text(
-                text = "AFFICHAGE & HOLOGRAMME",
-                color = JarvisCyanLight,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-        }
-
-        item {
-            val hologramController = JarvisApplication.instance.hologramController
-            val hologramConfig by hologramController.hologramConfig.collectAsState()
-            val hasOverlayPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                android.provider.Settings.canDrawOverlays(context)
-            } else true
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Master Hologram Toggle
+            SettingsCardContainer(title = "Apparence") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Thème",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.bgSecondary)
+                            .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Interface holographique",
-                                color = JarvisTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Anneaux animés et visualiseur vocal",
-                                color = JarvisTextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Switch(
-                            checked = config.hologramEnabled,
-                            onCheckedChange = { enabled ->
-                                configManager.updateConfig(config.copy(hologramEnabled = enabled))
-                                hologramController.updateConfig(hologramConfig.copy(enabled = enabled))
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = JarvisTextPrimary, checkedTrackColor = JarvisCyan)
+                        val themeOptions = listOf(
+                            Triple("light", "Clair", Icons.Default.LightMode),
+                            Triple("dark", "Sombre", Icons.Default.DarkMode),
+                            Triple("system", "Système", Icons.Default.BrightnessAuto)
                         )
-                    }
-
-                    // Floating Overlay
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Affichage par-dessus les applications",
-                                color = JarvisTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (hasOverlayPermission) "Autorisé (WhatsApp, Chrome, YouTube, Écran d'accueil)" else "Autorisation d'affichage requise",
-                                color = if (hasOverlayPermission) JarvisGreen else JarvisAmber,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Switch(
-                            checked = config.overlayEnabled && hasOverlayPermission,
-                            onCheckedChange = { enabled ->
-                                if (enabled && !hasOverlayPermission) {
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                                        val intent = android.content.Intent(
-                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            android.net.Uri.parse("package:${context.packageName}")
-                                        )
-                                        context.startActivity(intent)
-                                    }
-                                } else {
-                                    configManager.updateConfig(config.copy(overlayEnabled = enabled))
-                                    hologramController.updateConfig(hologramConfig.copy(overlayEnabled = enabled))
-                                }
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = JarvisTextPrimary, checkedTrackColor = JarvisCyan)
-                        )
-                    }
-
-                    // Eco Mode (1:1 parity with Web JarvisSettingsHUD — unified Cyan hologram)
-                    val isEcoMode = hologramConfig.quality == com.openjarvis.android.hologram.HologramQuality.LOW
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Mode économie d'énergie",
-                                color = JarvisTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Allège les animations visuelles de l'hologramme",
-                                color = JarvisTextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Switch(
-                            checked = isEcoMode,
-                            onCheckedChange = { eco ->
-                                val nextQual = if (eco) {
-                                    com.openjarvis.android.hologram.HologramQuality.LOW
-                                } else {
-                                    com.openjarvis.android.hologram.HologramQuality.HIGH
-                                }
-                                configManager.updateConfig(
-                                    config.copy(
-                                        hologramTheme = "CYBER_CYAN",
-                                        hologramQuality = nextQual.name
-                                    )
-                                )
-                                hologramController.updateConfig(
-                                    hologramConfig.copy(
-                                        themeColor = com.openjarvis.android.hologram.HologramThemeColor.CYBER_CYAN,
-                                        quality = nextQual
-                                    )
-                                )
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = JarvisTextPrimary, checkedTrackColor = JarvisCyan)
-                        )
-                    }
-
-                    // Auto-Hide Delay Slider
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Délai de fermeture automatique", color = JarvisTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                            Text("${config.hologramAutoHideDelaySec} s", color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Slider(
-                            value = config.hologramAutoHideDelaySec.toFloat(),
-                            onValueChange = { sec ->
-                                val delayInt = sec.toInt()
-                                configManager.updateConfig(config.copy(hologramAutoHideDelaySec = delayInt))
-                                hologramController.updateConfig(hologramConfig.copy(autoHideDelaySec = delayInt))
-                            },
-                            valueRange = 2f..10f,
-                            steps = 7,
-                            colors = SliderDefaults.colors(thumbColor = JarvisCyan, activeTrackColor = JarvisCyan)
-                        )
-                    }
-
-                    // Hardware Haptic & Sound Toggles
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Vibration au réveil", color = JarvisTextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Switch(
-                            checked = config.hapticFeedbackEnabled,
-                            onCheckedChange = {
-                                configManager.updateConfig(config.copy(hapticFeedbackEnabled = it))
-                                hologramController.updateConfig(hologramConfig.copy(hapticFeedbackEnabled = it))
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = JarvisTextPrimary, checkedTrackColor = JarvisCyan)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Son d'activation", color = JarvisTextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Switch(
-                            checked = config.activationSoundEnabled,
-                            onCheckedChange = {
-                                configManager.updateConfig(config.copy(activationSoundEnabled = it))
-                                hologramController.updateConfig(hologramConfig.copy(activationSoundEnabled = it))
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = JarvisTextPrimary, checkedTrackColor = JarvisCyan)
-                        )
-                    }
-
-                    // Test Hologram Button
-                    Button(
-                        onClick = {
-                            hologramController.onWakeWordDetected()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.25f)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Tester l'hologramme", color = JarvisCyanLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-
-        // Voice Subsystems Diagnostics Card
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Diagnostic du système vocal",
-                            color = JarvisTextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        Button(
-                            onClick = {
-                                diagnosticReport = VoiceDiagnostics.runVoiceDiagnostics(context)
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan.copy(alpha = 0.2f)),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Tester", tint = JarvisCyan, modifier = Modifier.padding(end = 4.dp))
-                            Text("Tester", color = JarvisCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    if (diagnosticReport != null) {
-                        val report = diagnosticReport!!
-                        Text(
-                            text = report.summary,
-                            color = if (report.overallStatus) JarvisGreen else JarvisAmber,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        report.items.forEach { item ->
+                        themeOptions.forEach { (value, label, icon) ->
+                            val isActive = config.themeMode.equals(value, ignoreCase = true)
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isActive) palette.surface else Color.Transparent)
+                                    .then(
+                                        if (isActive) Modifier.border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                                        else Modifier
+                                    )
+                                    .clickable {
+                                        configManager.updateConfig(config.copy(themeMode = value))
+                                        savedSuccess = true
+                                    }
+                                    .padding(vertical = 9.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = if (item.isOk) Icons.Default.CheckCircle else Icons.Default.Error,
-                                    contentDescription = null,
-                                    tint = if (item.isOk) JarvisGreen else JarvisAmber,
-                                    modifier = Modifier.padding(top = 2.dp)
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (isActive) palette.accent else palette.textTertiary,
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                Column {
-                                    Text(item.title, color = JarvisTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                    Text(item.details, color = JarvisTextSecondary, fontSize = 11.sp)
-                                    if (item.recommendation != null) {
-                                        Text("-> ${item.recommendation}", color = JarvisAmber, fontSize = 10.sp)
-                                    }
-                                }
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(
+                                    text = label,
+                                    color = if (isActive) palette.text else palette.textTertiary,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                    } else {
+                    }
+                }
+            }
+        }
+
+        // Section 2: Assistant & Voix
+        item {
+            SettingsCardContainer(title = "Assistant & Voix") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Text(
-                            text = "Cliquez sur « Tester » pour vérifier le micro, la synthèse vocale, l'exclusion de batterie et les autorisations.",
-                            color = JarvisTextSecondary,
+                            text = "Lecture vocale automatique",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Lire les réponses à voix haute",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp
                         )
                     }
+                    Switch(
+                        checked = config.autoVocalize,
+                        onCheckedChange = { enabled ->
+                            configManager.updateConfig(config.copy(autoVocalize = enabled))
+                            savedSuccess = true
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                HorizontalDivider(color = palette.borderSubtle)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Activation vocale « $wakeWordPhrase »",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Écoute continue en arrière-plan (basse consommation)",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = config.wakeWordEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                val activity = context as? MainActivity
+                                val enableWakeWord = {
+                                    configManager.updateConfig(config.copy(wakeWordEnabled = true))
+                                    JarvisApplication.instance.voiceEngine.startBackgroundListening()
+                                    if (config.backgroundListening) {
+                                        VoiceAssistantForegroundService.start(context)
+                                    }
+                                }
+                                if (activity != null) {
+                                    activity.requestRuntimePermissions(PermissionManager.REQUIRED_CORE_PERMISSIONS) { granted ->
+                                        if (granted[Manifest.permission.RECORD_AUDIO] == true) {
+                                            enableWakeWord()
+                                        } else {
+                                            configManager.updateConfig(config.copy(wakeWordEnabled = false))
+                                        }
+                                    }
+                                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    enableWakeWord()
+                                }
+                            } else {
+                                configManager.updateConfig(config.copy(wakeWordEnabled = false))
+                                JarvisApplication.instance.voiceEngine.stopBackgroundListening()
+                                VoiceAssistantForegroundService.stop(context)
+                            }
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                OutlinedTextField(
+                    value = wakeWordPhrase,
+                    onValueChange = {
+                        wakeWordPhrase = it
+                        JarvisApplication.instance.voiceEngine.wakeWordEngine.setWakeWord(it)
+                    },
+                    label = { Text("Mot-clé d'activation", fontSize = 12.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    singleLine = true,
+                    colors = fieldColors
+                )
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Sensibilité de détection",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        Text(
+                            text = "${(wakeWordSensitivity * 100).toInt()} %",
+                            color = palette.accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Slider(
+                        value = wakeWordSensitivity,
+                        onValueChange = {
+                            wakeWordSensitivity = it
+                            JarvisApplication.instance.voiceEngine.wakeWordEngine.setSensitivity(it)
+                        },
+                        valueRange = 0.1f..1.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.border
+                        )
+                    )
+                }
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Délai entre détections",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        Text(
+                            text = String.format(Locale.FRANCE, "%.1f s", wakeWordCooldownSec),
+                            color = palette.accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Slider(
+                        value = wakeWordCooldownSec,
+                        onValueChange = {
+                            wakeWordCooldownSec = it
+                            JarvisApplication.instance.voiceEngine.wakeWordEngine.setCooldownMs((it * 1000).toLong())
+                        },
+                        valueRange = 0.5f..4.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.border
+                        )
+                    )
                 }
             }
         }
 
-        // Real Android System & Hardware Control Diagnostics
+        // Section 3: Affichage & Hologramme
         item {
-            DeviceControlDiagnosticsCard()
+            val hasOverlayPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Settings.canDrawOverlays(context)
+            } else true
+            val isEcoMode = hologramConfig.quality == HologramQuality.LOW
+
+            SettingsCardContainer(title = "Affichage & Hologramme") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Interface holographique",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Anneaux animés et visualiseur vocal",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = config.hologramEnabled,
+                        onCheckedChange = { enabled ->
+                            configManager.updateConfig(config.copy(hologramEnabled = enabled))
+                            hologramController.updateConfig(hologramConfig.copy(enabled = enabled))
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                HorizontalDivider(color = palette.borderSubtle)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Affichage par-dessus les applications",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (hasOverlayPermission) "Autorisé sur l'appareil" else "Autorisation d'affichage requise",
+                            color = if (hasOverlayPermission) palette.success else palette.warning,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = config.overlayEnabled && hasOverlayPermission,
+                        onCheckedChange = { enabled ->
+                            if (enabled && !hasOverlayPermission) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    val intent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    context.startActivity(intent)
+                                }
+                            } else {
+                                configManager.updateConfig(config.copy(overlayEnabled = enabled))
+                                hologramController.updateConfig(hologramConfig.copy(overlayEnabled = enabled))
+                            }
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                HorizontalDivider(color = palette.borderSubtle)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Mode économie d'énergie",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Allège les animations visuelles",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = isEcoMode,
+                        onCheckedChange = { eco ->
+                            val nextQual = if (eco) HologramQuality.LOW else HologramQuality.HIGH
+                            configManager.updateConfig(
+                                config.copy(
+                                    hologramTheme = "CYBER_CYAN",
+                                    hologramQuality = nextQual.name
+                                )
+                            )
+                            hologramController.updateConfig(
+                                hologramConfig.copy(
+                                    themeColor = HologramThemeColor.CYBER_CYAN,
+                                    quality = nextQual
+                                )
+                            )
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                HorizontalDivider(color = palette.borderSubtle)
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Délai de fermeture automatique",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        Text(
+                            text = "${config.hologramAutoHideDelaySec} s",
+                            color = palette.accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Slider(
+                        value = config.hologramAutoHideDelaySec.toFloat(),
+                        onValueChange = { sec ->
+                            val delayInt = sec.toInt()
+                            configManager.updateConfig(config.copy(hologramAutoHideDelaySec = delayInt))
+                            hologramController.updateConfig(hologramConfig.copy(autoHideDelaySec = delayInt))
+                        },
+                        valueRange = 2f..10f,
+                        steps = 7,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.border
+                        )
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Vibration au réveil",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Switch(
+                        checked = config.hapticFeedbackEnabled,
+                        onCheckedChange = {
+                            configManager.updateConfig(config.copy(hologramTheme = "CYBER_CYAN", hapticFeedbackEnabled = it))
+                            hologramController.updateConfig(hologramConfig.copy(hapticFeedbackEnabled = it))
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Son d'activation",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Switch(
+                        checked = config.activationSoundEnabled,
+                        onCheckedChange = {
+                            configManager.updateConfig(config.copy(activationSoundEnabled = it))
+                            hologramController.updateConfig(hologramConfig.copy(activationSoundEnabled = it))
+                        },
+                        colors = switchColors
+                    )
+                }
+
+                Button(
+                    onClick = { hologramController.onWakeWordDetected() },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentSubtle,
+                        contentColor = palette.accent
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "Tester l'hologramme",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
+                }
+            }
         }
 
-        // JARVIS Communication Center Diagnostics & Settings (Step 5)
+        // Section 4: Diagnostic du système vocal
         item {
-            CommunicationCenterCard()
-        }
-
-        // JARVIS Memory Core (Étape 6) — Mémoire Conversationnelle & Long Terme Room FTS5
-        item {
-            MemoryCenterCard()
-        }
-
-        // JARVIS Automation Engine (Étape 7) — Tâches Planifiées, Routines & Déclencheurs Intelligents
-        item {
-            AutomationCenterCard()
-        }
-
-        // Mode & Connection Selection
-        item {
-            Text(
-                text = "MODE DE FONCTIONNEMENT",
-                color = JarvisCyanLight,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-        }
-
-        // Execution Mode Selection
-        item {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
-                    .padding(16.dp)
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column {
-                        Text(
-                            text = "Mode actif",
-                            color = JarvisTextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Diagnostic du système vocal",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Button(
+                        onClick = { diagnosticReport = VoiceDiagnostics.runVoiceDiagnostics(context) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentSubtle,
+                            contentColor = palette.accent
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Tester",
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(14.dp)
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Tester",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif
+                        )
+                    }
+                }
+
+                if (diagnosticReport != null) {
+                    val report = diagnosticReport!!
+                    Text(
+                        text = report.summary,
+                        color = if (report.overallStatus) palette.success else palette.warning,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.SansSerif
+                    )
+
+                    report.items.forEach { item ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(
-                                ExecutionMode.HYBRID to "Hybride",
-                                ExecutionMode.CLOUD_ONLY to "En ligne",
-                                ExecutionMode.LAN_ONLY to "LAN",
-                                ExecutionMode.LOCAL_ONLY to "Local"
-                            ).forEach { (mode, label) ->
-                                val isSelected = config.executionMode == mode
-                                Button(
-                                    onClick = { configManager.updateConfig(config.copy(executionMode = mode)) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSelected) JarvisCyan else MaterialTheme.colorScheme.surface
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-                                ) {
+                            Icon(
+                                imageVector = if (item.isOk) Icons.Default.CheckCircle else Icons.Default.Error,
+                                contentDescription = null,
+                                tint = if (item.isOk) palette.success else palette.warning,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(16.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = item.title,
+                                    color = palette.text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.SansSerif
+                                )
+                                Text(
+                                    text = item.details,
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.SansSerif
+                                )
+                                if (item.recommendation != null) {
                                     Text(
-                                        text = label,
+                                        text = "-> ${item.recommendation}",
+                                        color = palette.warning,
                                         fontSize = 11.sp,
-                                        maxLines = 1,
-                                        color = if (isSelected) JarvisTextPrimary else JarvisTextSecondary
+                                        fontFamily = FontFamily.SansSerif
                                     )
                                 }
                             }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Cliquez sur « Tester » pour vérifier le micro, la synthèse vocale, l'exclusion de batterie et les autorisations.",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
+            }
+        }
+
+        item { DeviceControlDiagnosticsCard() }
+        item { CommunicationCenterCard() }
+        item { MemoryCenterCard() }
+        item { AutomationCenterCard() }
+
+        // Mode de fonctionnement (no model picker, no provider branding)
+        item {
+            SettingsCardContainer(title = "Mode de fonctionnement") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.bgSecondary)
+                        .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(
+                        ExecutionMode.HYBRID to "Hybride",
+                        ExecutionMode.CLOUD_ONLY to "En ligne",
+                        ExecutionMode.LAN_ONLY to "LAN",
+                        ExecutionMode.LOCAL_ONLY to "Local"
+                    ).forEach { (mode, label) ->
+                        val isSelected = config.executionMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) palette.accent else Color.Transparent)
+                                .clickable { configManager.updateConfig(config.copy(executionMode = mode)) }
+                                .padding(horizontal = 6.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (isSelected) palette.onAccent else palette.textSecondary
+                            )
                         }
                     }
                 }
             }
         }
 
-        // API Keys & Backend Pairing (Keystore Encrypted)
+        // Connexion & Sécurité
         item {
-            Text(
-                text = "CONNEXION & SÉCURITÉ",
-                color = JarvisCyanLight,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Les clés d'accès principales restent protégées côté serveur.",
-                color = JarvisTextSecondary,
-                fontSize = 11.sp
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = serverKey,
-                onValueChange = { serverKey = it },
-                label = { Text("Clé d'accès serveur (optionnel)") },
-                placeholder = { Text("Clé d'accès...") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = JarvisCyanLight,
-                    unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
-                )
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = deepgramKey,
-                onValueChange = { deepgramKey = it },
-                label = { Text("Clé service vocal (optionnel)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = JarvisCyanLight,
-                    unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
-                )
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = backendUrl,
-                onValueChange = { backendUrl = it },
-                label = { Text("Adresse du serveur principal") },
-                placeholder = { Text("https://votre-serveur-assistante.com") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = JarvisCyanLight,
-                    unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
-                )
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = lanUrl,
-                onValueChange = { lanUrl = it },
-                label = { Text("Adresse du serveur LLM local (optionnel)") },
-                placeholder = { Text("http://192.168.1.x:11434") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = JarvisCyanLight,
-                    unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
-                )
-            )
-        }
-
-        item {
-            Button(
-                onClick = {
-                    secureVault.putSecret(SecureVault.KEY_OPENJARVIS_SERVER, serverKey.trim())
-                    secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey.trim())
-                    val cleanBackend = backendUrl.trim().trimEnd('/')
-                    val cleanLan = lanUrl.trim().trimEnd('/')
-                    configManager.updateConfig(
-                        config.copy(
-                            hologramTheme = "CYBER_CYAN",
-                            assistanteBackendUrl = cleanBackend,
-                            lanLlmServerUrl = cleanLan,
-                            lanServerUrl = cleanLan,
-                            wakeWordPhrase = wakeWordPhrase,
-                            wakeWordSensitivity = wakeWordSensitivity,
-                            wakeWordThreshold = 0.90f - wakeWordSensitivity * 0.30f,
-                            wakeWordCooldownSec = wakeWordCooldownSec
-                        )
-                    )
-                    savedSuccess = true
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Enregistrer les paramètres", color = JarvisTextPrimary, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        if (savedSuccess) {
-            item {
+            SettingsCardContainer(title = "Connexion & Sécurité") {
                 Text(
-                    text = "Paramètres enregistrés avec succès.",
-                    color = JarvisGreen,
+                    text = "Les clés d'accès principales restent protégées côté serveur.",
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp
                 )
+
+                OutlinedTextField(
+                    value = serverKey,
+                    onValueChange = { serverKey = it },
+                    label = { Text("Clé d'accès serveur (optionnel)") },
+                    placeholder = { Text("Clé d'accès...") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors
+                )
+
+                OutlinedTextField(
+                    value = deepgramKey,
+                    onValueChange = { deepgramKey = it },
+                    label = { Text("Clé service vocal (optionnel)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors
+                )
+
+                OutlinedTextField(
+                    value = backendUrl,
+                    onValueChange = { backendUrl = it },
+                    label = { Text("Adresse du serveur principal") },
+                    placeholder = { Text("https://votre-serveur-assistante.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors
+                )
+
+                OutlinedTextField(
+                    value = lanUrl,
+                    onValueChange = { lanUrl = it },
+                    label = { Text("Adresse du serveur local (optionnel)") },
+                    placeholder = { Text("http://192.168.1.x:11434") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = fieldColors
+                )
+
+                Button(
+                    onClick = {
+                        secureVault.putSecret(SecureVault.KEY_OPENJARVIS_SERVER, serverKey.trim())
+                        secureVault.putSecret(SecureVault.KEY_DEEPGRAM, deepgramKey.trim())
+                        val cleanBackend = backendUrl.trim().trimEnd('/')
+                        val cleanLan = lanUrl.trim().trimEnd('/')
+                        configManager.updateConfig(
+                            config.copy(
+                                hologramTheme = "CYBER_CYAN",
+                                assistanteBackendUrl = cleanBackend,
+                                lanLlmServerUrl = cleanLan,
+                                lanServerUrl = cleanLan,
+                                wakeWordPhrase = wakeWordPhrase,
+                                wakeWordSensitivity = wakeWordSensitivity,
+                                wakeWordThreshold = 0.90f - wakeWordSensitivity * 0.30f,
+                                wakeWordCooldownSec = wakeWordCooldownSec
+                            )
+                        )
+                        savedSuccess = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "Enregistrer les paramètres",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsCardContainer(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val palette = OpenJarvisThemeColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.surface)
+            .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            color = palette.text,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        content()
     }
 }

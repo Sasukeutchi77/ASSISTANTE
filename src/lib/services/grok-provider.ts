@@ -50,13 +50,23 @@ export class GrokApiError extends Error {
   public readonly code: GrokErrorCode;
   public readonly statusCode: number;
   public readonly retryable: boolean;
+  public readonly partialText?: string;
 
-  constructor(code: GrokErrorCode, statusCode: number, message: string, retryable = false) {
+  constructor(
+    code: GrokErrorCode,
+    statusCode: number,
+    message: string,
+    retryable = false,
+    partialText?: string,
+  ) {
     super(redactSecrets(message));
     this.name = 'GrokApiError';
     this.code = code;
     this.statusCode = statusCode;
     this.retryable = retryable;
+    if (partialText) {
+      this.partialText = redactSecrets(partialText);
+    }
   }
 }
 
@@ -130,12 +140,48 @@ export interface GrokModelVerification {
   errorMessage?: string;
 }
 
+export interface GrokGenerationHealth {
+  keyHash: string;
+  baseUrl: string;
+  healthy: boolean | null;
+  creditsStatus: 'unknown' | 'available' | 'exhausted';
+  lastSuccessAt: number | null;
+  lastFailureAt: number | null;
+  lastErrorCode?: GrokErrorCode;
+  lastErrorStatusCode?: number;
+  lastErrorMessage?: string;
+}
+
+export interface GrokStatusSnapshot {
+  backendReachable: true;
+  configured: boolean;
+  apiKeyConfigured: boolean;
+  apiKeyAuthenticated: boolean | null;
+  creditsAvailable: boolean | null;
+  creditsStatus: 'unknown' | 'available' | 'exhausted';
+  modelAvailable: boolean | null;
+  generationHealthy: boolean | null;
+  operational: boolean;
+  apiMode: 'responses';
+  baseUrl: string;
+  defaultModel: string;
+  resolvedModel: string;
+  lastVerification: GrokModelVerification | null;
+  errorCode?: GrokErrorCode;
+  errorMessage?: string;
+  keyStorage: 'server_env_only';
+  checkedAt: number | null;
+}
+
 interface CachedModelsEntry {
   keyHash: string;
   baseUrl: string;
   models: string[];
   checkedAt: number;
 }
+
+const CREDIT_FAILURE_STICKY_MS = 5 * 60 * 1000;
+const TRANSIENT_FAILURE_STICKY_MS = 30 * 1000;
 
 function safeJsonParseArgs(raw: unknown): { parsed: Record<string, any>; rawStr: string } {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -158,10 +204,12 @@ export class GrokProvider implements AIProvider {
   public readonly name = 'xAI Grok';
   private modelCache: CachedModelsEntry | null = null;
   private lastVerification: GrokModelVerification | null = null;
+  private lastGenerationHealth: GrokGenerationHealth | null = null;
 
   public clearModelCache(): void {
     this.modelCache = null;
     this.lastVerification = null;
+    this.lastGenerationHealth = null;
   }
 
   public getBaseUrl(): string {
@@ -198,6 +246,160 @@ export class GrokProvider implements AIProvider {
 
   public getLastVerification(): GrokModelVerification | null {
     return this.lastVerification ? { ...this.lastVerification } : null;
+  }
+
+  private computeKeyHash(apiKey: string): string {
+    return apiKey ? crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12) : '';
+  }
+
+  private getActiveGenerationHealth(apiKey: string, baseUrl: string): GrokGenerationHealth | null {
+    if (!this.lastGenerationHealth || !apiKey) return null;
+    const keyHash = this.computeKeyHash(apiKey);
+    if (this.lastGenerationHealth.keyHash !== keyHash || this.lastGenerationHealth.baseUrl !== baseUrl) {
+      return null;
+    }
+    return { ...this.lastGenerationHealth };
+  }
+
+  private recordGenerationSuccess(apiKey: string, baseUrl: string): void {
+    const now = Date.now();
+    this.lastGenerationHealth = {
+      keyHash: this.computeKeyHash(apiKey),
+      baseUrl,
+      healthy: true,
+      creditsStatus: 'available',
+      lastSuccessAt: now,
+      lastFailureAt: this.lastGenerationHealth?.lastFailureAt ?? null,
+    };
+  }
+
+  private recordGenerationFailure(apiKey: string, baseUrl: string, err: GrokApiError): void {
+    const now = Date.now();
+    this.lastGenerationHealth = {
+      keyHash: this.computeKeyHash(apiKey),
+      baseUrl,
+      healthy: false,
+      creditsStatus:
+        err.code === 'INSUFFICIENT_CREDITS'
+          ? 'exhausted'
+          : this.lastGenerationHealth?.creditsStatus || 'unknown',
+      lastSuccessAt: this.lastGenerationHealth?.lastSuccessAt ?? null,
+      lastFailureAt: now,
+      lastErrorCode: err.code,
+      lastErrorStatusCode: err.statusCode,
+      lastErrorMessage: err.message,
+    };
+  }
+
+  public getStatusSnapshot(): GrokStatusSnapshot {
+    const apiKey = this.getApiKey();
+    const apiKeyConfigured = apiKey.length > 0;
+    const baseUrl = this.getBaseUrl();
+    const defaultModel = this.getDefaultModel();
+    const verification = this.getLastVerification();
+    const genHealth = this.getActiveGenerationHealth(apiKey, baseUrl);
+    const now = Date.now();
+
+    if (!apiKeyConfigured) {
+      return {
+        backendReachable: true,
+        configured: false,
+        apiKeyConfigured: false,
+        apiKeyAuthenticated: false,
+        creditsAvailable: null,
+        creditsStatus: 'unknown',
+        modelAvailable: false,
+        generationHealthy: false,
+        operational: false,
+        apiMode: 'responses',
+        baseUrl,
+        defaultModel,
+        resolvedModel: defaultModel,
+        lastVerification: verification,
+        errorCode: 'MISSING_API_KEY',
+        errorMessage: 'XAI_API_KEY non configurée dans les variables d’environnement serveur.',
+        keyStorage: 'server_env_only',
+        checkedAt: verification?.checkedAt ?? null,
+      };
+    }
+
+    const genFailureActive = Boolean(
+      genHealth &&
+        genHealth.healthy === false &&
+        genHealth.lastFailureAt &&
+        now - genHealth.lastFailureAt <
+          (genHealth.lastErrorCode === 'INSUFFICIENT_CREDITS' || genHealth.lastErrorCode === 'AUTH_INVALID_KEY'
+            ? CREDIT_FAILURE_STICKY_MS
+            : TRANSIENT_FAILURE_STICKY_MS),
+    );
+
+    const apiKeyAuthenticated: boolean | null =
+      genFailureActive && genHealth?.lastErrorCode === 'AUTH_INVALID_KEY'
+        ? false
+        : verification
+          ? verification.verified
+            ? true
+            : verification.errorCode === 'AUTH_INVALID_KEY'
+              ? false
+              : null
+          : null;
+
+    let creditsStatus: 'unknown' | 'available' | 'exhausted' = 'unknown';
+    if (genHealth?.creditsStatus === 'exhausted' && genFailureActive) {
+      creditsStatus = 'exhausted';
+    } else if (verification?.errorCode === 'INSUFFICIENT_CREDITS') {
+      creditsStatus = 'exhausted';
+    } else if (genHealth?.creditsStatus === 'available') {
+      creditsStatus = 'available';
+    }
+
+    const creditsAvailable: boolean | null =
+      creditsStatus === 'exhausted' ? false : creditsStatus === 'available' ? true : null;
+
+    const modelAvailable: boolean | null = verification ? verification.verified : null;
+
+    const generationHealthy: boolean | null = genHealth
+      ? genFailureActive
+        ? false
+        : genHealth.healthy
+      : null;
+
+    const activeErrorCode =
+      (genFailureActive ? genHealth?.lastErrorCode : undefined) ||
+      (!verification?.verified ? verification?.errorCode : undefined);
+
+    const activeErrorMessage =
+      (genFailureActive ? genHealth?.lastErrorMessage : undefined) ||
+      (!verification?.verified ? verification?.errorMessage : undefined);
+
+    const operational = Boolean(
+      apiKeyConfigured &&
+        apiKeyAuthenticated === true &&
+        modelAvailable === true &&
+        creditsAvailable !== false &&
+        generationHealthy !== false,
+    );
+
+    return {
+      backendReachable: true,
+      configured: true,
+      apiKeyConfigured: true,
+      apiKeyAuthenticated,
+      creditsAvailable,
+      creditsStatus,
+      modelAvailable,
+      generationHealthy,
+      operational,
+      apiMode: 'responses',
+      baseUrl,
+      defaultModel,
+      resolvedModel: verification?.resolvedModel || defaultModel,
+      lastVerification: verification,
+      ...(activeErrorCode ? { errorCode: activeErrorCode } : {}),
+      ...(activeErrorMessage ? { errorMessage: activeErrorMessage } : {}),
+      keyStorage: 'server_env_only',
+      checkedAt: verification?.checkedAt ?? genHealth?.lastFailureAt ?? genHealth?.lastSuccessAt ?? null,
+    };
   }
 
   public supportsVision(): boolean {
@@ -347,8 +549,13 @@ export class GrokProvider implements AIProvider {
       return result;
     }
 
-    const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12);
+    const keyHash = this.computeKeyHash(apiKey);
     const now = Date.now();
+    if (options.forceRefresh && this.lastGenerationHealth?.keyHash === keyHash) {
+      // Explicit refresh resets sticky generation error so a replenished balance or recovered endpoint can be retested
+      this.lastGenerationHealth = null;
+    }
+
     if (
       !options.forceRefresh &&
       this.modelCache &&
@@ -357,6 +564,32 @@ export class GrokProvider implements AIProvider {
       now - this.modelCache.checkedAt < MODEL_CACHE_TTL_MS
     ) {
       const resolved = this.pickBestAvailableModel(requestedModel, this.modelCache.models);
+      const genHealth = this.getActiveGenerationHealth(apiKey, baseUrl);
+      const stickyCreditOrAuthErr =
+        genHealth &&
+        genHealth.healthy === false &&
+        genHealth.lastFailureAt &&
+        now - genHealth.lastFailureAt < CREDIT_FAILURE_STICKY_MS &&
+        (genHealth.lastErrorCode === 'INSUFFICIENT_CREDITS' || genHealth.lastErrorCode === 'AUTH_INVALID_KEY')
+          ? genHealth
+          : null;
+
+      if (stickyCreditOrAuthErr) {
+        const stickyFailRes: GrokModelVerification = {
+          configured: true,
+          requestedModel,
+          resolvedModel: resolved.model,
+          verified: false,
+          fallbackApplied: resolved.fallbackApplied,
+          availableModels: [...this.modelCache.models],
+          checkedAt: stickyCreditOrAuthErr.lastFailureAt || this.modelCache.checkedAt,
+          errorCode: stickyCreditOrAuthErr.lastErrorCode,
+          errorMessage: stickyCreditOrAuthErr.lastErrorMessage,
+        };
+        this.lastVerification = stickyFailRes;
+        return stickyFailRes;
+      }
+
       const cachedRes: GrokModelVerification = {
         configured: true,
         requestedModel,
@@ -387,6 +620,7 @@ export class GrokProvider implements AIProvider {
       if (!res.ok) {
         const bodyText = await res.text().catch(() => '');
         const apiErr = this.classifyHttpError(res.status, bodyText, requestedModel);
+        this.recordGenerationFailure(apiKey, baseUrl, apiErr);
         const failRes: GrokModelVerification = {
           configured: true,
           requestedModel,
@@ -418,6 +652,43 @@ export class GrokProvider implements AIProvider {
       };
 
       const resolved = this.pickBestAvailableModel(requestedModel, chatModels);
+      const genHealth = this.getActiveGenerationHealth(apiKey, baseUrl);
+      const stickyCreditErr =
+        !options.forceRefresh &&
+        genHealth &&
+        genHealth.healthy === false &&
+        genHealth.lastErrorCode === 'INSUFFICIENT_CREDITS' &&
+        genHealth.lastFailureAt &&
+        Date.now() - genHealth.lastFailureAt < CREDIT_FAILURE_STICKY_MS
+          ? genHealth
+          : null;
+
+      if (stickyCreditErr) {
+        const failRes: GrokModelVerification = {
+          configured: true,
+          requestedModel,
+          resolvedModel: resolved.model,
+          verified: false,
+          fallbackApplied: resolved.fallbackApplied,
+          availableModels: chatModels,
+          checkedAt: this.modelCache.checkedAt,
+          errorCode: stickyCreditErr.lastErrorCode,
+          errorMessage: stickyCreditErr.lastErrorMessage,
+        };
+        this.lastVerification = failRes;
+        return failRes;
+      }
+
+      if (genHealth && (genHealth.lastErrorCode === 'AUTH_INVALID_KEY' || genHealth.lastErrorCode === 'NETWORK_OFFLINE' || genHealth.lastErrorCode === 'TIMEOUT')) {
+        this.lastGenerationHealth = {
+          ...genHealth,
+          healthy: null,
+          lastErrorCode: undefined,
+          lastErrorStatusCode: undefined,
+          lastErrorMessage: undefined,
+        };
+      }
+
       const okRes: GrokModelVerification = {
         configured: true,
         requestedModel,
@@ -431,6 +702,7 @@ export class GrokProvider implements AIProvider {
       return okRes;
     } catch (err) {
       const classified = this.classifyFetchError(err, timeoutMs, controller.signal.aborted);
+      this.recordGenerationFailure(apiKey, baseUrl, classified);
       const failRes: GrokModelVerification = {
         configured: true,
         requestedModel,
@@ -664,13 +936,15 @@ export class GrokProvider implements AIProvider {
       }
 
       if (options.stream) {
-        return await this.parseStreamingResponsesSse(res, {
+        const streamRes = await this.parseStreamingResponsesSse(res, {
           requestedModel,
           resolvedModel,
           fallbackApplied,
           onTextDelta: options.onTextDelta,
           onTokenUsage: options.onTokenUsage,
         });
+        this.recordGenerationSuccess(apiKey, baseUrl);
+        return streamRes;
       }
 
       const data = await res.json().catch(() => null);
@@ -678,9 +952,13 @@ export class GrokProvider implements AIProvider {
         throw new GrokApiError('INVALID_RESPONSE', 502, 'Réponse JSON invalide du service distant.', true);
       }
 
-      return this.parseNonStreamingResponsePayload(data, requestedModel, resolvedModel, fallbackApplied);
+      const parsed = this.parseNonStreamingResponsePayload(data, requestedModel, resolvedModel, fallbackApplied);
+      this.recordGenerationSuccess(apiKey, baseUrl);
+      return parsed;
     } catch (err) {
-      throw this.classifyFetchError(err, timeoutMs, controller.signal.aborted);
+      const classified = this.classifyFetchError(err, timeoutMs, controller.signal.aborted);
+      this.recordGenerationFailure(apiKey, baseUrl, classified);
+      throw classified;
     } finally {
       clearTimeout(timer);
     }
@@ -778,9 +1056,14 @@ export class GrokProvider implements AIProvider {
     const seenCallIds = new Set<string>();
     let promptTokens = 0;
     let completionTokens = 0;
+    let sawCompletedOrDone = false;
 
     const processEventPayload = (eventType: string, rawData: string) => {
-      if (!rawData || rawData === '[DONE]') return;
+      if (!rawData) return;
+      if (rawData === '[DONE]') {
+        sawCompletedOrDone = true;
+        return;
+      }
       let parsed: any;
       try {
         parsed = JSON.parse(rawData);
@@ -793,7 +1076,8 @@ export class GrokProvider implements AIProvider {
       if (type === 'error' || type === 'response.failed') {
         const msg = parsed.error?.message || parsed.response?.error?.message || 'Échec du flux distant.';
         const code = Number(parsed.error?.status || parsed.error?.code || 502);
-        throw this.classifyHttpError(Number.isFinite(code) && code >= 400 ? code : 502, msg, modelUsed);
+        const classified = this.classifyHttpError(Number.isFinite(code) && code >= 400 ? code : 502, msg, modelUsed);
+        throw new GrokApiError(classified.code, classified.statusCode, classified.message, classified.retryable, text || undefined);
       }
 
       if (type === 'response.output_text.delta' && typeof parsed.delta === 'string' && parsed.delta.length > 0) {
@@ -820,6 +1104,7 @@ export class GrokProvider implements AIProvider {
       }
 
       if (type === 'response.completed' && parsed.response) {
+        sawCompletedOrDone = true;
         const completed = parsed.response;
         responseId = completed.id || responseId;
         if (typeof completed.model === 'string' && completed.model.trim()) {
@@ -868,6 +1153,9 @@ export class GrokProvider implements AIProvider {
         text += legacyDelta;
         meta.onTextDelta?.(legacyDelta);
       }
+      if (parsed.choices?.[0]?.finish_reason) {
+        sawCompletedOrDone = true;
+      }
       if (parsed.usage) {
         promptTokens = Number(parsed.usage.input_tokens ?? parsed.usage.prompt_tokens ?? promptTokens);
         completionTokens = Number(parsed.usage.output_tokens ?? parsed.usage.completion_tokens ?? completionTokens);
@@ -876,33 +1164,56 @@ export class GrokProvider implements AIProvider {
     };
 
     let currentEvent = '';
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
 
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) {
-          currentEvent = '';
-          continue;
-        }
-        if (trimmed.startsWith(':')) continue;
-        if (trimmed.startsWith('event:')) {
-          currentEvent = trimmed.slice(6).trim();
-          continue;
-        }
-        if (trimmed.startsWith('data:')) {
-          const payloadStr = trimmed.slice(5).trim();
-          processEventPayload(currentEvent, payloadStr);
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) {
+            currentEvent = '';
+            continue;
+          }
+          if (trimmed.startsWith(':')) continue;
+          if (trimmed.startsWith('event:')) {
+            currentEvent = trimmed.slice(6).trim();
+            continue;
+          }
+          if (trimmed.startsWith('data:')) {
+            const payloadStr = trimmed.slice(5).trim();
+            processEventPayload(currentEvent, payloadStr);
+          }
         }
       }
+
+      if (buffer.trim().startsWith('data:')) {
+        processEventPayload(currentEvent, buffer.trim().slice(5).trim());
+      }
+    } catch (err) {
+      if (err instanceof GrokApiError) {
+        if (!err.partialText && text) {
+          throw new GrokApiError(err.code, err.statusCode, err.message, err.retryable, text);
+        }
+        throw err;
+      }
+      const msg = redactSecrets(err instanceof Error ? err.message : String(err));
+      throw new GrokApiError('UPSTREAM_SERVER_ERROR', 502, `Flux distant interrompu : ${msg}`, true, text || undefined);
     }
 
-    if (buffer.trim().startsWith('data:')) {
-      processEventPayload(currentEvent, buffer.trim().slice(5).trim());
+    if (!sawCompletedOrDone && toolCalls.length === 0) {
+      throw new GrokApiError(
+        'UPSTREAM_SERVER_ERROR',
+        502,
+        text
+          ? 'Flux de réponse distant interrompu avant complétion.'
+          : 'Flux de réponse distant vide.',
+        true,
+        text || undefined,
+      );
     }
 
     if (!text && toolCalls.length === 0) {

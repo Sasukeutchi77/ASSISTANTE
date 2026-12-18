@@ -20,9 +20,11 @@ import { groqProvider } from './services/groq-provider.js';
 import { geminiProvider } from './services/gemini-provider.js';
 import { anthropicProvider } from './services/anthropic-provider.js';
 import { openRouterProvider, openAiProvider } from './services/openrouter-provider.js';
+import { lanProvider } from './services/lan-provider.js';
 import { redactSecrets } from './services/security-redactor.js';
 
-export type AIProviderId = 'grok' | 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'local';
+export type AIProviderId = 'grok' | 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'lan' | 'local';
+export type RouterExecutionMode = 'hybrid' | 'cloud_only' | 'lan_only' | 'local_only';
 
 export interface AIProviderConfig {
   primaryProvider: AIProviderId;
@@ -68,6 +70,7 @@ const providerRegistry: Record<string, AIProvider> = {
   anthropic: anthropicProvider,
   openrouter: openRouterProvider,
   openai: openAiProvider,
+  lan: lanProvider,
 };
 
 const safeEnv: Record<string, string | undefined> =
@@ -97,6 +100,7 @@ let runtimeConfig: AIProviderConfig = {
     gemini: safeEnv.GEMINI_MODEL || 'gemini-2.5-flash',
     anthropic: safeEnv.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219',
     openai: safeEnv.OPENAI_MODEL || 'gpt-4o',
+    lan: safeEnv.LAN_LLM_MODEL || safeEnv.OPENJARVIS_LAN_MODEL || 'qwen2.5:7b',
     local: 'jarvis-ondevice-core',
   },
 };
@@ -170,14 +174,23 @@ export class JarvisAiRouter {
           supportedModels: openAiProvider.getSupportedModels(),
           description: 'OpenAI GPT-4o & GPT-4o Mini',
         },
+        lan: {
+          name: lanProvider.name,
+          configured: lanProvider.isConfigured(),
+          available: lanProvider.isConfigured(),
+          supportsVision: lanProvider.supportsVision(),
+          defaultModel: runtimeConfig.preferredModels?.lan || lanProvider.getDefaultModel(),
+          supportedModels: lanProvider.getSupportedModels(),
+          description: 'Serveur IA Réseau Local (LAN / Ollama / OpenJarvis)',
+        },
         local: {
           name: 'Moteur JARVIS On-Device',
           configured: true,
-          available: true,
+          available: false,
           supportsVision: false,
           defaultModel: 'jarvis-ondevice-core',
           supportedModels: ['jarvis-ondevice-core'],
-          description: 'Moteur autonome embarqué JARVIS On-Device',
+          description: 'Commandes Android, mémoire et outils déterministes hors ligne (pas de LLM conversationnel local)',
         },
       },
     };
@@ -216,8 +229,18 @@ export class JarvisAiRouter {
    */
   private static buildProviderChain(
     requestedModel?: string,
-    requiresVision = false
+    requiresVision = false,
+    executionMode: RouterExecutionMode = 'hybrid',
+    excludeProviders?: string[],
   ): AIProviderId[] {
+    if (executionMode === 'local_only') {
+      return [];
+    }
+    if (executionMode === 'lan_only') {
+      return excludeProviders?.includes('lan') ? [] : ['lan'];
+    }
+
+    const excluded = new Set(excludeProviders || []);
     const chain: AIProviderId[] = [];
 
     // If explicit model requested
@@ -247,7 +270,7 @@ export class JarvisAiRouter {
       if (!chain.includes('openrouter')) chain.push('openrouter');
     }
 
-    // Add configured cascade order
+    // Priority order: 1. Grok -> 2. Secondary Cloud Providers -> 3. LAN server (in hybrid mode)
     const orderedDefaults: AIProviderId[] = [
       runtimeConfig.primaryProvider,
       runtimeConfig.secondaryProvider,
@@ -258,15 +281,18 @@ export class JarvisAiRouter {
       'openrouter',
       'openai',
       'groq',
+      ...(executionMode === 'hybrid' ? (['lan'] as AIProviderId[]) : []),
     ];
 
     for (const p of orderedDefaults) {
+      if (p === 'local') continue;
+      if (executionMode === 'cloud_only' && p === 'lan') continue;
       if (!chain.includes(p)) {
         chain.push(p);
       }
     }
 
-    return chain;
+    return chain.filter((p) => !excluded.has(p));
   }
 
   /**
@@ -280,7 +306,10 @@ export class JarvisAiRouter {
       temperature?: number;
       timeoutMs?: number;
       throwOnAllFailed?: boolean;
+      executionMode?: RouterExecutionMode;
+      excludeProviders?: string[];
       onChunk: (chunk: string) => void;
+      onStreamReset?: (info: { fromProvider: string; toProvider: string; reason: string }) => void;
       onTokenUsage?: (usage: { promptTokens: number; completionTokens: number }) => void;
     }
   ): Promise<{ providerUsed: AIProviderId; modelUsed: string; attempts: ProviderExecutionResult[] }> {
@@ -288,20 +317,25 @@ export class JarvisAiRouter {
 
     // Check if any message contains image attachments
     const hasImages = params.messages.some((m) => m.images && m.images.length > 0);
-    const candidateProviders = this.buildProviderChain(params.model, hasImages);
-
-    let chunksEmitted = 0;
-    const trackingOnChunk = (chunk: string) => {
-      chunksEmitted++;
-      params.onChunk(chunk);
-    };
+    const executionMode: RouterExecutionMode = params.executionMode || 'hybrid';
+    const candidateProviders = this.buildProviderChain(
+      params.model,
+      hasImages,
+      executionMode,
+      params.excludeProviders,
+    );
 
     const timeoutMs = params.timeoutMs || runtimeConfig.timeoutMs || 20000;
     let lastError: unknown = null;
+    const triedProviders = new Set<string>(params.excludeProviders || []);
+    let hadEmittedToCaller = false;
+    let lastFailedProviderId: string | null = null;
+    let lastFailureReason = '';
 
-    // Try each provider in sequence
+    // Try each provider in sequence (never twice -> loop safe)
     for (const providerId of candidateProviders) {
-      if (providerId === 'local') continue;
+      if (providerId === 'local' || triedProviders.has(providerId)) continue;
+      triedProviders.add(providerId);
 
       const provider = providerRegistry[providerId];
       if (!provider || !provider.isConfigured()) {
@@ -317,6 +351,27 @@ export class JarvisAiRouter {
       const preferredForProvider = runtimeConfig.preferredModels?.[providerId];
       const model = provider.resolveModel(params.model || preferredForProvider);
       const startTime = Date.now();
+      let attemptChunks = 0;
+      let sentResetForThisAttempt = false;
+
+      const trackingOnChunk = (chunk: string) => {
+        if (!chunk) return;
+        if (hadEmittedToCaller && !sentResetForThisAttempt && lastFailedProviderId) {
+          sentResetForThisAttempt = true;
+          if (params.onStreamReset) {
+            params.onStreamReset({
+              fromProvider: lastFailedProviderId,
+              toProvider: providerId,
+              reason: lastFailureReason || 'Erreur en cours de flux',
+            });
+          } else {
+            params.onChunk('\n\n');
+          }
+        }
+        attemptChunks++;
+        hadEmittedToCaller = true;
+        params.onChunk(chunk);
+      };
 
       try {
         console.log(`[JarvisAiRouter] Cascading try -> Provider: ${provider.name} (${providerId}), Model: ${model}`);
@@ -364,48 +419,50 @@ export class JarvisAiRouter {
           latencyMs,
         });
 
-        // If some chunks were already emitted to client, stop further cascading
-        if (chunksEmitted > 0) {
-          console.warn(`[JarvisAiRouter] Stream already started from ${providerId}, keeping output.`);
-          return {
-            providerUsed: providerId,
-            modelUsed: model,
-            attempts,
-          };
+        if (attemptChunks > 0) {
+          hadEmittedToCaller = true;
         }
+        lastFailedProviderId = providerId;
+        lastFailureReason = errMsg;
       }
     }
 
     if (params.throwOnAllFailed) {
-      if (lastError instanceof Error) {
-        throw lastError;
-      }
-      throw new Error(
-        attempts.map((a) => `${a.provider}: ${a.error || 'unavailable'}`).join(' | ') ||
-          'Aucun fournisseur IA distant disponible.',
-      );
+      const errToThrow =
+        lastError instanceof Error
+          ? lastError
+          : new Error(
+              attempts.map((a) => `${a.provider}: ${a.error || 'unavailable'}`).join(' | ') ||
+                (executionMode === 'lan_only'
+                  ? 'Serveur IA réseau local (LAN) non configuré ou inaccessible.'
+                  : 'Aucun fournisseur IA conversationnel disponible.'),
+            );
+      (errToThrow as any).attempts = attempts;
+      throw errToThrow;
     }
 
-    // Ultimate fallback: Local deterministic response
-    console.log('[JarvisAiRouter] All cloud providers exhausted or offline. Engaging Local On-Device Core.');
-    const fallbackText = `Mes salutations, Monsieur. Tous les protocoles de secours sont actifs et les systèmes restent sous contrôle. Comment puis-je vous assister ?`;
+    // Honest explicit offline notice when no conversational LLM succeeded
+    console.log('[JarvisAiRouter] All conversational providers exhausted or offline.');
+    const fallbackText =
+      executionMode === 'local_only'
+        ? "Le mode local uniquement est activé : aucun moteur conversationnel embarqué n'est installé sur cet appareil. Les commandes Android, rappels et mémoire locale restent fonctionnels."
+        : executionMode === 'lan_only'
+          ? 'Le serveur IA réseau local (LAN) est indisponible ou non configuré. Vérifiez son adresse et son état de service.'
+          : "Aucun fournisseur IA conversationnel n'est actuellement disponible ou joignable. Les commandes locales, la mémoire et les contrôles de sécurité restent opérationnels.";
 
-    const words = fallbackText.split(' ');
-    for (const w of words) {
-      params.onChunk(w + ' ');
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    params.onChunk(fallbackText);
 
     attempts.push({
       provider: 'local',
-      modelUsed: 'jarvis-ondevice-core',
-      success: true,
-      latencyMs: 5,
+      modelUsed: 'offline_explicit_notice',
+      success: false,
+      error: fallbackText,
+      latencyMs: 1,
     });
 
     return {
       providerUsed: 'local',
-      modelUsed: 'jarvis-ondevice-core',
+      modelUsed: 'offline_explicit_notice',
       attempts,
     };
   }
@@ -421,6 +478,8 @@ export class JarvisAiRouter {
       temperature?: number;
       timeoutMs?: number;
       throwOnAllFailed?: boolean;
+      executionMode?: RouterExecutionMode;
+      excludeProviders?: string[];
     }
   ): Promise<{ text: string; providerUsed: AIProviderId; modelUsed: string; attempts: ProviderExecutionResult[] }> {
     let fullText = '';
@@ -431,8 +490,13 @@ export class JarvisAiRouter {
       temperature: params.temperature,
       timeoutMs: params.timeoutMs,
       throwOnAllFailed: params.throwOnAllFailed,
+      executionMode: params.executionMode,
+      excludeProviders: params.excludeProviders,
       onChunk: (chunk: string) => {
         fullText += chunk;
+      },
+      onStreamReset: () => {
+        fullText = '';
       },
     });
 

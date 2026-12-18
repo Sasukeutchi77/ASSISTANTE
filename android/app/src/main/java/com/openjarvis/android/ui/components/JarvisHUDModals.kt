@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,20 +21,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,32 +63,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.openjarvis.android.JarvisApplication
-import com.openjarvis.android.ui.theme.JarvisAmber400
-import com.openjarvis.android.ui.theme.JarvisCyan300
-import com.openjarvis.android.ui.theme.JarvisCyan400
-import com.openjarvis.android.ui.theme.JarvisCyan500
-import com.openjarvis.android.ui.theme.JarvisEmerald400
-import com.openjarvis.android.ui.theme.JarvisGreen
-import com.openjarvis.android.ui.theme.JarvisRose400
-import com.openjarvis.android.ui.theme.JarvisSlate800
-import com.openjarvis.android.ui.theme.JarvisSlate900
-import com.openjarvis.android.ui.theme.JarvisSlate950
-import com.openjarvis.android.ui.theme.JarvisTextMuted
-import com.openjarvis.android.ui.theme.JarvisTextPrimary
-import com.openjarvis.android.ui.theme.JarvisTextSecondary
+import com.openjarvis.android.hologram.HologramQuality
+import com.openjarvis.android.hologram.HologramThemeColor
+import com.openjarvis.android.ui.theme.OpenJarvisThemeColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Notifications Reader Modal matching `NotificationsModal` in `JarvisHUDModals.tsx`
+ * Notifications Reader Modal matching `NotificationsModal` in Web `JarvisHUDModals.tsx`
  * and wired to Android's live `NotificationController`.
  */
 @Composable
 fun AndroidNotificationsModal(
     onDismiss: () -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
     val commController = JarvisApplication.instance.communicationController
     val voiceEngine = JarvisApplication.instance.voiceEngine
     val activeNotifs by commController.notificationController.activeNotifications.collectAsState()
@@ -90,13 +91,11 @@ fun AndroidNotificationsModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(JarvisSlate900)
-                .border(1.dp, JarvisCyan500.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-                .hudCornerBrackets(JarvisCyan400.copy(alpha = 0.75f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                 .padding(18.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -109,16 +108,15 @@ fun AndroidNotificationsModal(
                     Icon(
                         imageVector = Icons.Default.Notifications,
                         contentDescription = null,
-                        tint = JarvisAmber400,
-                        modifier = Modifier.size(18.dp)
+                        tint = palette.warning,
+                        modifier = Modifier.size(17.dp)
                     )
                     Text(
-                        text = "NOTIFICATIONS ANDROID",
-                        color = JarvisCyan300,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.8.sp
+                        text = "Notifications Android",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
                     )
                 }
 
@@ -126,14 +124,14 @@ fun AndroidNotificationsModal(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Fermer",
-                        tint = JarvisTextSecondary,
+                        tint = palette.textSecondary,
                         modifier = Modifier.size(17.dp)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = JarvisSlate800)
+            HorizontalDivider(color = palette.border)
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(
@@ -143,9 +141,9 @@ fun AndroidNotificationsModal(
             ) {
                 Text(
                     text = "${activeNotifs.size} notification(s) active(s)",
-                    color = JarvisTextSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -163,8 +161,8 @@ fun AndroidNotificationsModal(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = JarvisCyan500,
-                        contentColor = Color.White
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
                     ),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -192,14 +190,14 @@ fun AndroidNotificationsModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(JarvisSlate950)
-                        .border(1.dp, JarvisAmber400.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .background(palette.bgSecondary)
+                        .border(1.dp, palette.warning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "L'accès aux notifications système n'est pas encore activé pour l'application.",
-                        color = JarvisTextSecondary,
+                        color = palette.textSecondary,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.SansSerif
                     )
@@ -208,8 +206,8 @@ fun AndroidNotificationsModal(
                             commController.permissionManager.openNotificationListenerSettings()
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = JarvisCyan500.copy(alpha = 0.2f),
-                            contentColor = JarvisCyan300
+                            containerColor = palette.accentSubtle,
+                            contentColor = palette.accent
                         ),
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -225,15 +223,15 @@ fun AndroidNotificationsModal(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
+                        .height(110.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(JarvisSlate950)
-                        .border(1.dp, JarvisSlate800, RoundedCornerShape(12.dp)),
+                        .background(palette.bgSecondary)
+                        .border(1.dp, palette.border, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Aucune alerte reçue pour le moment.",
-                        color = JarvisTextMuted,
+                        color = palette.textTertiary,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.SansSerif
                     )
@@ -250,8 +248,8 @@ fun AndroidNotificationsModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(JarvisSlate950.copy(alpha = 0.9f))
-                                .border(1.dp, JarvisSlate800, RoundedCornerShape(12.dp))
+                                .background(palette.bgSecondary)
+                                .border(1.dp, palette.border, RoundedCornerShape(12.dp))
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -263,35 +261,35 @@ fun AndroidNotificationsModal(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(JarvisSlate900)
-                                        .border(1.dp, JarvisSlate800, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .background(palette.surface)
+                                        .border(1.dp, palette.border, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = notif.appName,
-                                        color = JarvisCyan400,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accent,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontSize = 10.sp
                                     )
                                 }
                                 Text(
                                     text = timeFormat.format(Date(notif.timestamp)),
-                                    color = JarvisTextMuted,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp
+                                    color = palette.textTertiary,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 11.sp
                                 )
                             }
                             Text(
                                 text = notif.sender,
-                                color = JarvisTextPrimary,
+                                color = palette.text,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.SansSerif
                             )
                             Text(
                                 text = notif.content,
-                                color = JarvisTextSecondary,
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.SansSerif,
                                 maxLines = 3,
@@ -306,7 +304,7 @@ fun AndroidNotificationsModal(
 }
 
 /**
- * Phone Dialer Modal matching `PhoneDialerModal` in `JarvisHUDModals.tsx`
+ * Phone Dialer Modal matching `PhoneDialerModal` in Web `JarvisHUDModals.tsx`
  * and wired to Android native telephony / Voice command router.
  */
 @Composable
@@ -314,6 +312,7 @@ fun AndroidPhoneDialerModal(
     onDismiss: () -> Unit,
     onCallTriggered: (String) -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
     val context = LocalContext.current
     var number by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -323,10 +322,9 @@ fun AndroidPhoneDialerModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(JarvisSlate900)
-                .border(1.dp, JarvisCyan500.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-                .hudCornerBrackets(JarvisCyan400.copy(alpha = 0.75f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                 .padding(18.dp)
         ) {
             Row(
@@ -341,16 +339,15 @@ fun AndroidPhoneDialerModal(
                     Icon(
                         imageVector = Icons.Default.Phone,
                         contentDescription = null,
-                        tint = JarvisCyan400,
-                        modifier = Modifier.size(18.dp)
+                        tint = palette.accent,
+                        modifier = Modifier.size(17.dp)
                     )
                     Text(
-                        text = "NUMÉROTEUR ANDROID",
-                        color = JarvisCyan300,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.8.sp
+                        text = "Numéroteur Android",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
                     )
                 }
 
@@ -358,7 +355,7 @@ fun AndroidPhoneDialerModal(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Fermer",
-                        tint = JarvisTextSecondary,
+                        tint = palette.textSecondary,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -372,18 +369,18 @@ fun AndroidPhoneDialerModal(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(JarvisSlate950)
-                    .border(1.dp, JarvisCyan500.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .background(palette.bgSecondary)
+                    .border(1.dp, palette.border, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = number.ifEmpty { "Numéro..." },
-                    color = if (number.isEmpty()) JarvisTextMuted else JarvisCyan300,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 17.sp,
-                    letterSpacing = 2.sp,
+                    text = number.ifEmpty { "Composer un numéro..." },
+                    color = if (number.isEmpty()) palette.textTertiary else palette.text,
+                    fontFamily = if (number.isEmpty()) FontFamily.SansSerif else FontFamily.Monospace,
+                    fontSize = if (number.isEmpty()) 13.sp else 17.sp,
+                    letterSpacing = if (number.isEmpty()) 0.sp else 2.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -396,7 +393,7 @@ fun AndroidPhoneDialerModal(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Backspace,
                             contentDescription = "Effacer",
-                            tint = JarvisRose400,
+                            tint = palette.error,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -418,8 +415,8 @@ fun AndroidPhoneDialerModal(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(JarvisSlate950.copy(alpha = 0.9f))
-                                    .border(1.dp, JarvisSlate800, RoundedCornerShape(12.dp))
+                                    .background(palette.bgSecondary)
+                                    .border(1.dp, palette.border, RoundedCornerShape(12.dp))
                                     .clickable {
                                         if (number.length < 16) number += digit
                                     }
@@ -428,9 +425,9 @@ fun AndroidPhoneDialerModal(
                             ) {
                                 Text(
                                     text = digit,
-                                    color = JarvisTextPrimary,
+                                    color = palette.text,
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 16.sp
                                 )
                             }
@@ -443,8 +440,8 @@ fun AndroidPhoneDialerModal(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = feedback!!,
-                    color = JarvisAmber400,
-                    fontSize = 11.sp,
+                    color = palette.warning,
+                    fontSize = 12.sp,
                     fontFamily = FontFamily.SansSerif
                 )
             }
@@ -472,20 +469,394 @@ fun AndroidPhoneDialerModal(
                     .fillMaxWidth()
                     .height(46.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = JarvisGreen,
+                    containerColor = Color(0xFF059669),
                     contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(17.dp))
+                Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "LANCER L'APPEL",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    letterSpacing = 0.8.sp
+                    text = "Lancer l'appel",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Quick Settings Dialog matching Web `JarvisSettingsHUD.tsx` 1:1.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun JarvisQuickSettingsDialog(
+    onDismiss: () -> Unit,
+    onOpenAllSettings: () -> Unit
+) {
+    val palette = OpenJarvisThemeColors.current
+    val configManager = JarvisApplication.instance.configManager
+    val hologramController = JarvisApplication.instance.hologramController
+    val voiceEngine = JarvisApplication.instance.voiceEngine
+
+    val config by configManager.config.collectAsState()
+    val hologramConfig by hologramController.hologramConfig.collectAsState()
+    val isEcoMode = config.hologramQuality == HologramQuality.LOW.name
+    val phrases = remember { listOf("Hey JARVIS", "JARVIS", "Dis JARVIS", "OK JARVIS") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Réglages rapides",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Voix, mot-clé et économie d’énergie",
+                        color = palette.textSecondary,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Fermer",
+                        tint = palette.textTertiary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = palette.border)
+
+            // Auto-vocalize toggle row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Lire les réponses à voix haute",
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (config.autoVocalize) palette.accent else palette.bgSecondary)
+                        .border(1.dp, if (config.autoVocalize) palette.accent else palette.border, RoundedCornerShape(8.dp))
+                        .clickable {
+                            configManager.updateConfig(config.copy(autoVocalize = !config.autoVocalize))
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (config.autoVocalize) "Activé" else "Désactivé",
+                        color = if (config.autoVocalize) palette.onAccent else palette.textSecondary,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            // Wake Word Subcard
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.bgSecondary)
+                    .border(1.dp, palette.border, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Mot-clé « ${config.wakeWordPhrase} »",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "Déclencher l’assistant à la voix",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (config.wakeWordEnabled) palette.accent else palette.surface)
+                            .border(1.dp, if (config.wakeWordEnabled) palette.accent else palette.border, RoundedCornerShape(8.dp))
+                            .clickable {
+                                val next = !config.wakeWordEnabled
+                                configManager.updateConfig(config.copy(wakeWordEnabled = next))
+                                if (next) voiceEngine.startBackgroundListening() else voiceEngine.stopBackgroundListening()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (config.wakeWordEnabled) "Activé" else "Désactivé",
+                            color = if (config.wakeWordEnabled) palette.onAccent else palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Default.Sensors, contentDescription = null, tint = palette.accent, modifier = Modifier.size(13.dp))
+                        Text(
+                            text = "Phrase d’appel",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        phrases.forEach { phrase ->
+                            val selected = config.wakeWordPhrase.equals(phrase, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) palette.accentSubtle else palette.surface)
+                                    .border(
+                                        1.dp,
+                                        if (selected) palette.accent else palette.border,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        configManager.updateConfig(config.copy(wakeWordPhrase = phrase))
+                                        voiceEngine.wakeWordEngine.setWakeWord(phrase)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = phrase,
+                                    color = if (selected) palette.accent else palette.textSecondary,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = null, tint = palette.accent, modifier = Modifier.size(13.dp))
+                            Text(
+                                text = "Sensibilité",
+                                color = palette.textSecondary,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Text(
+                            text = "${(config.wakeWordSensitivity * 100).toInt()}%",
+                            color = palette.accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Slider(
+                        value = config.wakeWordSensitivity.coerceIn(0.3f, 1.0f),
+                        onValueChange = { sens ->
+                            configManager.updateConfig(
+                                config.copy(
+                                    wakeWordSensitivity = sens,
+                                    wakeWordThreshold = 0.90f - sens * 0.30f
+                                )
+                            )
+                            voiceEngine.wakeWordEngine.setSensitivity(sens)
+                        },
+                        valueRange = 0.3f..1.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.border
+                        )
+                    )
+                }
+            }
+
+            // Eco Mode Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.bgSecondary)
+                    .border(1.dp, palette.border, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BatteryChargingFull,
+                        contentDescription = null,
+                        tint = if (isEcoMode) palette.success else palette.textTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Mode économie d’énergie",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "Allège les animations visuelles",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isEcoMode) palette.success else palette.surface)
+                        .border(1.dp, if (isEcoMode) palette.success else palette.border, RoundedCornerShape(8.dp))
+                        .clickable {
+                            val nextQual = if (isEcoMode) HologramQuality.HIGH else HologramQuality.LOW
+                            configManager.updateConfig(
+                                config.copy(
+                                    hologramTheme = "CYBER_CYAN",
+                                    hologramQuality = nextQual.name
+                                )
+                            )
+                            hologramController.updateConfig(
+                                hologramConfig.copy(
+                                    themeColor = HologramThemeColor.CYBER_CYAN,
+                                    quality = nextQual
+                                )
+                            )
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isEcoMode) "Activé" else "Désactivé",
+                        color = if (isEcoMode) Color.White else palette.textSecondary,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            // Footer Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.bgSecondary)
+                        .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenAllSettings()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "Tous les paramètres",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.accent)
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Terminer",
+                        color = palette.onAccent,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
     }

@@ -159,13 +159,14 @@ N'invente jamais de mémoire distante inexistante.${selectiveMem ? `\n\n${select
       });
 
       const latencyMs = Date.now() - startTime;
+      const isOfflineNotice = result.providerUsed === 'local';
       const spokenSummary = reply.length > 180 ? reply.split('.')[0] + '.' : reply;
 
       return {
         id: `out_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         agentId: this.id,
         agentName: this.name,
-        success: true,
+        success: !isOfflineNotice,
         reply: redactSecrets(reply),
         spokenSummary: redactSecrets(spokenSummary),
         actionTaken: false,
@@ -176,6 +177,15 @@ N'invente jamais de mémoire distante inexistante.${selectiveMem ? `\n\n${select
           providerChainAttempted: result.attempts.map((a) => a.provider),
           executionTimeMs: latencyMs,
         },
+        ...(isOfflineNotice
+          ? {
+              error: {
+                code: 'ALL_PROVIDERS_UNAVAILABLE',
+                message: 'Aucun moteur IA conversationnel distant ou réseau local disponible.',
+                recoverable: true,
+              },
+            }
+          : {}),
         nextSuggestions: [
           'Peux-tu approfondir ce point ?',
           'Résume en 3 points clés',

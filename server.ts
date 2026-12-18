@@ -56,14 +56,23 @@ import {
   revokeSessionToken,
   revokeSessionById,
   getOrCreateSessionState,
+  persistSessionState,
+  mutateAndPersistSession,
+  handlePersistenceHttpError,
   hashSecurityCode,
   verifySessionSecurityCode,
   parseCookie,
   validatePublicHttpUrl,
   evaluateSafeArithmetic,
+  type ApprovalHistoryRecord,
   type SessionScopedState,
 } from './src/lib/server/security-middleware.js';
+import {
+  getPersistenceDiagnostics,
+  hasStableAtRestEncryptionKey,
+} from './src/lib/server/persistent-session-store.js';
 import { AndroidCommandBridge } from './src/lib/server/android-command-bridge.js';
+import { checkAndroidUpdates } from './src/lib/server/android-update-service.js';
 import { screenVisionService } from './src/lib/server/screen-vision-service.js';
 import {
   screenPrivacyManager,
@@ -370,7 +379,20 @@ app.post('/api/android/verify-connection', (req, res) => {
 // =========================================================================
 
 app.post('/api/android/device/register', (req, res) => {
-  const { deviceId, deviceModel, androidVersion, appVersion, capabilities, permissionsGranted, isDeviceAdminActive, isAccessibilityActive } = req.body || {};
+  const {
+    deviceId,
+    deviceModel,
+    androidVersion,
+    androidSdk,
+    securityPatch,
+    appVersion,
+    appVersionCode,
+    signingCertSha256,
+    capabilities,
+    permissionsGranted,
+    isDeviceAdminActive,
+    isAccessibilityActive,
+  } = req.body || {};
   if (!deviceId || typeof deviceId !== 'string') {
     return res.status(400).json({ success: false, error: 'deviceId is required' });
   }
@@ -381,7 +403,11 @@ app.post('/api/android/device/register', (req, res) => {
       sessionId,
       deviceModel,
       androidVersion,
+      androidSdk: typeof androidSdk === 'number' ? androidSdk : undefined,
+      securityPatch: typeof securityPatch === 'string' ? securityPatch : undefined,
       appVersion,
+      appVersionCode: typeof appVersionCode === 'number' ? appVersionCode : undefined,
+      signingCertSha256: typeof signingCertSha256 === 'string' ? signingCertSha256 : undefined,
       capabilities: Array.isArray(capabilities) ? capabilities : undefined,
       permissionsGranted: Array.isArray(permissionsGranted) ? permissionsGranted : undefined,
       isDeviceAdminActive,
@@ -400,7 +426,18 @@ app.post('/api/android/device/register', (req, res) => {
 });
 
 app.post('/api/android/device/heartbeat', (req, res) => {
-  const { deviceId, capabilities, permissionsGranted, isDeviceAdminActive, isAccessibilityActive } = req.body || {};
+  const {
+    deviceId,
+    capabilities,
+    permissionsGranted,
+    isDeviceAdminActive,
+    isAccessibilityActive,
+    androidSdk,
+    securityPatch,
+    appVersion,
+    appVersionCode,
+    signingCertSha256,
+  } = req.body || {};
   if (!deviceId || typeof deviceId !== 'string') {
     return res.status(400).json({ success: false, error: 'deviceId is required' });
   }
@@ -410,6 +447,11 @@ app.post('/api/android/device/heartbeat', (req, res) => {
     permissionsGranted,
     isDeviceAdminActive,
     isAccessibilityActive,
+    androidSdk: typeof androidSdk === 'number' ? androidSdk : undefined,
+    securityPatch: typeof securityPatch === 'string' ? securityPatch : undefined,
+    appVersion: typeof appVersion === 'string' ? appVersion : undefined,
+    appVersionCode: typeof appVersionCode === 'number' ? appVersionCode : undefined,
+    signingCertSha256: typeof signingCertSha256 === 'string' ? signingCertSha256 : undefined,
   });
   if (!updated) {
     return res.status(404).json({ success: false, error: 'Device not registered for this session' });
@@ -1818,13 +1860,19 @@ app.get('/api/memory/items', (req, res) => {
 app.post('/api/memory/items', async (req, res) => {
   try {
     const state = req.jarvisSession!;
-    const { key, title, content, value, tier, category, tags, isExplicit } = req.body || {};
-    const effectiveTitle = title || key || 'Nouvelle Mémoire';
-    const effectiveContent = content || value || '';
+    const { key, title, content, value, tier, category, tags, isExplicit, isEncrypted } = req.body || {};
+    const rawTitle = String(title || key || 'Nouvelle Mémoire').trim().slice(0, 160);
+    const rawContent = String(content || value || '').trim().slice(0, 4000);
 
-    if (!effectiveContent) {
+    if (!rawContent) {
       return res.status(400).json({ success: false, error: 'content or value is required' });
     }
+
+    const effectiveTitle = redactSecrets(rawTitle);
+    const effectiveContent = redactSecrets(rawContent);
+    const safeTags = Array.isArray(tags)
+      ? tags.slice(0, 24).map((t) => redactSecrets(String(t)))
+      : [effectiveTitle.toLowerCase()];
 
     const now = Date.now();
     const saved: any = {
@@ -1833,15 +1881,18 @@ app.post('/api/memory/items', async (req, res) => {
       category: category || 'PREFERENCE',
       title: effectiveTitle,
       content: effectiveContent,
-      tags: Array.isArray(tags) ? tags : [String(effectiveTitle).toLowerCase()],
+      tags: safeTags,
       source: 'API / Assistant Endpoint',
       importanceScore: 0.9,
       isExplicit: isExplicit ?? true,
-      isEncrypted: false,
+      isEncrypted: Boolean(isEncrypted) && hasStableAtRestEncryptionKey(),
       createdAt: now,
       updatedAt: now,
     };
-    state.memories.unshift(saved);
+
+    mutateAndPersistSession(state, (s) => {
+      s.memories.unshift(saved);
+    });
 
     res.json({
       success: true,
@@ -1849,6 +1900,7 @@ app.post('/api/memory/items', async (req, res) => {
       message: 'Mémoire enregistrée avec succès.',
     });
   } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
     res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
 });
@@ -1864,12 +1916,17 @@ app.delete('/api/memory/items/:id', async (req, res) => {
         message: 'Mémoire introuvable pour cette session.',
       });
     }
-    state.memories.splice(idx, 1);
+    mutateAndPersistSession(state, (s) => {
+      const targetIdx = s.memories.findIndex((m) => m.id === id);
+      if (targetIdx !== -1) s.memories.splice(targetIdx, 1);
+    });
+    sessionVectorEmbeddings.delete(`${state.id}::${id}`);
     res.json({
       success: true,
       message: 'Mémoire supprimée avec succès.',
     });
   } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
     res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
 });
@@ -3662,10 +3719,17 @@ function getSessionDisplayName(session?: SessionScopedState): string {
 app.post('/api/user/name', (req, res) => {
   const state = resolveSessionState(req);
   const { name } = req.body || {};
-  if (typeof name === 'string' && name.trim()) {
-    state.userCustomName = name.trim().slice(0, 64);
+  try {
+    if (typeof name === 'string' && name.trim()) {
+      mutateAndPersistSession(state, (s) => {
+        s.userCustomName = redactSecrets(name.trim().slice(0, 64));
+      });
+    }
+    res.json({ success: true, name: state.userCustomName || 'Monsieur' });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
-  res.json({ success: true, name: state.userCustomName || 'Monsieur' });
 });
 
 app.get('/api/user/name', (req, res) => {
@@ -3684,20 +3748,30 @@ app.post('/api/user/security-code', (req, res) => {
         error: 'Le code de sécurité doit contenir entre 3 et 64 caractères.',
       });
     }
-    const newSalt = crypto.randomBytes(16).toString('hex');
-    state.securityCodeSalt = newSalt;
-    state.securityCodeHash = hashSecurityCode(cleanCode, newSalt);
-    state.failedIdentityAttempts = 0;
-    state.identityLockoutUntil = 0;
   }
-  if (typeof enabled === 'boolean') {
-    state.userSecurityEnabled = enabled;
+  try {
+    mutateAndPersistSession(state, (s) => {
+      if (code !== undefined) {
+        const cleanCode = String(code).trim();
+        const newSalt = crypto.randomBytes(16).toString('hex');
+        s.securityCodeSalt = newSalt;
+        s.securityCodeHash = hashSecurityCode(cleanCode, newSalt);
+        s.failedIdentityAttempts = 0;
+        s.identityLockoutUntil = 0;
+      }
+      if (typeof enabled === 'boolean') {
+        s.userSecurityEnabled = enabled;
+      }
+    });
+    res.json({
+      success: true,
+      configured: Boolean(state.securityCodeHash),
+      enabled: state.userSecurityEnabled,
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
-  res.json({
-    success: true,
-    configured: Boolean(state.securityCodeHash),
-    enabled: state.userSecurityEnabled,
-  });
 });
 
 app.get('/api/user/security-code', (req, res) => {
@@ -3720,6 +3794,11 @@ app.post('/api/user/verify-identity', (req, res) => {
   }
 
   const check = verifySessionSecurityCode(state, code);
+  try {
+    persistSessionState(state);
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+  }
   if (check.lockedOut) {
     res.setHeader('Retry-After', String(check.retryAfterSeconds || 60));
     return res.status(429).json({
@@ -3773,7 +3852,7 @@ const defaultMemorySeed = [
     content: "Utilisateur : Développeur & Architecte logiciel travaillant sur l'écosystème OpenJarvis Android et Web.",
     source: 'Profil Utilisateur',
     importanceScore: 1.0,
-    isEncrypted: true,
+    isEncrypted: false,
     createdAt: Date.now() - 3600000 * 5,
     updatedAt: Date.now() - 3600000 * 5,
   }
@@ -4295,38 +4374,47 @@ Réponds STRICTEMENT au format JSON :
       const parsed = parseGeminiJson(response.text);
       const facts = parsed.extractedFacts || [];
 
-      const createdItems = [];
-      for (const fact of facts) {
-        const newMem = {
-          id: `mem_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-          category: fact.category || 'IMPORTANT_FACT',
-          content: fact.content,
-          source: 'Extraction Autonome Conversation',
-          importanceScore: 0.9,
-          isEncrypted: false,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        state.memories.unshift(newMem);
-        createdItems.push(newMem);
+      const createdItems: SessionScopedState['memories'] = [];
+      try {
+        mutateAndPersistSession(state, (s) => {
+          for (const fact of facts) {
+            const safeFactContent = redactSecrets(String(fact.content || '').trim());
+            if (!safeFactContent) continue;
+            const newMem = {
+              id: `mem_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+              category: fact.category || 'IMPORTANT_FACT',
+              content: safeFactContent,
+              source: 'Extraction Autonome Conversation',
+              importanceScore: 0.9,
+              isEncrypted: false,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+            s.memories.unshift(newMem);
+            createdItems.push(newMem);
 
-        if (fact.graphNodeLabel) {
-          const nodeId = `node_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-          knowledgeGraphNodes.push({
-            id: nodeId,
-            label: fact.graphNodeLabel,
-            type: fact.graphNodeType || 'fact',
-            importance: 0.85,
-            properties: { source: 'Chat Extraction' },
-          });
-          knowledgeGraphEdges.push({
-            id: `edge_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-            source: 'node_user',
-            target: nodeId,
-            relation: fact.relationWithUser || 'concerne',
-            weight: 0.85,
-          });
-        }
+            if (fact.graphNodeLabel) {
+              const nodeId = `node_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+              knowledgeGraphNodes.push({
+                id: nodeId,
+                label: fact.graphNodeLabel,
+                type: fact.graphNodeType || 'fact',
+                importance: 0.85,
+                properties: { source: 'Chat Extraction' },
+              });
+              knowledgeGraphEdges.push({
+                id: `edge_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                source: 'node_user',
+                target: nodeId,
+                relation: fact.relationWithUser || 'concerne',
+                weight: 0.85,
+              });
+            }
+          }
+        });
+      } catch (err) {
+        if (handlePersistenceHttpError(res, err)) return;
+        throw err;
       }
 
       return res.json({ success: true, count: createdItems.length, memories: createdItems });
@@ -4337,16 +4425,23 @@ Réponds STRICTEMENT au format JSON :
 
   // Fallback extraction heuristic
   const newMem = {
-    id: `mem_${Date.now()}`,
+    id: `mem_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
     category: 'IMPORTANT_FACT',
-    content: `Note mémorisée : "${text.slice(0, 140)}"`,
+    content: redactSecrets(`Note mémorisée : "${text.slice(0, 140)}"`),
     source: 'Observation Rapide',
     importanceScore: 0.8,
     isEncrypted: false,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
-  state.memories.unshift(newMem);
+  try {
+    mutateAndPersistSession(state, (s) => {
+      s.memories.unshift(newMem);
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
   res.json({ success: true, count: 1, memories: [newMem] });
 });
 
@@ -6212,36 +6307,41 @@ app.post('/api/communications/memorize', async (req, res) => {
     if (!String(content).trim()) {
       return res.status(400).json({ success: false, error: 'content is required' });
     }
-    const newFact = `Message mémorisé de ${sender} sur ${appName} : "${content}"`;
+    const safeSender = redactSecrets(String(sender).trim().slice(0, 80));
+    const safeAppName = redactSecrets(String(appName).trim().slice(0, 80));
+    const safeFact = redactSecrets(`Message mémorisé de ${safeSender} sur ${safeAppName} : "${content}"`);
     const saved = await memoryStore.saveMemory({
       tier: 'long_term',
       category: 'IMPORTANT_FACT',
-      title: `Message de ${sender}`,
-      content: newFact,
-      tags: ['communication', String(appName).toLowerCase(), String(sender).toLowerCase()],
-      source: `Message ${appName}`,
+      title: `Message de ${safeSender}`,
+      content: safeFact,
+      tags: ['communication', safeAppName.toLowerCase(), safeSender.toLowerCase()],
+      source: `Message ${safeAppName}`,
       importanceScore: 0.9,
       isExplicit: true,
       isEncrypted: false,
     });
     const state = resolveSessionState(req);
-    state.memories.unshift({
-      id: saved.id,
-      category: 'IMPORTANT_FACT',
-      content: newFact,
-      source: `Message ${appName}`,
-      importanceScore: 0.9,
-      isEncrypted: false,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+    mutateAndPersistSession(state, (s) => {
+      s.memories.unshift({
+        id: saved.id,
+        category: 'IMPORTANT_FACT',
+        content: safeFact,
+        source: `Message ${safeAppName}`,
+        importanceScore: 0.9,
+        isEncrypted: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
     });
 
     res.json({
       success: true,
       item: saved,
-      message: `Information de ${sender} enregistrée avec succès dans la mémoire à long terme de JARVIS.`,
+      message: `Information de ${safeSender} enregistrée avec succès dans la mémoire à long terme de JARVIS.`,
     });
   } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
     res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
 });
@@ -6404,75 +6504,128 @@ Réponds en JSON STRICT :
 app.post('/v1/memory/toggle', (req, res) => {
   const state = resolveSessionState(req);
   const { enabled } = req.body || {};
-  if (typeof enabled === 'boolean') {
-    state.memorySystemEnabled = enabled;
+  try {
+    if (typeof enabled === 'boolean') {
+      mutateAndPersistSession(state, (s) => {
+        s.memorySystemEnabled = enabled;
+      });
+    }
+    res.json({ enabled: state.memorySystemEnabled });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
-  res.json({ enabled: state.memorySystemEnabled });
 });
 
-app.post('/v1/memory/items', (req, res) => {
+app.post('/v1/memory/items', async (req, res) => {
   const state = resolveSessionState(req);
   const { content, category = 'IMPORTANT_FACT', source = 'User Input', importanceScore = 1.0, isEncrypted = false } = req.body || {};
-  if (!content) return res.status(400).json({ error: 'Content is required' });
+  if (typeof content !== 'string' || !content.trim()) {
+    return res.status(400).json({ error: 'Content is required' });
+  }
+  const safeContent = redactSecrets(content.trim().slice(0, 16_000));
+  const safeSource = redactSecrets(String(source || 'User Input').trim().slice(0, 160));
+  const safeCategory = typeof category === 'string' && category.trim() ? category.trim() : 'IMPORTANT_FACT';
+  const effectiveEncrypted = Boolean(isEncrypted) && hasStableAtRestEncryptionKey();
+  const now = Date.now();
   const newMem = {
-    id: `mem_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-    category,
-    content,
-    source,
-    importanceScore,
-    isEncrypted,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    id: `mem_${now}_${crypto.randomBytes(4).toString('hex')}`,
+    category: safeCategory,
+    content: safeContent,
+    source: safeSource,
+    importanceScore: typeof importanceScore === 'number' && Number.isFinite(importanceScore) ? Math.min(1, Math.max(0, importanceScore)) : 1.0,
+    isEncrypted: effectiveEncrypted,
+    createdAt: now,
+    updatedAt: now,
   };
-  state.memories.unshift(newMem);
-  res.status(201).json(newMem);
+  try {
+    mutateAndPersistSession(state, (s) => {
+      s.memories.unshift(newMem);
+    });
+    await getOrCreateSessionVector(state.id, newMem);
+    res.status(201).json(newMem);
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.patch('/v1/memory/items/:id', (req, res) => {
   const state = resolveSessionState(req);
-  const mem = state.memories.find(m => m.id === req.params.id);
-  if (!mem) return res.status(404).json({ error: 'Memory not found' });
-  if (req.body.content !== undefined) mem.content = redactSecrets(String(req.body.content));
-  if (req.body.category !== undefined) mem.category = req.body.category;
-  if (req.body.importanceScore !== undefined) mem.importanceScore = req.body.importanceScore;
-  mem.updatedAt = Date.now();
-  sessionVectorEmbeddings.delete(`${state.id}::${mem.id}`);
-  res.json(mem);
+  const existing = state.memories.find((m) => m.id === req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Memory not found' });
+  try {
+    const updated = mutateAndPersistSession(state, (s) => {
+      const mem = s.memories.find((m) => m.id === req.params.id)!;
+      if (req.body.content !== undefined) mem.content = redactSecrets(String(req.body.content));
+      if (req.body.category !== undefined) mem.category = String(req.body.category);
+      if (req.body.importanceScore !== undefined) mem.importanceScore = Number(req.body.importanceScore);
+      mem.updatedAt = Date.now();
+      return mem;
+    });
+    sessionVectorEmbeddings.delete(`${state.id}::${updated.id}`);
+    res.json(updated);
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.delete('/v1/memory/items/:id', (req, res) => {
   const state = resolveSessionState(req);
-  const idx = state.memories.findIndex(m => m.id === req.params.id);
+  const idx = state.memories.findIndex((m) => m.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Memory not found' });
-  state.memories.splice(idx, 1);
-  sessionVectorEmbeddings.delete(`${state.id}::${req.params.id}`);
-  res.json({ status: 'deleted', id: req.params.id });
+  try {
+    mutateAndPersistSession(state, (s) => {
+      const targetIdx = s.memories.findIndex((m) => m.id === req.params.id);
+      if (targetIdx !== -1) s.memories.splice(targetIdx, 1);
+    });
+    sessionVectorEmbeddings.delete(`${state.id}::${req.params.id}`);
+    res.json({ status: 'deleted', id: req.params.id });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.delete('/v1/memory/items', (req, res) => {
   const state = resolveSessionState(req);
-  for (const m of state.memories) {
-    sessionVectorEmbeddings.delete(`${state.id}::${m.id}`);
+  const clearedIds = state.memories.map((m) => m.id);
+  try {
+    mutateAndPersistSession(state, (s) => {
+      s.memories.length = 0;
+    });
+    for (const id of clearedIds) {
+      sessionVectorEmbeddings.delete(`${state.id}::${id}`);
+    }
+    res.json({ status: 'cleared', count: 0 });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
   }
-  state.memories.length = 0;
-  res.json({ status: 'cleared', count: 0 });
 });
 
 app.get('/v1/memory/stats', (req, res) => {
   const state = resolveSessionState(req);
+  const diag = getPersistenceDiagnostics(state.id);
+  const bytes = Buffer.byteLength(JSON.stringify(state.memories), 'utf8');
   res.json({
     entries: state.memories.length,
-    backend: 'Hybrid Vector & SQLite FTS5 Local Storage',
-    storage_size_mb: (state.memories.length * 0.012 + 0.1).toFixed(2),
+    backend: diag.enabled ? 'Atomic Disk-Persisted Session & Vector Index' : 'In-Memory Ephemeral Session Index',
+    persistent: diag.enabled,
+    storage_size_mb: (bytes / (1024 * 1024)).toFixed(4),
     indexed_documents: state.memories.length,
-    enabled: state.memorySystemEnabled
+    enabled: state.memorySystemEnabled,
   });
 });
 
 app.get('/v1/memory/config', (req, res) => {
+  const diag = getPersistenceDiagnostics();
   res.json({
-    backend: 'sqlite_hybrid',
+    backend: diag.enabled ? 'disk_atomic_hybrid' : 'memory_ephemeral',
     available: true,
+    persistent: diag.enabled,
+    encryptionAtRestAvailable: diag.encryptionAtRestAvailable,
     detail: null,
     context_from_memory: true,
     context_top_k: 5,
@@ -6507,8 +6660,6 @@ async function getOrCreateSessionVector(sessionId: string, mem: { id: string; co
   }
   return vec;
 }
-
-const CURRENT_ANDROID_APP_VERSION = '1.0.1';
 
 app.post('/v1/memory/search', async (req, res) => {
   const state = resolveSessionState(req);
@@ -6591,21 +6742,58 @@ app.post('/v1/memory/store', async (req, res) => {
 
   const now = Date.now();
   const safeContent = redactSecrets(content.trim());
-  const id = `mem_${now}_${crypto.randomBytes(4).toString('hex')}`;
-  const entry = {
-    id,
-    category: typeof category === 'string' && category.trim() ? category.trim() : String((metadata as any)?.category || 'IMPORTANT_FACT'),
-    content: safeContent,
-    source: typeof source === 'string' && source.trim() ? source.trim() : String((metadata as any)?.source || 'API Memory Store'),
-    importanceScore: typeof importanceScore === 'number' && Number.isFinite(importanceScore) ? Math.min(1, Math.max(0, importanceScore)) : 0.9,
-    isEncrypted: Boolean(isEncrypted),
-    createdAt: now,
-    updatedAt: now,
-  };
+  const resolvedCategory = typeof category === 'string' && category.trim() ? category.trim() : String((metadata as any)?.category || 'IMPORTANT_FACT');
+  const resolvedSource = redactSecrets(
+    typeof source === 'string' && source.trim() ? source.trim() : String((metadata as any)?.source || 'API Memory Store'),
+  );
+  const resolvedImportance =
+    typeof importanceScore === 'number' && Number.isFinite(importanceScore) ? Math.min(1, Math.max(0, importanceScore)) : 0.9;
+  const effectiveEncrypted = Boolean(isEncrypted) && hasStableAtRestEncryptionKey();
 
-  state.memories.unshift(entry);
-  await getOrCreateSessionVector(state.id, entry);
-  res.status(201).json({ success: true, status: 'stored', id, item: entry });
+  try {
+    const existingDup = state.memories.find(
+      (m) => m.category === resolvedCategory && m.content === safeContent,
+    );
+
+    if (existingDup) {
+      const updated = mutateAndPersistSession(state, (s) => {
+        const target = s.memories.find((m) => m.id === existingDup.id)!;
+        target.updatedAt = now;
+        target.importanceScore = Math.max(target.importanceScore, resolvedImportance);
+        target.source = resolvedSource;
+        return target;
+      });
+      await getOrCreateSessionVector(state.id, updated);
+      return res.status(200).json({
+        success: true,
+        status: 'stored',
+        deduplicated: true,
+        id: updated.id,
+        item: updated,
+      });
+    }
+
+    const id = `mem_${now}_${crypto.randomBytes(4).toString('hex')}`;
+    const entry = {
+      id,
+      category: resolvedCategory,
+      content: safeContent,
+      source: resolvedSource,
+      importanceScore: resolvedImportance,
+      isEncrypted: effectiveEncrypted,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    mutateAndPersistSession(state, (s) => {
+      s.memories.unshift(entry);
+    });
+    await getOrCreateSessionVector(state.id, entry);
+    return res.status(201).json({ success: true, status: 'stored', deduplicated: false, id, item: entry });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.post('/v1/memory/index', async (req, res) => {
@@ -6616,48 +6804,73 @@ app.post('/v1/memory/index', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Le champ items doit être un tableau.' });
   }
 
-  let indexedCount = 0;
-  if (Array.isArray(items)) {
-    for (const rawItem of items.slice(0, 50)) {
-      const text = typeof rawItem === 'string' ? rawItem : typeof rawItem?.content === 'string' ? rawItem.content : '';
-      if (!text.trim()) continue;
-      const now = Date.now();
-      const id = `mem_${now}_${crypto.randomBytes(4).toString('hex')}`;
-      const entry = {
-        id,
-        category: typeof rawItem?.category === 'string' ? rawItem.category : 'IMPORTANT_FACT',
-        content: redactSecrets(text.trim().slice(0, 16_000)),
-        source: typeof requestedPath === 'string' && requestedPath.trim() ? requestedPath.trim().slice(0, 120) : 'Index Batch',
-        importanceScore: 0.85,
-        isEncrypted: false,
-        createdAt: now,
-        updatedAt: now,
-      };
-      state.memories.unshift(entry);
+  const newlyAdded: SessionScopedState['memories'] = [];
+  try {
+    if (Array.isArray(items)) {
+      mutateAndPersistSession(state, (s) => {
+        for (const rawItem of items.slice(0, 50)) {
+          const text = typeof rawItem === 'string' ? rawItem : typeof rawItem?.content === 'string' ? rawItem.content : '';
+          if (!text.trim()) continue;
+          const now = Date.now();
+          const safeContent = redactSecrets(text.trim().slice(0, 16_000));
+          const cat = typeof rawItem?.category === 'string' ? rawItem.category : 'IMPORTANT_FACT';
+          if (s.memories.some((m) => m.category === cat && m.content === safeContent)) {
+            continue;
+          }
+          const id = `mem_${now}_${crypto.randomBytes(4).toString('hex')}`;
+          const entry = {
+            id,
+            category: cat,
+            content: safeContent,
+            source: redactSecrets(
+              typeof requestedPath === 'string' && requestedPath.trim() ? requestedPath.trim().slice(0, 120) : 'Index Batch',
+            ),
+            importanceScore: 0.85,
+            isEncrypted: false,
+            createdAt: now,
+            updatedAt: now,
+          };
+          s.memories.unshift(entry);
+          newlyAdded.push(entry);
+        }
+      });
+    }
+
+    let indexedCount = newlyAdded.length;
+    for (const entry of newlyAdded) {
       await getOrCreateSessionVector(state.id, entry);
-      indexedCount += 1;
     }
-  }
-
-  for (const mem of state.memories) {
-    const key = `${state.id}::${mem.id}`;
-    if (!sessionVectorEmbeddings.has(key)) {
-      await getOrCreateSessionVector(state.id, mem);
-      indexedCount += 1;
+    for (const mem of state.memories) {
+      const key = `${state.id}::${mem.id}`;
+      if (!sessionVectorEmbeddings.has(key)) {
+        await getOrCreateSessionVector(state.id, mem);
+        indexedCount += 1;
+      }
     }
-  }
 
-  res.json({
-    success: true,
-    chunks_indexed: indexedCount,
-    total_memories: state.memories.length,
-    note: indexedCount > 0 ? `${indexedCount} entrée(s) vectorisée(s) dans la session.` : 'Toutes les entrées de session sont déjà indexées.',
-  });
+    res.json({
+      success: true,
+      chunks_indexed: indexedCount,
+      total_memories: state.memories.length,
+      note: indexedCount > 0 ? `${indexedCount} entrée(s) vectorisée(s) et persistée(s).` : 'Toutes les entrées de session sont déjà indexées.',
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.get('/v1/approvals/pending', (req, res) => {
   const state = resolveSessionState(req);
-  cleanupExpiredAuthorizations(state);
+  try {
+    const expiredChanged = cleanupExpiredAuthorizations(state);
+    if (expiredChanged) {
+      persistSessionState(state);
+    }
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+  }
+
   const actions = Array.from(state.pendingAuthorizations.values()).map((r) => ({
     id: r.token,
     token: r.token,
@@ -6676,6 +6889,7 @@ app.get('/v1/approvals/pending', (req, res) => {
     success: true,
     actions,
     count: actions.length,
+    history: (state.approvalHistory || []).slice(0, 30),
     auditLog: state.criticalAuditLog.slice(0, 20),
   });
 });
@@ -6689,9 +6903,12 @@ app.post('/v1/approvals/:id/approve', (req, res) => {
 
   const rec = state.pendingAuthorizations.get(actionId);
   if (!rec) {
+    const previous = (state.approvalHistory || []).find((h) => h.id === actionId || h.token === actionId);
     return res.status(404).json({
       success: false,
       error: 'Not Found',
+      replayBlocked: Boolean(previous),
+      previousStatus: previous?.status,
       message: 'Demande d’approbation introuvable ou déjà traitée.',
     });
   }
@@ -6699,21 +6916,35 @@ app.post('/v1/approvals/:id/approve', (req, res) => {
     return res.status(409).json({
       success: false,
       error: 'Conflict',
+      replayBlocked: true,
       message: 'Ce jeton d’approbation a déjà été utilisé.',
     });
   }
   if (Date.now() > rec.expiresAt) {
-    state.pendingAuthorizations.delete(actionId);
-    logCriticalAudit(state, rec.actionType, 'expired', 'Demande expirée avant approbation');
+    try {
+      mutateAndPersistSession(state, (s) => {
+        s.pendingAuthorizations.delete(actionId);
+        recordApprovalResolution(s, rec, 'expired', 'Demande expirée avant approbation');
+        logCriticalAudit(s, rec.actionType, 'expired', 'Demande expirée avant approbation');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
     return res.status(410).json({
       success: false,
       error: 'Gone',
+      status: 'expired',
       message: 'La demande d’approbation a expiré.',
     });
   }
 
   if (typeof req.body?.securityCode === 'string') {
     const pinCheck = verifySessionSecurityCode(state, req.body.securityCode);
+    try {
+      persistSessionState(state);
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
     if (pinCheck.lockedOut) {
       res.setHeader('Retry-After', String(pinCheck.retryAfterSeconds || 60));
       return res.status(429).json({
@@ -6731,10 +6962,25 @@ app.post('/v1/approvals/:id/approve', (req, res) => {
     }
   }
 
-  rec.used = true;
-  state.pendingAuthorizations.delete(actionId);
-  logCriticalAudit(state, rec.actionType, 'authorized', `Approuvé via /v1/approvals/${actionId}`);
+  try {
+    mutateAndPersistSession(state, (s) => {
+      const target = s.pendingAuthorizations.get(actionId)!;
+      target.used = true;
+      s.pendingAuthorizations.delete(actionId);
+      recordApprovalResolution(s, target, 'approved', `Approuvé via /v1/approvals/${actionId}`);
+      logCriticalAudit(s, target.actionType, 'authorized', `Approuvé via /v1/approvals/${actionId}`);
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
+
   const result = executeAuthorizedRecord(state, rec);
+  try {
+    persistSessionState(state);
+  } catch (err) {
+    console.warn('[Persistence] Post-dispatch state save failed:', err instanceof Error ? err.message : err);
+  }
 
   return res.status(result.deviceConnected ? 202 : 503).json({
     ...result,
@@ -6753,23 +6999,37 @@ app.post('/v1/approvals/:id/deny', (req, res) => {
 
   const rec = state.pendingAuthorizations.get(actionId);
   if (!rec) {
+    const previous = (state.approvalHistory || []).find((h) => h.id === actionId || h.token === actionId);
     return res.status(404).json({
       success: false,
       error: 'Not Found',
-      message: 'Demande d’approbation introuvable.',
+      replayBlocked: Boolean(previous),
+      previousStatus: previous?.status,
+      message: 'Demande d’approbation introuvable ou déjà traitée.',
     });
   }
   if (rec.used) {
     return res.status(409).json({
       success: false,
       error: 'Conflict',
+      replayBlocked: true,
       message: 'Cette demande a déjà été traitée.',
     });
   }
 
-  rec.used = true;
-  state.pendingAuthorizations.delete(actionId);
-  logCriticalAudit(state, rec.actionType, 'denied', `Refusé manuellement via /v1/approvals/${actionId}`);
+  try {
+    mutateAndPersistSession(state, (s) => {
+      const target = s.pendingAuthorizations.get(actionId)!;
+      target.used = true;
+      s.pendingAuthorizations.delete(actionId);
+      recordApprovalResolution(s, target, 'denied', `Refusé manuellement via /v1/approvals/${actionId}`);
+      logCriticalAudit(s, target.actionType, 'denied', `Refusé manuellement via /v1/approvals/${actionId}`);
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
+
   auditLogger.log({
     level: ActionSecurityLevel.LEVEL_3_SENSITIVE,
     levelName: 'LEVEL 3 — Sensitive',
@@ -6790,48 +7050,132 @@ app.post('/v1/approvals/:id/deny', (req, res) => {
 
 // --- Android Super Administration & System Controls Endpoints ---
 
-app.get('/api/android/system-update/check', (req, res) => {
+app.get('/api/android/system-update/check', async (req, res) => {
   const state = resolveSessionState(req);
   const devices = AndroidCommandBridge.getActiveDevices(state.id);
+  const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
+
+  const result = await checkAndroidUpdates(devices[0], { bypassCache });
+  return res.json(result);
+});
+
+app.post('/api/android/system-update/apply', async (req, res) => {
+  const sessionId = resolveSessionState(req).id;
+  const target = req.body?.target === 'os_settings' ? 'os_settings' : 'companion_apk';
+  const devices = AndroidCommandBridge.getActiveDevices(sessionId);
+
   if (devices.length === 0) {
-    return res.json({
+    return res.status(503).json({
+      success: false,
+      status: 'unsupported',
+      executionStatus: 'unsupported',
       deviceConnected: false,
-      isUpdateAvailable: false,
-      currentVersion: 'Aucun terminal appairé',
-      latestVersion: 'Indisponible hors connexion Android',
-      securityPatch: 'Non vérifiable à distance',
-      statusText:
-        'Aucun terminal Android appairé en ligne : connectez l’application Android pour inspecter la version système réelle.',
+      errorCode: 'ANDROID_CLIENT_DISCONNECTED',
+      message: 'Aucun terminal Android appairé en ligne pour vérifier ou lancer une mise à jour.',
     });
   }
 
-  const dev = devices[0];
-  const appUpdateAvailable = dev.appVersion !== CURRENT_ANDROID_APP_VERSION;
-  return res.json({
-    deviceConnected: true,
-    deviceId: dev.deviceId,
-    deviceModel: dev.deviceModel,
-    appVersion: dev.appVersion,
-    targetApkVersion: CURRENT_ANDROID_APP_VERSION,
-    isUpdateAvailable: appUpdateAvailable,
-    currentVersion: `${dev.deviceModel} — Android ${dev.androidVersion} (App v${dev.appVersion})`,
-    latestVersion: appUpdateAvailable
-      ? `ASSISTANTE Android v${CURRENT_ANDROID_APP_VERSION}`
-      : `À jour (App v${dev.appVersion})`,
-    securityPatch: 'Correctifs OS vérifiés localement dans les paramètres Android',
-    statusText: appUpdateAvailable
-      ? `Une version compagnon Android (${CURRENT_ANDROID_APP_VERSION}) est plus récente que v${dev.appVersion}. Les mises à jour OS restent gérées par le système Android.`
-      : `Terminal ${dev.deviceModel} connecté (Android ${dev.androidVersion}, App v${dev.appVersion}) à jour.`,
-  });
-});
+  if (target === 'os_settings') {
+    const cmd = AndroidCommandBridge.enqueueCommand({
+      sessionId,
+      targetDeviceId: devices[0].deviceId,
+      actionType: 'open_system_update_settings',
+      params: {
+        androidAction: 'android.settings.SYSTEM_UPDATE_SETTINGS',
+        canAutoInstallOsUpdates: false,
+      },
+    });
 
-app.post('/api/android/system-update/apply', (req, res) => {
-  const sessionId = resolveSessionState(req).id;
+    return res.status(cmd.status === 'unsupported' ? 503 : 202).json({
+      success: cmd.status !== 'unsupported',
+      status: cmd.status === 'unsupported' ? 'unsupported' : 'requested',
+      executionStatus: cmd.status,
+      deviceConnected: cmd.status !== 'unsupported',
+      commandId: cmd.id,
+      canAutoInstallOsUpdates: false,
+      message:
+        cmd.status === 'unsupported'
+          ? cmd.errorMessage || 'Terminal Android indisponible.'
+          : 'Ouverture des paramètres système Android demandée : les mises à jour OS sont gérées directement par Android.',
+    });
+  }
+
+  const check = await checkAndroidUpdates(devices[0], { bypassCache: true });
+
+  if (!check.remoteSourceConfigured || check.remoteCheckStatus === 'unreachable' || check.remoteCheckStatus === 'invalid_manifest') {
+    return res.status(503).json({
+      success: false,
+      status: 'unavailable',
+      executionStatus: 'unsupported',
+      deviceConnected: true,
+      errorCode: check.error || 'REMOTE_MANIFEST_UNAVAILABLE',
+      message: check.statusText,
+      check,
+    });
+  }
+
+  if (check.status === 'signature_mismatch' || check.companionApp.signatureValid === false) {
+    return res.status(403).json({
+      success: false,
+      status: 'signature_mismatch',
+      executionStatus: 'failed',
+      deviceConnected: true,
+      errorCode: 'SIGNATURE_MISMATCH_BLOCKED',
+      message: check.statusText,
+      check,
+    });
+  }
+
+  if (check.status === 'downgrade_blocked' || check.companionApp.downgradeBlocked) {
+    return res.status(409).json({
+      success: false,
+      status: 'downgrade_blocked',
+      executionStatus: 'failed',
+      deviceConnected: true,
+      errorCode: 'DOWNGRADE_BLOCKED',
+      message: check.statusText,
+      check,
+    });
+  }
+
+  if (check.status === 'incompatible_sdk' || check.companionApp.sdkCompatible === false) {
+    return res.status(409).json({
+      success: false,
+      status: 'incompatible_sdk',
+      executionStatus: 'failed',
+      deviceConnected: true,
+      errorCode: 'INCOMPATIBLE_ANDROID_SDK',
+      message: check.statusText,
+      check,
+    });
+  }
+
+  if (!check.isUpdateAvailable || !check.companionApp.downloadUrl || !check.companionApp.sha256) {
+    return res.status(200).json({
+      success: true,
+      status: 'up_to_date',
+      alreadyUpToDate: true,
+      deviceConnected: true,
+      message: check.statusText,
+      check,
+    });
+  }
+
   const cmd = AndroidCommandBridge.enqueueCommand({
     sessionId,
-    actionType: 'system_update_apply',
-    params: { targetBuild: 'Android 15 QPR2 Security & AI Core Patch (AP3A.241201.002)' },
-    requiredCapability: 'device_admin',
+    targetDeviceId: devices[0].deviceId,
+    actionType: 'companion_app_update',
+    requiresConfirmation: true,
+    params: {
+      versionName: check.companionApp.latestVersionName,
+      versionCode: check.companionApp.latestVersionCode,
+      downloadUrl: check.companionApp.downloadUrl,
+      sha256: check.companionApp.sha256,
+      signingCertSha256: check.companionApp.signingCertSha256,
+      minAndroidSdk: check.companionApp.minAndroidSdk,
+      releaseDate: check.companionApp.releaseDate,
+      isCritical: check.companionApp.isCritical,
+    },
   });
 
   if (cmd.status === 'unsupported') {
@@ -6852,7 +7196,9 @@ app.post('/api/android/system-update/apply', (req, res) => {
     executionStatus: cmd.status,
     deviceConnected: true,
     commandId: cmd.id,
-    message: 'Demande de mise à jour système transmise au terminal Android (en attente de confirmation du client natif).',
+    canAutoInstallOsUpdates: false,
+    release: check.companionApp,
+    message: `Mise à jour compagnon vérifiée v${check.companionApp.latestVersionName} (SHA-256 validé) transmise au terminal Android pour installation avec consentement utilisateur.`,
   });
 });
 
@@ -7340,6 +7686,31 @@ interface PendingAuthorizationRecord {
   used: boolean;
 }
 
+function recordApprovalResolution(
+  state: SessionScopedState,
+  rec: PendingAuthorizationRecord,
+  status: ApprovalHistoryRecord['status'],
+  detail: string,
+) {
+  if (!state.approvalHistory) {
+    state.approvalHistory = [];
+  }
+  state.approvalHistory.unshift({
+    id: rec.token,
+    token: rec.token,
+    actionType: rec.actionType,
+    title: rec.title,
+    status,
+    detail: redactSecrets(detail),
+    createdAt: rec.createdAt,
+    expiresAt: rec.expiresAt,
+    resolvedAt: Date.now(),
+  });
+  if (state.approvalHistory.length > 200) {
+    state.approvalHistory.length = 200;
+  }
+}
+
 function logCriticalAudit(
   state: SessionScopedState,
   actionType: string,
@@ -7347,23 +7718,30 @@ function logCriticalAudit(
   detail: string
 ) {
   state.criticalAuditLog.unshift({
-    id: `audit_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    id: `audit_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
     actionType,
     outcome,
-    detail,
+    detail: redactSecrets(detail),
     timestamp: Date.now(),
   });
-  if (state.criticalAuditLog.length > 100) state.criticalAuditLog.pop();
+  if (state.criticalAuditLog.length > 200) state.criticalAuditLog.pop();
 }
 
-function cleanupExpiredAuthorizations(state?: SessionScopedState) {
-  if (!state) return;
+function cleanupExpiredAuthorizations(state?: SessionScopedState): boolean {
+  if (!state) return false;
   const now = Date.now();
+  let changed = false;
   for (const [token, rec] of state.pendingAuthorizations.entries()) {
     if (rec.used || now > rec.expiresAt) {
       state.pendingAuthorizations.delete(token);
+      if (!rec.used && now > rec.expiresAt) {
+        recordApprovalResolution(state, rec, 'expired', 'Demande expirée automatiquement');
+        logCriticalAudit(state, rec.actionType, 'expired', `Demande expirée (${rec.title})`);
+      }
+      changed = true;
     }
   }
+  return changed;
 }
 
 function createPendingAuthorization(
@@ -7375,25 +7753,29 @@ function createPendingAuthorization(
     targetDescription: string;
     severity: PendingAuthorizationRecord['severity'];
     params?: Record<string, any>;
+    expiresInMs?: number;
   }
 ): PendingAuthorizationRecord {
   cleanupExpiredAuthorizations(state);
   const token = crypto.randomBytes(16).toString('hex');
   const now = Date.now();
+  const ttlMs = typeof input.expiresInMs === 'number' && Number.isFinite(input.expiresInMs)
+    ? Math.max(50, Math.min(24 * 60 * 60 * 1000, input.expiresInMs))
+    : 5 * 60 * 1000;
   const rec: PendingAuthorizationRecord = {
     token,
     actionType: input.actionType,
-    title: input.title,
-    prompt: input.prompt,
-    targetDescription: input.targetDescription,
+    title: redactSecrets(input.title),
+    prompt: redactSecrets(input.prompt),
+    targetDescription: redactSecrets(input.targetDescription),
     severity: input.severity,
     params: input.params || {},
     createdAt: now,
-    expiresAt: now + 5 * 60 * 1000,
+    expiresAt: now + ttlMs,
     used: false,
   };
   state.pendingAuthorizations.set(token, rec);
-  logCriticalAudit(state, input.actionType, 'requested', input.title);
+  logCriticalAudit(state, input.actionType, 'requested', rec.title);
   return rec;
 }
 
@@ -7600,9 +7982,15 @@ app.post('/api/android/hidden-settings', (req, res) => {
     },
   });
 
-  state.hiddenSettingsOverrides[targetDef.id] = nextVal;
-  if (nextVal && targetDef.category === 'developer') {
-    state.hiddenSettingsOverrides.developer_options = true;
+  try {
+    mutateAndPersistSession(state, (s) => {
+      s.hiddenSettingsOverrides[targetDef.id] = nextVal;
+      if (nextVal && targetDef.category === 'developer') {
+        s.hiddenSettingsOverrides.developer_options = true;
+      }
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
   }
   const settings = getSessionHiddenSettings(state);
   const updated = settings.find((s) => s.id === targetDef.id)!;
@@ -7624,7 +8012,13 @@ app.post('/api/android/hidden-settings', (req, res) => {
 
 app.get('/api/jarvis/pending', (req, res) => {
   const state = resolveSessionState(req);
-  cleanupExpiredAuthorizations(state);
+  try {
+    if (cleanupExpiredAuthorizations(state)) {
+      persistSessionState(state);
+    }
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+  }
   const list = Array.from(state.pendingAuthorizations.values()).map((r) => ({
     token: r.token,
     actionType: r.actionType,
@@ -7635,36 +8029,76 @@ app.get('/api/jarvis/pending', (req, res) => {
     createdAt: r.createdAt,
     expiresAt: r.expiresAt,
   }));
-  res.json({ success: true, pending: list, auditLog: state.criticalAuditLog.slice(0, 20) });
+  res.json({
+    success: true,
+    pending: list,
+    history: (state.approvalHistory || []).slice(0, 20),
+    auditLog: state.criticalAuditLog.slice(0, 20),
+  });
 });
 
 app.post('/api/jarvis/authorize', (req, res) => {
   const state = resolveSessionState(req);
   const token = req.body?.token;
   const isConfirmed = req.body?.confirmed ?? req.body?.confirm ?? true;
-  cleanupExpiredAuthorizations(state);
+  if (cleanupExpiredAuthorizations(state)) {
+    try {
+      persistSessionState(state);
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
+  }
   if (!token || typeof token !== 'string') {
     return res.status(400).json({ success: false, error: 'Jeton d’autorisation requis.' });
   }
   const rec = state.pendingAuthorizations.get(token);
   if (!rec || rec.used || Date.now() > rec.expiresAt) {
-    logCriticalAudit(state, 'unknown', 'denied', 'Jeton d’autorisation invalide, utilisé ou expiré');
+    try {
+      mutateAndPersistSession(state, (s) => {
+        logCriticalAudit(s, 'unknown', 'denied', 'Jeton d’autorisation invalide, utilisé ou expiré');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
     return res.status(403).json({
       success: false,
       error: 'Jeton d’autorisation invalide ou expiré. Veuillez reformuler la demande.',
     });
   }
   if (!isConfirmed) {
-    rec.used = true;
-    state.pendingAuthorizations.delete(token);
-    logCriticalAudit(state, rec.actionType, 'cancelled', 'Annulé par l’utilisateur');
+    try {
+      mutateAndPersistSession(state, (s) => {
+        const target = s.pendingAuthorizations.get(token)!;
+        target.used = true;
+        s.pendingAuthorizations.delete(token);
+        recordApprovalResolution(s, target, 'cancelled', 'Annulé par l’utilisateur');
+        logCriticalAudit(s, target.actionType, 'cancelled', 'Annulé par l’utilisateur');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+      return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+    }
     return res.json({ success: true, cancelled: true, message: 'Opération annulée avec succès.' });
   }
 
-  rec.used = true;
-  state.pendingAuthorizations.delete(token);
-  logCriticalAudit(state, rec.actionType, 'authorized', 'Autorisé via jeton confirmé');
+  try {
+    mutateAndPersistSession(state, (s) => {
+      const target = s.pendingAuthorizations.get(token)!;
+      target.used = true;
+      s.pendingAuthorizations.delete(token);
+      recordApprovalResolution(s, target, 'approved', 'Autorisé via jeton confirmé');
+      logCriticalAudit(s, target.actionType, 'authorized', 'Autorisé via jeton confirmé');
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
   const result = executeAuthorizedRecord(state, rec);
+  try {
+    persistSessionState(state);
+  } catch {
+    // post-dispatch sync warning
+  }
   return res.status(result.deviceConnected ? 202 : 503).json(result);
 });
 
@@ -7672,10 +8106,18 @@ app.post('/api/jarvis/cancel', (req, res) => {
   const state = resolveSessionState(req);
   const { token } = req.body || {};
   if (token && state.pendingAuthorizations.has(token)) {
-    const rec = state.pendingAuthorizations.get(token)!;
-    rec.used = true;
-    state.pendingAuthorizations.delete(token);
-    logCriticalAudit(state, rec.actionType, 'cancelled', 'Opération annulée manuellement');
+    try {
+      mutateAndPersistSession(state, (s) => {
+        const rec = s.pendingAuthorizations.get(token)!;
+        rec.used = true;
+        s.pendingAuthorizations.delete(token);
+        recordApprovalResolution(s, rec, 'cancelled', 'Opération annulée manuellement');
+        logCriticalAudit(s, rec.actionType, 'cancelled', 'Opération annulée manuellement');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+      return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+    }
   }
   res.json({ success: true, cancelled: true, message: 'Demande d’autorisation annulée.' });
 });
@@ -7690,7 +8132,13 @@ app.post('/api/android/admin/lock', (req, res) => {
   });
 
   if (cmd.status === 'unsupported') {
-    logCriticalAudit(state, 'device_lock', 'unsupported', 'Aucun terminal Android appairé pour verrouillage');
+    try {
+      mutateAndPersistSession(state, (s) => {
+        logCriticalAudit(s, 'device_lock', 'unsupported', 'Aucun terminal Android appairé pour verrouillage');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
     return res.status(503).json({
       success: false,
       executed: false,
@@ -7702,9 +8150,15 @@ app.post('/api/android/admin/lock', (req, res) => {
     });
   }
 
-  state.deviceAdminState.screenLocked = true;
-  state.deviceAdminState.lastLockAt = Date.now();
-  logCriticalAudit(state, 'device_lock', 'dispatched', `Verrouillage transmis (${cmd.id})`);
+  try {
+    mutateAndPersistSession(state, (s) => {
+      s.deviceAdminState.screenLocked = true;
+      s.deviceAdminState.lastLockAt = Date.now();
+      logCriticalAudit(s, 'device_lock', 'dispatched', `Verrouillage transmis (${cmd.id})`);
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+  }
   return res.status(202).json({
     success: true,
     executed: false,
@@ -7724,12 +8178,33 @@ app.post('/api/android/admin/unlock', (req, res) => {
   if (authorizationToken) {
     const rec = state.pendingAuthorizations.get(String(authorizationToken));
     if (!rec || rec.used || rec.actionType !== 'unlock_device' || Date.now() > rec.expiresAt) {
-      logCriticalAudit(state, 'unlock_device', 'denied', 'Jeton de déverrouillage invalide ou expiré');
+      try {
+        mutateAndPersistSession(state, (s) => {
+          logCriticalAudit(s, 'unlock_device', 'denied', 'Jeton de déverrouillage invalide ou expiré');
+        });
+      } catch (err) {
+        if (handlePersistenceHttpError(res, err)) return;
+      }
       return res.status(403).json({ success: false, error: 'Jeton de déverrouillage invalide ou expiré.' });
     }
-    rec.used = true;
-    state.pendingAuthorizations.delete(rec.token);
+    try {
+      mutateAndPersistSession(state, (s) => {
+        const target = s.pendingAuthorizations.get(rec.token)!;
+        target.used = true;
+        s.pendingAuthorizations.delete(rec.token);
+        recordApprovalResolution(s, target, 'approved', 'Autorisé via authorizationToken');
+        logCriticalAudit(s, 'unlock_device', 'authorized', 'Autorisé via authorizationToken');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+      return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+    }
     const result = executeAuthorizedRecord(state, rec);
+    try {
+      persistSessionState(state);
+    } catch {
+      // already committed token consumption
+    }
     return res.status(result.deviceConnected ? 202 : 503).json(result);
   }
 
@@ -7741,7 +8216,13 @@ app.post('/api/android/admin/unlock', (req, res) => {
       requiresConfirmation: true,
     });
     if (cmd.status === 'unsupported') {
-      logCriticalAudit(state, 'unlock_device', 'unsupported', 'Aucun terminal Android connecté');
+      try {
+        mutateAndPersistSession(state, (s) => {
+          logCriticalAudit(s, 'unlock_device', 'unsupported', 'Aucun terminal Android connecté');
+        });
+      } catch (err) {
+        if (handlePersistenceHttpError(res, err)) return;
+      }
       return res.status(503).json({
         success: false,
         executed: false,
@@ -7752,9 +8233,15 @@ app.post('/api/android/admin/unlock', (req, res) => {
         message: 'Aucun terminal Android appairé en ligne pour exécuter le déverrouillage.',
       });
     }
-    state.deviceAdminState.screenLocked = false;
-    state.deviceAdminState.lastUnlockAt = Date.now();
-    logCriticalAudit(state, 'unlock_device', 'dispatched', `Déverrouillage direct transmis (${cmd.id})`);
+    try {
+      mutateAndPersistSession(state, (s) => {
+        s.deviceAdminState.screenLocked = false;
+        s.deviceAdminState.lastUnlockAt = Date.now();
+        logCriticalAudit(s, 'unlock_device', 'dispatched', `Déverrouillage direct transmis (${cmd.id})`);
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
     return res.status(202).json({
       success: true,
       executed: false,
@@ -7766,19 +8253,32 @@ app.post('/api/android/admin/unlock', (req, res) => {
     });
   }
 
-  const pending = createPendingAuthorization(state, {
-    actionType: 'unlock_device',
-    title: 'Déverrouillage du Téléphone',
-    prompt: 'Confirmez-vous l’autorisation de déverrouiller votre terminal Android ?',
-    targetDescription: 'KeyguardManager.requestDismissKeyguard + PowerManager.ACQUIRE_CAUSES_WAKEUP',
-    severity: 'high',
-  });
-  return res.status(403).json({
-    success: false,
-    requiresAuthorization: true,
-    authorization: pending,
-    message: 'Autorisation requise pour déverrouiller le téléphone.',
-  });
+  const requestedTtlMs =
+    !isProductionMode() && typeof req.body?.expiresInMs === 'number'
+      ? Math.min(5 * 60 * 1000, req.body.expiresInMs)
+      : undefined;
+
+  try {
+    const pending = mutateAndPersistSession(state, (s) =>
+      createPendingAuthorization(s, {
+        actionType: 'unlock_device',
+        title: 'Déverrouillage du Téléphone',
+        prompt: 'Confirmez-vous l’autorisation de déverrouiller votre terminal Android ?',
+        targetDescription: 'KeyguardManager.requestDismissKeyguard + PowerManager.ACQUIRE_CAUSES_WAKEUP',
+        severity: 'high',
+        expiresInMs: requestedTtlMs,
+      }),
+    );
+    return res.status(403).json({
+      success: false,
+      requiresAuthorization: true,
+      authorization: pending,
+      message: 'Autorisation requise pour déverrouiller le téléphone.',
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 app.post('/api/android/admin/factory-reset', (req, res) => {
@@ -7789,15 +8289,36 @@ app.post('/api/android/admin/factory-reset', (req, res) => {
   if (authorizationToken) {
     const rec = state.pendingAuthorizations.get(String(authorizationToken));
     if (!rec || rec.used || rec.actionType !== 'factory_reset' || Date.now() > rec.expiresAt) {
-      logCriticalAudit(state, 'factory_reset', 'denied', 'Tentative de réinitialisation avec jeton invalide ou expiré');
+      try {
+        mutateAndPersistSession(state, (s) => {
+          logCriticalAudit(s, 'factory_reset', 'denied', 'Tentative de réinitialisation avec jeton invalide ou expiré');
+        });
+      } catch (err) {
+        if (handlePersistenceHttpError(res, err)) return;
+      }
       return res.status(403).json({
         success: false,
         error: 'Jeton d’autorisation invalide ou expiré.',
       });
     }
-    rec.used = true;
-    state.pendingAuthorizations.delete(rec.token);
+    try {
+      mutateAndPersistSession(state, (s) => {
+        const target = s.pendingAuthorizations.get(rec.token)!;
+        target.used = true;
+        s.pendingAuthorizations.delete(rec.token);
+        recordApprovalResolution(s, target, 'approved', 'Autorisé via authorizationToken');
+        logCriticalAudit(s, 'factory_reset', 'authorized', 'Autorisé via authorizationToken');
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+      return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+    }
     const result = executeAuthorizedRecord(state, rec);
+    try {
+      persistSessionState(state);
+    } catch {
+      // already committed token consumption
+    }
     return res.status(result.deviceConnected ? 202 : 503).json(result);
   }
 
@@ -7810,7 +8331,13 @@ app.post('/api/android/admin/factory-reset', (req, res) => {
       requiredCapability: 'device_admin',
     });
     if (cmd.status === 'unsupported') {
-      logCriticalAudit(state, 'factory_reset', 'unsupported', 'Aucun terminal Android appairé pour wipeData');
+      try {
+        mutateAndPersistSession(state, (s) => {
+          logCriticalAudit(s, 'factory_reset', 'unsupported', 'Aucun terminal Android appairé pour wipeData');
+        });
+      } catch (err) {
+        if (handlePersistenceHttpError(res, err)) return;
+      }
       return res.status(503).json({
         success: false,
         executed: false,
@@ -7821,9 +8348,15 @@ app.post('/api/android/admin/factory-reset', (req, res) => {
         message: 'Aucun terminal Android appairé en ligne pour exécuter DevicePolicyManager.wipeData.',
       });
     }
-    state.deviceAdminState.lastFactoryResetAt = Date.now();
-    state.deviceAdminState.factoryResetCount += 1;
-    logCriticalAudit(state, 'factory_reset', 'dispatched', `wipeData transmis au terminal (${cmd.id})`);
+    try {
+      mutateAndPersistSession(state, (s) => {
+        s.deviceAdminState.lastFactoryResetAt = Date.now();
+        s.deviceAdminState.factoryResetCount += 1;
+        logCriticalAudit(s, 'factory_reset', 'dispatched', `wipeData transmis au terminal (${cmd.id})`);
+      });
+    } catch (err) {
+      if (handlePersistenceHttpError(res, err)) return;
+    }
     return res.status(202).json({
       success: true,
       executed: false,
@@ -7834,20 +8367,33 @@ app.post('/api/android/admin/factory-reset', (req, res) => {
     });
   }
 
-  const pending = createPendingAuthorization(state, {
-    actionType: 'factory_reset',
-    title: 'Réinitialisation d’Usine Complète',
-    prompt: 'ATTENTION : Effacement irréversible de toutes les données. Confirmez-vous cette réinitialisation ?',
-    targetDescription: 'DevicePolicyManager.wipeData(0) — Retour aux paramètres d’usine',
-    severity: 'critical',
-  });
+  const requestedTtlMs =
+    !isProductionMode() && typeof req.body?.expiresInMs === 'number'
+      ? Math.min(5 * 60 * 1000, req.body.expiresInMs)
+      : undefined;
 
-  return res.status(403).json({
-    success: false,
-    requiresAuthorization: true,
-    authorization: pending,
-    message: 'Une autorisation explicite de l’utilisateur est requise avant la réinitialisation d’usine.',
-  });
+  try {
+    const pending = mutateAndPersistSession(state, (s) =>
+      createPendingAuthorization(s, {
+        actionType: 'factory_reset',
+        title: 'Réinitialisation d’Usine Complète',
+        prompt: 'ATTENTION : Effacement irréversible de toutes les données. Confirmez-vous cette réinitialisation ?',
+        targetDescription: 'DevicePolicyManager.wipeData(0) — Retour aux paramètres d’usine',
+        severity: 'critical',
+        expiresInMs: requestedTtlMs,
+      }),
+    );
+
+    return res.status(403).json({
+      success: false,
+      requiresAuthorization: true,
+      authorization: pending,
+      message: 'Une autorisation explicite de l’utilisateur est requise avant la réinitialisation d’usine.',
+    });
+  } catch (err) {
+    if (handlePersistenceHttpError(res, err)) return;
+    return res.status(500).json({ success: false, error: formatSafeErrorMessage(err) });
+  }
 });
 
 // --- Android Voice Assistant Integration Endpoints (Phase 2) ---
@@ -8246,10 +8792,15 @@ async function tryExecutePhoneOrder(
       (lower.includes('annule') && lower.length < 40);
 
     if (isConfirm) {
-      activePending.used = true;
-      state.pendingAuthorizations.delete(activePending.token);
-      logCriticalAudit(state, activePending.actionType, 'authorized', 'Confirmé par interaction utilisateur');
+      mutateAndPersistSession(state, (s) => {
+        const target = s.pendingAuthorizations.get(activePending.token)!;
+        target.used = true;
+        s.pendingAuthorizations.delete(activePending.token);
+        recordApprovalResolution(s, target, 'approved', 'Confirmé par interaction utilisateur');
+        logCriticalAudit(s, target.actionType, 'authorized', 'Confirmé par interaction utilisateur');
+      });
       const execRes = executeAuthorizedRecord(state, activePending);
+      persistSessionState(state);
       return {
         handled: true,
         intent: execRes.intent,
@@ -8268,9 +8819,13 @@ async function tryExecutePhoneOrder(
     }
 
     if (isCancel) {
-      activePending.used = true;
-      state.pendingAuthorizations.delete(activePending.token);
-      logCriticalAudit(state, activePending.actionType, 'cancelled', 'Annulé par réponse utilisateur');
+      mutateAndPersistSession(state, (s) => {
+        const target = s.pendingAuthorizations.get(activePending.token)!;
+        target.used = true;
+        s.pendingAuthorizations.delete(activePending.token);
+        recordApprovalResolution(s, target, 'cancelled', 'Annulé par réponse utilisateur');
+        logCriticalAudit(s, target.actionType, 'cancelled', 'Annulé par réponse utilisateur');
+      });
       const msg = `Bien reçu, ${displayName}. L'action "${activePending.title}" a été annulée et aucune modification n'a été effectuée.`;
       return {
         handled: true,
@@ -8294,13 +8849,15 @@ async function tryExecutePhoneOrder(
     lower.includes('wipe data') ||
     (lower.includes('efface') && (lower.includes('téléphone') || lower.includes('telephone') || lower.includes('tout')))
   ) {
-    const authRec = createPendingAuthorization(state, {
-      actionType: 'factory_reset',
-      title: 'Réinitialisation d’Usine du Téléphone',
-      prompt: 'Confirmez-vous la réinitialisation complète de l’appareil ? Toutes les données locales seront effacées.',
-      targetDescription: 'DevicePolicyManager.wipeData(0) — Retour aux paramètres d’usine Android',
-      severity: 'critical',
-    });
+    const authRec = mutateAndPersistSession(state, (s) =>
+      createPendingAuthorization(s, {
+        actionType: 'factory_reset',
+        title: 'Réinitialisation d’Usine du Téléphone',
+        prompt: 'Confirmez-vous la réinitialisation complète de l’appareil ? Toutes les données locales seront effacées.',
+        targetDescription: 'DevicePolicyManager.wipeData(0) — Retour aux paramètres d’usine Android',
+        severity: 'critical',
+      }),
+    );
 
     const msg = `À vos ordres, ${displayName}. J'ai préparé le protocole de réinitialisation d'usine (DevicePolicyManager.wipeData). Pour votre sécurité, donnez-moi votre autorisation en disant « Oui, je confirme » ou en cliquant sur Autoriser & Exécuter.`;
     const md = `### ⚡ Autorisation Requise — Réinitialisation d'Usine\n\n${msg}\n\n- **Action** : \`DevicePolicyManager.wipeData(0)\`\n- **Portée** : Effacement complet et retour aux paramètres d'usine\n- **Statut** : En attente de votre autorisation explicite`;
@@ -8337,11 +8894,13 @@ async function tryExecutePhoneOrder(
         requiresConfirmation: true,
       });
       const deviceConnected = cmd.status !== 'unsupported';
-      if (deviceConnected) {
-        state.deviceAdminState.screenLocked = false;
-        state.deviceAdminState.lastUnlockAt = Date.now();
-      }
-      logCriticalAudit(state, 'unlock_device', deviceConnected ? 'dispatched' : 'unsupported', `Déverrouillage (${cmd.status})`);
+      mutateAndPersistSession(state, (s) => {
+        if (deviceConnected) {
+          s.deviceAdminState.screenLocked = false;
+          s.deviceAdminState.lastUnlockAt = Date.now();
+        }
+        logCriticalAudit(s, 'unlock_device', deviceConnected ? 'dispatched' : 'unsupported', `Déverrouillage (${cmd.status})`);
+      });
       const msg = deviceConnected
         ? `À vos ordres, ${displayName}. Ordre de déverrouillage envoyé au terminal Android (ID ${cmd.id}, en attente de confirmation matérielle).`
         : `Autorisation enregistrée, ${displayName}, mais aucun terminal Android appairé n'est connecté pour exécuter le déverrouillage.`;
@@ -8356,13 +8915,15 @@ async function tryExecutePhoneOrder(
       };
     }
 
-    const authRec = createPendingAuthorization(state, {
-      actionType: 'unlock_device',
-      title: 'Déverrouillage du Téléphone',
-      prompt: 'Autorisez-vous JARVIS à réveiller et déverrouiller l’écran du téléphone ?',
-      targetDescription: 'KeyguardManager.requestDismissKeyguard + Accessibility Smart Unlock',
-      severity: 'high',
-    });
+    const authRec = mutateAndPersistSession(state, (s) =>
+      createPendingAuthorization(s, {
+        actionType: 'unlock_device',
+        title: 'Déverrouillage du Téléphone',
+        prompt: 'Autorisez-vous JARVIS à réveiller et déverrouiller l’écran du téléphone ?',
+        targetDescription: 'KeyguardManager.requestDismissKeyguard + Accessibility Smart Unlock',
+        severity: 'high',
+      }),
+    );
 
     const msg = `Prêt à déverrouiller le terminal, ${displayName}. Donnez-moi votre autorisation en disant « Oui, je confirme » ou en cliquant sur Autoriser.`;
     return {
@@ -8424,10 +8985,12 @@ async function tryExecutePhoneOrder(
 
     const def = hiddenSettingsStore.find((s) => s.id === targetId) || hiddenSettingsStore[0];
     const nextEnabled = !isDisable;
-    state.hiddenSettingsOverrides[def.id] = nextEnabled;
-    if (nextEnabled && def.category === 'developer') {
-      state.hiddenSettingsOverrides.developer_options = true;
-    }
+    mutateAndPersistSession(state, (s) => {
+      s.hiddenSettingsOverrides[def.id] = nextEnabled;
+      if (nextEnabled && def.category === 'developer') {
+        s.hiddenSettingsOverrides.developer_options = true;
+      }
+    });
     const setting = getSessionHiddenSettings(state).find((s) => s.id === def.id) || { ...def, enabled: nextEnabled };
 
     const cmd = AndroidCommandBridge.enqueueCommand({
@@ -10453,24 +11016,25 @@ app.post('/v1/chat/completions', async (req, res) => {
   const nameMatch = lastUserMessage.match(/(?:je m'appelle|mon nom est|appelle[- ]moi|mon prénom est|mon nom c'est)\s+([a-zA-ZÀ-ÿ0-9_\-]+)/i);
   if (nameMatch && nameMatch[1]) {
     const rawName = nameMatch[1].trim();
-    reqSession.userCustomName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-
-    const existingIdx = reqSession.memories.findIndex((m) => m.id === 'mem_user_name');
-    const memoryObj = {
-      id: 'mem_user_name',
-      category: 'USER_PROFILE',
-      content: `Nom de l'utilisateur : ${reqSession.userCustomName}`,
-      source: 'Présentation Utilisateur',
-      importanceScore: 1.0,
-      isEncrypted: true,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    if (existingIdx >= 0) {
-      reqSession.memories[existingIdx] = memoryObj;
-    } else {
-      reqSession.memories.unshift(memoryObj);
-    }
+    mutateAndPersistSession(reqSession, (s) => {
+      s.userCustomName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+      const existingIdx = s.memories.findIndex((m) => m.id === 'mem_user_name');
+      const memoryObj = {
+        id: 'mem_user_name',
+        category: 'USER_PROFILE',
+        content: `Nom de l'utilisateur : ${s.userCustomName}`,
+        source: 'Présentation Utilisateur',
+        importanceScore: 1.0,
+        isEncrypted: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      if (existingIdx >= 0) {
+        s.memories[existingIdx] = memoryObj;
+      } else {
+        s.memories.unshift(memoryObj);
+      }
+    });
 
     const responseText = `À vos ordres, Monsieur **${reqSession.userCustomName}**. Vos paramètres d'identification et vos privilèges d'administrateur suprême ont été enregistrés dans mes protocoles de sécurité.\n\nQue puis-je faire pour vous aujourd'hui ?`;
     await streamText(responseText);
@@ -10503,21 +11067,22 @@ app.post('/v1/chat/completions', async (req, res) => {
     return;
   }
 
-  // 0.3 SYSTEM UPDATE CHECK (REAL CONNECTED ANDROID DEVICE TELEMETRY ONLY)
+  // 0.3 SYSTEM & COMPANION APP UPDATE CHECK (REAL REMOTE RELEASE + DEVICE TELEMETRY ONLY)
   if (lower.includes('mise à jour') || lower.includes('mises à jour') || lower.includes('mettre à jour') || lower.includes('update') || lower.includes('nouvelle version')) {
     const activeDevices = AndroidCommandBridge.getActiveDevices(reqSession.id);
     const dev = activeDevices[0];
+    const updateReport = await checkAndroidUpdates(dev);
     await emitToolCall(
       'android_system_update_manager',
-      { action: 'CHECK_CONNECTED_DEVICE', deviceConnected: Boolean(dev) },
-      dev ? `Terminal détecté : ${dev.deviceModel} (Android ${dev.androidVersion}, App v${dev.appVersion})` : 'Aucun terminal Android appairé en ligne',
+      { action: 'CHECK_CONNECTED_DEVICE_AND_REMOTE_RELEASE', deviceConnected: Boolean(dev), status: updateReport.status },
+      dev ? `${dev.deviceModel} (${dev.androidVersion}, App v${dev.appVersion}) — ${updateReport.status}` : 'Aucun terminal Android appairé en ligne',
       150,
     );
 
     const displayName = reqSession.userCustomName ? ` Monsieur ${reqSession.userCustomName}` : ' Monsieur';
     const responseText = dev
-      ? `### 🛰️ État Système Android Connecté\n\nÀ vos ordres${displayName}. Voici les informations réelles remontées par votre terminal appairé :\n\n- **Terminal** : ${dev.deviceModel}\n- **Version Android** : ${dev.androidVersion}\n- **Version application** : v${dev.appVersion} (cible : v${CURRENT_ANDROID_APP_VERSION})\n- **Statut** : ${dev.appVersion === CURRENT_ANDROID_APP_VERSION ? 'Application à jour. Les mises à jour OS restent gérées depuis les paramètres système Android.' : `Mise à jour compagnon disponible vers v${CURRENT_ANDROID_APP_VERSION}.`}`
-      : `### 🛰️ Vérification Mise à Jour Android\n\nAucun terminal Android appairé n'est actuellement connecté en ligne${displayName}. Connectez votre téléphone pour vérifier sa version Android et l'état réel de ses mises à jour.`;
+      ? `### 🛰️ État Mises à Jour Android & Application Compagnon\n\nÀ vos ordres${displayName}. Voici l'état réel vérifié :\n\n- **Terminal** : ${dev.deviceModel}\n- **OS Android** : ${dev.androidVersion} (Correctif sécurité : ${updateReport.operatingSystem.securityPatchLevel})\n- **Application compagnon installée** : v${dev.appVersion}${updateReport.companionApp.installedVersionCode ? ` (build ${updateReport.companionApp.installedVersionCode})` : ''}\n- **Source distante de release** : ${updateReport.latestVersion}\n- **Diagnostic** : ${updateReport.statusText}`
+      : `### 🛰️ Vérification Mise à Jour Android\n\nAucun terminal Android appairé n'est actuellement connecté en ligne${displayName}. ${updateReport.statusText}`;
 
     await streamText(responseText);
     res.write('data: [DONE]\n\n');
@@ -11068,7 +11633,9 @@ app.use((err: any, _req: express.Request, res: express.Response, next: express.N
 // --- 9. Vite Dev Middleware & Static Production Serving ---
 
 async function startServer() {
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.OPENJARVIS_DISABLE_VITE === 'true') {
+    // API-only server mode (used by automated E2E tests for instant boot without Vite bundler overhead)
+  } else if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

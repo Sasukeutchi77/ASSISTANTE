@@ -1,5 +1,12 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
+import {
+  captureSessionSnapshot,
+  loadPersistedSessionState,
+  PersistenceWriteError,
+  persistSessionStateSync,
+  restoreSessionSnapshot,
+} from './persistent-session-store.js';
 
 export type AuthKind = 'api_key' | 'session_token' | 'dev_unauth_explicit';
 
@@ -8,6 +15,31 @@ export interface JarvisAuthContext {
   kind: AuthKind;
   sessionId: string;
   keyFingerprint?: string;
+}
+
+export interface PendingAuthorizationRecord {
+  token: string;
+  actionType: 'factory_reset' | 'unlock_device' | 'hidden_setting_critical';
+  title: string;
+  prompt: string;
+  targetDescription: string;
+  severity: 'critical' | 'high' | 'medium';
+  params: Record<string, any>;
+  createdAt: number;
+  expiresAt: number;
+  used: boolean;
+}
+
+export interface ApprovalHistoryRecord {
+  id: string;
+  token: string;
+  actionType: 'factory_reset' | 'unlock_device' | 'hidden_setting_critical';
+  title: string;
+  status: 'approved' | 'denied' | 'cancelled' | 'expired';
+  detail: string;
+  createdAt: number;
+  expiresAt: number;
+  resolvedAt: number;
 }
 
 export interface SessionScopedState {
@@ -34,21 +66,8 @@ export interface SessionScopedState {
     gps: boolean;
     batterySaver: boolean;
   };
-  pendingAuthorizations: Map<
-    string,
-    {
-      token: string;
-      actionType: 'factory_reset' | 'unlock_device' | 'hidden_setting_critical';
-      title: string;
-      prompt: string;
-      targetDescription: string;
-      severity: 'critical' | 'high' | 'medium';
-      params: Record<string, any>;
-      createdAt: number;
-      expiresAt: number;
-      used: boolean;
-    }
-  >;
+  pendingAuthorizations: Map<string, PendingAuthorizationRecord>;
+  approvalHistory?: ApprovalHistoryRecord[];
   criticalAuditLog: Array<{
     id: string;
     actionType: string;
@@ -478,6 +497,12 @@ export function hashSecurityCode(code: string, salt: string): string {
 export function getOrCreateSessionState(sessionId: string): SessionScopedState {
   let state = sessionStore.get(sessionId);
   if (!state) {
+    const persisted = loadPersistedSessionState(sessionId);
+    if (persisted) {
+      sessionStore.set(sessionId, persisted);
+      return persisted;
+    }
+
     const defaultSalt = crypto.randomBytes(16).toString('hex');
     state = {
       id: sessionId,
@@ -504,6 +529,7 @@ export function getOrCreateSessionState(sessionId: string): SessionScopedState {
         batterySaver: false,
       },
       pendingAuthorizations: new Map(),
+      approvalHistory: [],
       criticalAuditLog: [],
       hiddenSettingsOverrides: {},
       memories: [
@@ -533,7 +559,7 @@ export function getOrCreateSessionState(sessionId: string): SessionScopedState {
           content: "Utilisateur : Développeur & Architecte logiciel travaillant sur l'écosystème OpenJarvis Android et Web.",
           source: 'Profil Utilisateur',
           importanceScore: 1.0,
-          isEncrypted: true,
+          isEncrypted: false,
           createdAt: Date.now() - 3600000 * 5,
           updatedAt: Date.now() - 3600000 * 5,
         },
@@ -545,6 +571,37 @@ export function getOrCreateSessionState(sessionId: string): SessionScopedState {
     state.lastAccessAt = Date.now();
   }
   return state;
+}
+
+export function persistSessionState(state: SessionScopedState): void {
+  persistSessionStateSync(state);
+}
+
+export function mutateAndPersistSession<T>(
+  state: SessionScopedState,
+  mutator: (draft: SessionScopedState) => T,
+): T {
+  const snapshot = captureSessionSnapshot(state);
+  try {
+    const result = mutator(state);
+    persistSessionStateSync(state);
+    return result;
+  } catch (err) {
+    restoreSessionSnapshot(state, snapshot);
+    throw err;
+  }
+}
+
+export function handlePersistenceHttpError(res: Response, err: unknown): boolean {
+  if (err instanceof PersistenceWriteError || (err as { code?: string })?.code === 'PERSISTENCE_WRITE_FAILED') {
+    res.status(500).json({
+      success: false,
+      errorCode: 'PERSISTENCE_WRITE_FAILED',
+      error: err instanceof Error ? err.message : 'Échec de persistance sur disque.',
+    });
+    return true;
+  }
+  return false;
 }
 
 export function verifySessionSecurityCode(

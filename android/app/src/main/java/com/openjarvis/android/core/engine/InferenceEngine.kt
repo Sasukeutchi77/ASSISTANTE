@@ -30,6 +30,7 @@ sealed class StreamChunk {
     data class TextDelta(val text: String) : StreamChunk()
     data class ToolCallDelta(val toolCall: ToolCall) : StreamChunk()
     data class ThinkingStep(val thought: String) : StreamChunk()
+    data class Reset(val reason: String = "") : StreamChunk()
     data class Completed(val totalTokens: Int, val promptTokens: Int, val completionTokens: Int) : StreamChunk()
     data class Error(val message: String, val throwable: Throwable? = null) : StreamChunk()
 }

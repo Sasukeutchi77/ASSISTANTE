@@ -685,63 +685,82 @@ export class AndroidBridge {
   }
 
   /**
-   * Check Android OS System Updates status
+   * Check Android companion APK & OS System Updates status
    */
-  static async checkSystemUpdate(): Promise<{
+  static async checkSystemUpdate(refresh = false): Promise<{
+    deviceConnected?: boolean;
+    status?: string;
     isUpdateAvailable: boolean;
+    remoteSourceConfigured?: boolean;
+    remoteCheckStatus?: string;
     currentVersion: string;
     latestVersion: string;
     securityPatch: string;
     statusText: string;
-    downloadSizeMb?: number;
+    downloadSizeMb?: number | null;
+    companionApp?: any;
+    operatingSystem?: any;
     error?: string;
   }> {
     this.vibrate('light');
     try {
-      const response = await apiFetch('/api/android/system-update/check');
+      const response = await apiFetch(`/api/android/system-update/check${refresh ? '?refresh=1' : ''}`);
       if (response.ok) {
         return await response.json();
       }
       const err = await response.json().catch(() => ({}));
       return {
+        deviceConnected: false,
+        status: 'error',
         isUpdateAvailable: false,
         currentVersion: 'Inconnu',
         latestVersion: 'Indisponible',
-        securityPatch: 'N/A',
-        statusText: err.error || err.message || `Erreur serveur (${response.status}) lors de la vérification OTA.`,
+        securityPatch: 'Non vérifiable',
+        statusText: err.error || err.message || `Erreur serveur (${response.status}) lors de la vérification des mises à jour.`,
+        downloadSizeMb: null,
         error: err.error || `HTTP ${response.status}`,
       };
     } catch (e: any) {
       return {
+        deviceConnected: false,
+        status: 'error',
         isUpdateAvailable: false,
         currentVersion: 'Hors ligne',
         latestVersion: 'Indisponible',
-        securityPatch: 'N/A',
-        statusText: 'Impossible de joindre le service OTA.',
+        securityPatch: 'Non vérifiable hors ligne',
+        statusText: 'Impossible de joindre le service de vérification des mises à jour.',
+        downloadSizeMb: null,
         error: e?.message || 'network_error',
       };
     }
   }
 
   /**
-   * Launch and apply Android System Update directly
+   * Trigger verified companion APK update prompt or open Android OS System Update Settings
    */
-  static async launchSystemUpdateInstaller(): Promise<{ success: boolean; message: string; executionStatus?: string; deviceConnected?: boolean }> {
+  static async launchSystemUpdateInstaller(
+    target: 'companion_apk' | 'os_settings' = 'companion_apk',
+  ): Promise<{ success: boolean; status?: string; message: string; executionStatus?: string; deviceConnected?: boolean }> {
     this.vibrate('medium');
     try {
-      const response = await apiFetch('/api/android/system-update/apply', { method: 'POST' });
+      const response = await apiFetch('/api/android/system-update/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      });
       const data = await response.json().catch(() => ({}));
       return {
         success: Boolean(response.ok && data.success),
+        status: data.status,
         executionStatus: data.executionStatus,
         deviceConnected: Boolean(data.deviceConnected),
-        message: data.message || data.error || 'Échec du lancement de la mise à jour OTA.',
+        message: data.message || data.error || 'Échec du déclenchement de la mise à jour.',
       };
     } catch (err: any) {
       return {
         success: false,
         deviceConnected: false,
-        message: err?.message || 'Service OTA inaccessible.',
+        message: err?.message || 'Service de mise à jour inaccessible.',
       };
     }
   }

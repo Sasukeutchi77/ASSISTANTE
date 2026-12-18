@@ -238,7 +238,7 @@ class HologramView @JvmOverloads constructor(
             }
             else -> {
                 visibility = VISIBLE
-                if (transitionProgress < 1.0f && !appearanceAnimator!!.isRunning) {
+                if (transitionProgress < 1.0f && appearanceAnimator?.isRunning != true) {
                     transitionProgress = 1.0f
                 }
             }
@@ -267,8 +267,8 @@ class HologramView @JvmOverloads constructor(
 
         // Advance ring rotations
         val speedMult = visualizer.calculateSpeedMultiplier(state)
-        ringRotation1 += deltaTime * 24f * speedMult
-        ringRotation2 -= deltaTime * 36f * speedMult
+        ringRotation1 += deltaTime * 28f * speedMult
+        ringRotation2 -= deltaTime * 40f * speedMult
         ringRotation3 += deltaTime * 18f * speedMult
         pulsePhase += deltaTime * 3.5f
 
@@ -287,54 +287,78 @@ class HologramView @JvmOverloads constructor(
         val coreScale = visualizer.calculateCoreScale()
 
         // 1. Draw Volumetric Quantum Glow Core
-        val glowRadius = baseRadius * 1.6f * coreScale
+        val glowRadius = baseRadius * 1.75f * coreScale
         if (quality != HologramQuality.LOW) {
             glowPaint.shader = RadialGradient(
                 cx, cy, glowRadius,
                 intArrayOf(
-                    activeTheme.secondaryInt and 0x00FFFFFF or (0x55000000),
-                    activeTheme.primaryInt and 0x00FFFFFF or (0x22000000),
+                    (activeTheme.secondaryInt and 0x00FFFFFF) or 0x66000000,
+                    (activeTheme.primaryInt and 0x00FFFFFF) or 0x26000000,
                     0x00000000
                 ),
-                floatArrayOf(0.0f, 0.6f, 1.0f),
+                floatArrayOf(0.0f, 0.55f, 1.0f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(cx, cy, glowRadius, glowPaint)
         }
 
-        // 2. Draw Central Holographic Reactor Nucleus
-        val innerCoreRadius = baseRadius * 0.45f * coreScale
+        // 2. Draw Central Holographic Reactor Nucleus + Specular Aperture Ring
+        val innerCoreRadius = baseRadius * 0.44f * coreScale
         corePaint.shader = RadialGradient(
-            cx, cy, innerCoreRadius,
-            intArrayOf(activeTheme.accentInt, activeTheme.secondaryInt, activeTheme.primaryInt),
-            floatArrayOf(0.0f, 0.5f, 1.0f),
+            cx - innerCoreRadius * 0.2f,
+            cy - innerCoreRadius * 0.2f,
+            innerCoreRadius,
+            intArrayOf(Color.WHITE, activeTheme.accentInt, activeTheme.secondaryInt, activeTheme.primaryInt),
+            floatArrayOf(0.0f, 0.28f, 0.65f, 1.0f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, innerCoreRadius, corePaint)
 
-        // 3. Draw Concentric Orbital Rings with Segmented Dashes
+        // Crisp inner white aperture rim
+        ringPaint3.color = Color.WHITE
+        ringPaint3.alpha = (230 * transitionProgress).toInt().coerceIn(0, 255)
+        ringPaint3.strokeWidth = 1.6f
+        canvas.drawCircle(cx, cy, innerCoreRadius * 1.14f, ringPaint3)
+
+        // 3. Draw 8-Blade Turbine Iris + Counter-Rotating Outer Gimbal Arcs
         canvas.save()
         canvas.rotate(ringRotation1, cx, cy)
-        val ring1Radius = baseRadius * 0.75f
+        val ring1Radius = baseRadius * 0.72f
+        ringPaint1.strokeWidth = 2.6f
+        ringPaint1.strokeCap = Paint.Cap.ROUND
         tempRect.set(cx - ring1Radius, cy - ring1Radius, cx + ring1Radius, cy + ring1Radius)
-        canvas.drawArc(tempRect, 0f, 70f, false, ringPaint1)
-        canvas.drawArc(tempRect, 90f, 70f, false, ringPaint1)
-        canvas.drawArc(tempRect, 180f, 70f, false, ringPaint1)
-        canvas.drawArc(tempRect, 270f, 70f, false, ringPaint1)
+        for (b in 0 until 8) {
+            canvas.drawArc(tempRect, b * 45f + 4f, 26f, false, ringPaint1)
+        }
         canvas.restore()
 
         canvas.save()
         canvas.rotate(ringRotation2, cx, cy)
-        val ring2Radius = baseRadius * 1.05f
+        val ring2Radius = baseRadius * 1.02f
         tempRect.set(cx - ring2Radius, cy - ring2Radius, cx + ring2Radius, cy + ring2Radius)
-        canvas.drawArc(tempRect, 15f, 110f, false, ringPaint2)
-        canvas.drawArc(tempRect, 145f, 90f, false, ringPaint2)
-        canvas.drawArc(tempRect, 255f, 80f, false, ringPaint2)
+        canvas.drawArc(tempRect, 12f, 92f, false, ringPaint2)
+        canvas.drawArc(tempRect, 132f, 92f, false, ringPaint2)
+        canvas.drawArc(tempRect, 252f, 92f, false, ringPaint2)
         canvas.restore()
+
+        // Tilted 3D Perspective Orbital Ellipse
+        if (quality != HologramQuality.LOW) {
+            canvas.save()
+            canvas.rotate(28f + sin(pulsePhase * 0.4f) * 8f, cx, cy)
+            val tiltRX = baseRadius * 1.18f
+            val tiltRY = baseRadius * 0.42f
+            ringPaint3.color = activeTheme.accentInt
+            ringPaint3.alpha = (150 * transitionProgress).toInt().coerceIn(0, 255)
+            ringPaint3.strokeWidth = 1.4f
+            tempRect.set(cx - tiltRX, cy - tiltRY, cx + tiltRX, cy + tiltRY)
+            canvas.drawOval(tempRect, ringPaint3)
+            canvas.restore()
+        }
 
         // 4. Draw Radial Telemetry Reticle Ticks
         if (quality == HologramQuality.HIGH) {
-            val reticleRadius = baseRadius * 1.25f
+            val reticleRadius = baseRadius * 1.26f
+            reticlePaint.alpha = 140
             for (i in 0 until 24) {
                 val angleRad = (i * 15f + ringRotation3) * (PI.toFloat() / 180f)
                 val innerR = reticleRadius
@@ -347,7 +371,7 @@ class HologramView @JvmOverloads constructor(
             }
         }
 
-        // 5. Draw Particle Swarm
+        // 5. Draw Particle Swarm with Subtle Bokeh Halo
         val particleLimit = when (quality) {
             HologramQuality.HIGH -> maxParticles
             HologramQuality.MEDIUM -> 20
@@ -366,28 +390,31 @@ class HologramView @JvmOverloads constructor(
             val px = cx + cos(p.angle) * p.distance
             val py = cy + sin(p.angle) * p.distance
             val particleAlpha = ((p.alpha * transitionProgress) * 255).toInt().coerceIn(0, 255)
+            if (quality == HologramQuality.HIGH && i % 3 == 0) {
+                particlePaint.alpha = (particleAlpha * 0.28f).toInt()
+                canvas.drawCircle(px, py, p.radius * 2.2f, particlePaint)
+            }
             particlePaint.alpha = particleAlpha
             canvas.drawCircle(px, py, p.radius, particlePaint)
         }
 
-        // 6. Draw Voice Frequency Waveform Arc at Lower Hemisphere
-        val waveRadius = baseRadius * 1.45f
+        // 6. Draw 360-Degree Voice Frequency Spectral Crown
+        val waveRadius = baseRadius * 1.38f
         val numBars = VoiceVisualizer.NUM_FREQUENCY_BARS
-        val startAngle = 30f
-        val sweepTotal = 120f
-        val stepAngle = sweepTotal / numBars
+        val stepAngle = 360f / numBars
 
         for (i in 0 until numBars) {
             val barFrac = visualizer.frequencyBands[i]
-            val currentAngle = (180f - sweepTotal / 2f + i * stepAngle) * (PI.toFloat() / 180f)
-            val barLen = 6f + (barFrac * 28f * coreScale)
+            val currentAngle = (i * stepAngle + ringRotation3 * 0.4f) * (PI.toFloat() / 180f)
+            val barLen = 5f + (barFrac * 24f * coreScale)
 
             val bx1 = cx + cos(currentAngle) * waveRadius
             val by1 = cy + sin(currentAngle) * waveRadius
             val bx2 = cx + cos(currentAngle) * (waveRadius + barLen)
             val by2 = cy + sin(currentAngle) * (waveRadius + barLen)
 
-            waveformPaint.color = if (i % 2 == 0) theme.secondaryInt else theme.accentInt
+            waveformPaint.color = if (i % 2 == 0) activeTheme.secondaryInt else activeTheme.accentInt
+            waveformPaint.alpha = (195 * transitionProgress).toInt().coerceIn(0, 255)
             canvas.drawLine(bx1, by1, bx2, by2, waveformPaint)
         }
 

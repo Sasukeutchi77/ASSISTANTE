@@ -33,5 +33,7 @@ data class JarvisConfig(
     val hologramAutoHideDelaySec: Int = 4,
     val hapticFeedbackEnabled: Boolean = true,
     val activationSoundEnabled: Boolean = true,
-    val memoryEnabled: Boolean = true
+    val memoryEnabled: Boolean = true,
+    val themeMode: String = "dark", // "dark", "light", or "system"
+    val autoVocalize: Boolean = true
 )

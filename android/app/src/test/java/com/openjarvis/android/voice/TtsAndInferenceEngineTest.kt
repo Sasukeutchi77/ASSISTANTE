@@ -127,6 +127,9 @@ class TtsAndInferenceEngineTest {
         }
 
         assertTrue(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":true,"model":"grok-4.7"}"""))
+        assertTrue(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":true,"apiKeyConfigured":true,"apiKeyAuthenticated":true,"creditsAvailable":null,"modelAvailable":true,"generationHealthy":null,"operational":true}"""))
+        assertFalse(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":true,"apiKeyConfigured":true,"apiKeyAuthenticated":false,"creditsAvailable":null,"modelAvailable":false,"operational":false,"errorCode":"AUTH_INVALID_KEY"}"""))
+        assertFalse(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":true,"apiKeyConfigured":true,"apiKeyAuthenticated":true,"creditsAvailable":false,"modelAvailable":true,"generationHealthy":false,"operational":false,"errorCode":"INSUFFICIENT_CREDITS"}"""))
         assertFalse(runSingleHttpResponse("HTTP/1.1 200 OK", """{"configured":false,"errorCode":"MISSING_API_KEY"}"""))
         assertFalse(runSingleHttpResponse("HTTP/1.1 401 Unauthorized", """{"error":"unauthorized"}"""))
         assertFalse(runSingleHttpResponse("HTTP/1.1 503 Service Unavailable", """{"error":"offline"}"""))

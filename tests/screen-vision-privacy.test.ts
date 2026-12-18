@@ -531,6 +531,72 @@ async function main() {
     assert.equal(partialLocalization.transmissionAuth?.allowedPreview, false);
   });
 
+  await test('8. Full pixel-by-pixel PNG verification rejects interior stripe tampering in >4096px boxes & out-of-bounds boxes', async () => {
+    // 100x100 box = 10,000 pixels (>4096 previously subsampled)
+    const maskedLargeBox = await makeTestPng(140, 140, [240, 240, 240, 255], {
+      left: 20,
+      top: 20,
+      right: 120,
+      bottom: 120,
+      color: [0, 0, 0, 255],
+    });
+    const decoded = await decodePngToRgba(maskedLargeBox);
+    // Leave a 2px unmasked interior horizontal stripe at y=57 (nowhere near 4 corners or 8-step grid)
+    for (let x = 25; x < 115; x++) {
+      const idx = (57 * decoded.width + x) * 4;
+      decoded.rgba[idx] = 255;
+      decoded.rgba[idx + 1] = 0;
+      decoded.rgba[idx + 2] = 0;
+      decoded.rgba[idx + 3] = 255;
+    }
+    const stripeTampered = await encodeRgbaToPngBase64(decoded.width, decoded.height, decoded.rgba);
+    const { verifyPngRegionsMasked } = await import('../src/lib/android/screen/screen-pixel-masker.js');
+
+    const stripeOk = await verifyPngRegionsMasked(stripeTampered, [
+      { category: 'password_field', bounds: { left: 20, top: 20, right: 120, bottom: 120 }, confidence: 0.95, source: 'accessibility_node' },
+    ]);
+    assert.equal(stripeOk, false, 'Unmasked interior stripe inside >4096px region must fail Stage 4 verification');
+
+    const oobOk = await verifyPngRegionsMasked(maskedLargeBox, [
+      { category: 'otp_code', bounds: { left: 160, top: 20, right: 200, bottom: 50 }, confidence: 0.9, source: 'ocr_line' },
+    ]);
+    assert.equal(oobOk, false, 'Out-of-image bounds must fail Stage 4 verification');
+  });
+
+  await test('9. Spoofed PNG width/height metadata and unlocalized inline passwords fail closed', async () => {
+    const realPng = await makeTestPng(160, 160);
+    const spoofedDimsAudit = await screenPrivacyManager.auditScreenCapture({
+      activePackage: 'com.example.auth',
+      activeAppTitle: 'Vérification',
+      screenText: 'Code OTP : 918273',
+      ocrRegions: [{ text: 'Code OTP : 918273', bounds: { left: 10, top: 20, right: 120, bottom: 50 } }],
+      rawBase64: realPng,
+      mimeType: 'image/png',
+      width: 1080,
+      height: 2400,
+      isAccessibilityEnabled: true,
+    });
+    assert.equal(spoofedDimsAudit.unlocalizedSensitive, true);
+    assert.equal(spoofedDimsAudit.sanitizedBase64, undefined);
+    assert.equal(spoofedDimsAudit.transmissionAuth?.allowedRemoteImage, false);
+    assert.equal(spoofedDimsAudit.transmissionAuth?.allowedPreview, false);
+
+    const inlinePasswordAudit = await screenPrivacyManager.auditScreenCapture({
+      activePackage: 'com.example.notes',
+      activeAppTitle: 'Notes',
+      screenText: 'Mot de passe: SuperSecretInline99',
+      rawBase64: realPng,
+      mimeType: 'image/png',
+      width: 160,
+      height: 160,
+      isAccessibilityEnabled: true,
+    });
+    assert.equal(inlinePasswordAudit.unlocalizedSensitive, true);
+    assert.equal(inlinePasswordAudit.sanitizedBase64, undefined);
+    assert.equal(inlinePasswordAudit.transmissionAuth?.allowedRemoteImage, false);
+    assert.equal(inlinePasswordAudit.transmissionAuth?.allowedPreview, false);
+  });
+
   console.log(`\nPrivacy summary: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

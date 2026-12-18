@@ -3,34 +3,84 @@ package com.openjarvis.android.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Power
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
-import com.openjarvis.android.automation.model.*
+import com.openjarvis.android.automation.model.ActionType
+import com.openjarvis.android.automation.model.Automation
+import com.openjarvis.android.automation.model.AutomationAction
+import com.openjarvis.android.automation.model.AutomationTrigger
+import com.openjarvis.android.automation.model.ExecutionResult
+import com.openjarvis.android.automation.model.ExecutionStatus
+import com.openjarvis.android.automation.model.RepeatPattern
+import com.openjarvis.android.automation.model.TriggerType
+import com.openjarvis.android.ui.theme.OpenJarvisThemeColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AutomationCenterCard(
     modifier: Modifier = Modifier
 ) {
+    val palette = OpenJarvisThemeColors.current
     val app = JarvisApplication.instance
     val automationManager = app.automationManager
     val scope = rememberCoroutineScope()
@@ -44,16 +94,6 @@ fun AutomationCenterCard(
     var selectedFilter by remember { mutableStateOf("TOUS") }
     var testResultBanner by remember { mutableStateOf<String?>(null) }
 
-    // Preview HUD Theme Colors
-    val cardBg = Color(0xFF0F172A)
-    val cardBorder = Color(0xFF1E293B)
-    val cyanAccent = Color(0xFF22D3EE)
-    val textPrimary = Color(0xFFF8FAFC)
-    val textSecondary = Color(0xFF94A3B8)
-    val successColor = Color(0xFF34D399)
-    val warningColor = Color(0xFFFBBF24)
-    val errorColor = Color(0xFFFB7185)
-
     val filteredAutomations = remember(automations, selectedFilter) {
         when (selectedFilter) {
             "TIME" -> automations.filter { it.trigger.type == TriggerType.TIME_TRIGGER || it.trigger.type == TriggerType.DATE_TRIGGER }
@@ -66,9 +106,9 @@ fun AutomationCenterCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.surface)
+            .border(1.dp, palette.border, RoundedCornerShape(14.dp))
             .padding(16.dp)
     ) {
         // Header
@@ -86,38 +126,39 @@ fun AutomationCenterCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(cyanAccent.copy(alpha = 0.15f))
-                        .border(1.dp, cyanAccent.copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.accentSubtle)
+                        .border(1.dp, palette.border, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = "Routines",
-                        tint = cyanAccent,
-                        modifier = Modifier.size(20.dp)
+                        tint = palette.accent,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "ROUTINES & TÂCHES",
-                        color = textPrimary,
+                        text = "Routines & tâches",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${automations.count { it.enabled }} actives / ${automations.size} routines",
-                        color = textSecondary,
+                        color = palette.textSecondary,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 11.sp
                     )
                 }
             }
 
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(
                     onClick = { showHistoryDialog = true },
                     modifier = Modifier.size(32.dp)
@@ -125,11 +166,10 @@ fun AutomationCenterCard(
                     Icon(
                         imageVector = Icons.Default.History,
                         contentDescription = "Historique",
-                        tint = cyanAccent,
+                        tint = palette.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
                 IconButton(
                     onClick = { showCreateDialog = true },
                     modifier = Modifier.size(32.dp)
@@ -137,23 +177,23 @@ fun AutomationCenterCard(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Créer",
-                        tint = cyanAccent,
+                        tint = palette.accent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
 
-        // Test Result Banner if active
+        // Test Result Banner
         testResultBanner?.let { msg ->
             Spacer(modifier = Modifier.height(10.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(cyanAccent.copy(alpha = 0.1f))
-                    .border(1.dp, cyanAccent.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                    .padding(8.dp)
+                    .background(palette.accentSubtle)
+                    .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                    .padding(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -162,7 +202,8 @@ fun AutomationCenterCard(
                 ) {
                     Text(
                         text = msg,
-                        color = textPrimary,
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 11.sp,
                         modifier = Modifier
                             .weight(1f)
@@ -172,7 +213,12 @@ fun AutomationCenterCard(
                         onClick = { testResultBanner = null },
                         modifier = Modifier.size(20.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Fermer", tint = textSecondary, modifier = Modifier.size(14.dp))
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Fermer",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
             }
@@ -184,24 +230,40 @@ fun AutomationCenterCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(warningColor.copy(alpha = 0.15f))
-                    .border(1.dp, warningColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                    .padding(10.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.warning.copy(alpha = 0.12f))
+                    .border(1.dp, palette.warning.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .padding(12.dp)
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = warningColor, modifier = Modifier.size(16.dp))
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = palette.warning,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Autorisation Requise", color = warningColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Autorisation requise",
+                            color = palette.warning,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = conf.prompt, color = textPrimary, fontSize = 11.sp)
+                    Text(
+                        text = conf.prompt,
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         TextButton(
                             onClick = { automationManager.engine.dismissPendingConfirmation() },
-                            colors = ButtonDefaults.textButtonColors(contentColor = textSecondary)
+                            colors = ButtonDefaults.textButtonColors(contentColor = palette.textSecondary)
                         ) {
                             Text("Refuser", fontSize = 11.sp)
                         }
@@ -210,11 +272,14 @@ fun AutomationCenterCard(
                             onClick = {
                                 scope.launch { conf.onConfirm.invoke() }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = warningColor, contentColor = Color.Black),
-                            shape = RoundedCornerShape(6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.warning,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                         ) {
-                            Text("Autoriser", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Autoriser", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -238,17 +303,18 @@ fun AutomationCenterCard(
                 val isSelected = selectedFilter == key
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (isSelected) cyanAccent.copy(alpha = 0.2f) else Color(0xFF142233))
-                        .border(1.dp, if (isSelected) cyanAccent else Color(0xFF223A54), RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) palette.accentSubtle else palette.bgSecondary)
+                        .border(1.dp, if (isSelected) palette.accent else palette.border, RoundedCornerShape(8.dp))
                         .clickable { selectedFilter = key }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = label,
-                        color = if (isSelected) cyanAccent else textSecondary,
+                        color = if (isSelected) palette.accent else palette.textSecondary,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                     )
                 }
             }
@@ -266,7 +332,8 @@ fun AutomationCenterCard(
             ) {
                 Text(
                     text = "Aucune automatisation dans cette catégorie.",
-                    color = textSecondary,
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp
                 )
             }
@@ -293,7 +360,6 @@ fun AutomationCenterCard(
         }
     }
 
-    // Create Automation Dialog
     if (showCreateDialog) {
         CreateAutomationDialog(
             onDismiss = { showCreateDialog = false },
@@ -310,7 +376,6 @@ fun AutomationCenterCard(
         )
     }
 
-    // Diagnostics & History Dialog
     if (showHistoryDialog) {
         AutomationHistoryDialog(
             history = executionHistory,
@@ -329,11 +394,7 @@ fun AutomationItemRow(
     onTest: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val cyanAccent = Color(0xFF22D3EE)
-    val textPrimary = Color(0xFFF8FAFC)
-    val textSecondary = Color(0xFF94A3B8)
-    val itemBg = Color(0xFF020617)
-    val itemBorder = Color(0xFF1E293B)
+    val palette = OpenJarvisThemeColors.current
 
     val triggerIcon = when (automation.trigger.type) {
         TriggerType.TIME_TRIGGER, TriggerType.DATE_TRIGGER -> Icons.Default.AccessTime
@@ -350,43 +411,49 @@ fun AutomationItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(itemBg)
-            .border(1.dp, itemBorder, RoundedCornerShape(10.dp))
-            .padding(10.dp),
+            .background(palette.bgSecondary)
+            .border(1.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = triggerIcon,
                 contentDescription = null,
-                tint = if (automation.enabled) cyanAccent else textSecondary,
-                modifier = Modifier.size(20.dp)
+                tint = if (automation.enabled) palette.accent else palette.textTertiary,
+                modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
                     text = automation.name,
-                    color = textPrimary,
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = automation.description.ifBlank {
                         "Déclencheur : ${automation.trigger.type.frenchLabel}"
                     },
-                    color = textSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (automation.lastRun != null) {
                     Text(
                         text = "Dernière exécution : ${sdf.format(Date(automation.lastRun))} (${automation.runCount} fois)",
-                        color = cyanAccent.copy(alpha = 0.7f),
-                        fontSize = 9.sp
+                        color = palette.accent,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 10.sp
                     )
                 }
             }
@@ -400,7 +467,7 @@ fun AutomationItemRow(
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "Tester",
-                    tint = cyanAccent,
+                    tint = palette.accent,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -409,12 +476,13 @@ fun AutomationItemRow(
                 checked = automation.enabled,
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = cyanAccent,
-                    checkedTrackColor = cyanAccent.copy(alpha = 0.3f),
-                    uncheckedThumbColor = textSecondary,
-                    uncheckedTrackColor = Color(0xFF0F1A26)
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = palette.accent,
+                    uncheckedThumbColor = palette.textSecondary,
+                    uncheckedTrackColor = palette.bgTertiary,
+                    uncheckedBorderColor = palette.border
                 ),
-                modifier = Modifier.size(width = 38.dp, height = 24.dp)
+                modifier = Modifier.size(width = 44.dp, height = 26.dp)
             )
 
             if (!automation.isSystem) {
@@ -426,7 +494,7 @@ fun AutomationItemRow(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Supprimer",
-                        tint = Color(0xFFFF5252).copy(alpha = 0.7f),
+                        tint = palette.error,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -441,6 +509,7 @@ fun CreateAutomationDialog(
     onDismiss: () -> Unit,
     onCreate: (Automation) -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
     var name by remember { mutableStateOf("") }
     var triggerType by remember { mutableStateOf(TriggerType.TIME_TRIGGER) }
     var timeOfDay by remember { mutableStateOf("08:00") }
@@ -449,15 +518,27 @@ fun CreateAutomationDialog(
     var spokenMessage by remember { mutableStateOf("") }
     var notificationTitle by remember { mutableStateOf("Assistant") }
 
-    val cyanAccent = Color(0xFF22D3EE)
-    val textPrimary = Color(0xFFF8FAFC)
-    val cardBg = Color(0xFF0F172A)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = palette.accent,
+        unfocusedBorderColor = palette.inputBorder,
+        focusedContainerColor = palette.inputBg,
+        unfocusedContainerColor = palette.inputBg,
+        focusedTextColor = palette.text,
+        unfocusedTextColor = palette.text,
+        cursorColor = palette.accent
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = cardBg,
+        containerColor = palette.surface,
         title = {
-            Text("Créer une Automatisation", color = textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Créer une automatisation",
+                color = palette.text,
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         },
         text = {
             Column(
@@ -469,10 +550,17 @@ fun CreateAutomationDialog(
                     onValueChange = { name = it },
                     label = { Text("Nom de la routine", fontSize = 11.sp) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = fieldColors
                 )
 
-                Text("Déclencheur :", color = cyanAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Déclencheur :",
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -485,13 +573,18 @@ fun CreateAutomationDialog(
                         val selected = triggerType == type
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (selected) cyanAccent.copy(alpha = 0.2f) else Color(0xFF182638))
-                                .border(1.dp, if (selected) cyanAccent else Color.Transparent, RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) palette.accentSubtle else palette.bgSecondary)
+                                .border(1.dp, if (selected) palette.accent else palette.border, RoundedCornerShape(8.dp))
                                 .clickable { triggerType = type }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            Text(label, color = if (selected) cyanAccent else Color.Gray, fontSize = 10.sp)
+                            Text(
+                                text = label,
+                                color = if (selected) palette.accent else palette.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.SansSerif
+                            )
                         }
                     }
                 }
@@ -502,19 +595,27 @@ fun CreateAutomationDialog(
                         onValueChange = { timeOfDay = it },
                         label = { Text("Heure (HH:mm)", fontSize = 11.sp) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors
                     )
                 } else if (triggerType == TriggerType.BATTERY_TRIGGER) {
                     OutlinedTextField(
                         value = batteryThreshold,
                         onValueChange = { batteryThreshold = it },
-                        label = { Text("Seuil Batterie (%)", fontSize = 11.sp) },
+                        label = { Text("Seuil batterie (%)", fontSize = 11.sp) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors
                     )
                 }
 
-                Text("Action :", color = cyanAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Action :",
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -527,13 +628,18 @@ fun CreateAutomationDialog(
                         val selected = actionType == type
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (selected) cyanAccent.copy(alpha = 0.2f) else Color(0xFF182638))
-                                .border(1.dp, if (selected) cyanAccent else Color.Transparent, RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) palette.accentSubtle else palette.bgSecondary)
+                                .border(1.dp, if (selected) palette.accent else palette.border, RoundedCornerShape(8.dp))
                                 .clickable { actionType = type }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            Text(label, color = if (selected) cyanAccent else Color.Gray, fontSize = 10.sp)
+                            Text(
+                                text = label,
+                                color = if (selected) palette.accent else palette.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.SansSerif
+                            )
                         }
                     }
                 }
@@ -543,7 +649,8 @@ fun CreateAutomationDialog(
                         value = spokenMessage,
                         onValueChange = { spokenMessage = it },
                         label = { Text("Message vocal à synthétiser", fontSize = 11.sp) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors
                     )
                 } else if (actionType == ActionType.SHOW_NOTIFICATION) {
                     OutlinedTextField(
@@ -551,13 +658,15 @@ fun CreateAutomationDialog(
                         onValueChange = { notificationTitle = it },
                         label = { Text("Titre de la notification", fontSize = 11.sp) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors
                     )
                     OutlinedTextField(
                         value = spokenMessage,
                         onValueChange = { spokenMessage = it },
                         label = { Text("Corps de la notification", fontSize = 11.sp) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors
                     )
                 }
             }
@@ -591,7 +700,7 @@ fun CreateAutomationDialog(
                     )
 
                     val auto = Automation(
-                        name = name.ifBlank { "Routine Personnalisée" },
+                        name = name.ifBlank { "Routine personnalisée" },
                         description = "Déclenché par ${triggerType.frenchLabel}",
                         enabled = true,
                         trigger = trigger,
@@ -599,14 +708,17 @@ fun CreateAutomationDialog(
                     )
                     onCreate(auto)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = cyanAccent, contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent
+                )
             ) {
-                Text("Enregistrer", fontWeight = FontWeight.Bold)
+                Text("Enregistrer", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler", color = Color.Gray)
+                Text("Annuler", color = palette.textSecondary)
             }
         }
     )
@@ -618,25 +730,28 @@ fun AutomationHistoryDialog(
     onDismiss: () -> Unit,
     onClear: () -> Unit
 ) {
-    val cyanAccent = Color(0xFF22D3EE)
-    val textPrimary = Color(0xFFF8FAFC)
-    val textSecondary = Color(0xFF94A3B8)
-    val cardBg = Color(0xFF0F172A)
+    val palette = OpenJarvisThemeColors.current
     val sdf = remember { SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = cardBg,
+        containerColor = palette.surface,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Journal d'Exécution", color = textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Journal d'exécution",
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 if (history.isNotEmpty()) {
                     TextButton(onClick = onClear) {
-                        Text("Effacer", color = Color(0xFFFF5252), fontSize = 11.sp)
+                        Text("Effacer", color = palette.error, fontSize = 11.sp)
                     }
                 }
             }
@@ -649,7 +764,12 @@ fun AutomationHistoryDialog(
                         .height(120.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Aucune exécution enregistrée.", color = textSecondary, fontSize = 12.sp)
+                    Text(
+                        text = "Aucune exécution enregistrée.",
+                        color = palette.textSecondary,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp
+                    )
                 }
             } else {
                 LazyColumn(
@@ -660,18 +780,19 @@ fun AutomationHistoryDialog(
                 ) {
                     items(history) { item ->
                         val statusColor = when (item.status) {
-                            ExecutionStatus.SUCCESS -> Color(0xFF00E676)
-                            ExecutionStatus.SKIPPED -> Color(0xFFFFB300)
-                            ExecutionStatus.PENDING_CONFIRMATION -> Color(0xFF00E5FF)
-                            else -> Color(0xFFFF5252)
+                            ExecutionStatus.SUCCESS -> palette.success
+                            ExecutionStatus.SKIPPED -> palette.warning
+                            ExecutionStatus.PENDING_CONFIRMATION -> palette.accent
+                            else -> palette.error
                         }
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF142130))
-                                .padding(8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(palette.bgSecondary)
+                                .border(1.dp, palette.borderSubtle, RoundedCornerShape(8.dp))
+                                .padding(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -680,13 +801,15 @@ fun AutomationHistoryDialog(
                             ) {
                                 Text(
                                     text = item.automationName,
-                                    color = textPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = palette.text,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = item.status.frenchLabel,
                                     color = statusColor,
+                                    fontFamily = FontFamily.SansSerif,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -698,21 +821,21 @@ fun AutomationHistoryDialog(
                             ) {
                                 Text(
                                     text = "Déclencheur : ${item.trigger.frenchLabel}",
-                                    color = textSecondary,
-                                    fontSize = 9.sp
+                                    color = palette.textSecondary,
+                                    fontSize = 10.sp
                                 )
                                 Text(
                                     text = "${sdf.format(Date(item.timestamp))} (${item.durationMs}ms)",
-                                    color = textSecondary,
-                                    fontSize = 9.sp
+                                    color = palette.textTertiary,
+                                    fontSize = 10.sp
                                 )
                             }
                             if (!item.spokenMessage.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = "« ${item.spokenMessage} »",
-                                    color = cyanAccent.copy(alpha = 0.8f),
-                                    fontSize = 9.sp
+                                    color = palette.accent,
+                                    fontSize = 10.sp
                                 )
                             }
                         }
@@ -723,9 +846,12 @@ fun AutomationHistoryDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = cyanAccent, contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent
+                )
             ) {
-                Text("Fermer", fontWeight = FontWeight.Bold)
+                Text("Fermer", fontWeight = FontWeight.Medium)
             }
         }
     )

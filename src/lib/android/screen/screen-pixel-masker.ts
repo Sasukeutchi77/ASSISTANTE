@@ -65,6 +65,32 @@ export function isPngBytes(bytes: Uint8Array): boolean {
   return true;
 }
 
+export function readPngDimensions(base64OrBytes: string | Uint8Array): { width: number; height: number } | null {
+  try {
+    const bytes = typeof base64OrBytes === 'string' ? base64ToUint8Array(base64OrBytes) : base64OrBytes;
+    if (!isPngBytes(bytes)) return null;
+    let offset = 8;
+    while (offset + 12 <= bytes.length) {
+      const length = readU32BE(bytes, offset);
+      const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+      const dataStart = offset + 8;
+      const dataEnd = dataStart + length;
+      if (dataEnd + 4 > bytes.length) return null;
+      if (type === 'IHDR') {
+        if (length < 13) return null;
+        const width = readU32BE(bytes, dataStart);
+        const height = readU32BE(bytes, dataStart + 4);
+        if (width <= 0 || height <= 0 || width > 4096 || height > 4096) return null;
+        return { width, height };
+      }
+      offset = dataEnd + 4;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 // --- Stage 2: Coordinate Scaling & Reliability Checks ---
 
 export function isReliableActiveApp(params: {
@@ -414,6 +440,14 @@ export async function maskPngRegions(
     const clampedRegions: OcrTextBounds[] = [];
 
     for (const b of validBounds) {
+      if (b.right <= 0 || b.bottom <= 0 || b.left >= width || b.top >= height) {
+        return {
+          success: false,
+          maskedCount: 0,
+          maskedRegions: [],
+          failureReason: 'Zone de coordonnées hors des limites de l’image PNG.',
+        };
+      }
       const pad = Math.min(Math.max(paddingPx, 0), Math.max(2, Math.floor(Math.min(width, height) / 4)));
       const left = Math.max(0, Math.min(width - 1, Math.floor(b.left) - pad));
       const top = Math.max(0, Math.min(height - 1, Math.floor(b.top) - pad));
@@ -475,36 +509,20 @@ export async function verifyPngRegionsMasked(base64: string, matches: SensitiveR
   try {
     const { width, height, rgba } = await decodePngToRgba(base64);
     for (const b of validBounds) {
+      if (b.right <= 0 || b.bottom <= 0 || b.left >= width || b.top >= height) {
+        return false;
+      }
       const left = Math.max(0, Math.min(width - 1, Math.floor(b.left)));
       const top = Math.max(0, Math.min(height - 1, Math.floor(b.top)));
       const right = Math.max(left + 1, Math.min(width, Math.ceil(b.right)));
       const bottom = Math.max(top + 1, Math.min(height, Math.ceil(b.bottom)));
-      const boxW = right - left;
-      const boxH = bottom - top;
-      const stepX = boxW * boxH <= 4096 ? 1 : Math.max(1, Math.floor(boxW / 8));
-      const stepY = boxW * boxH <= 4096 ? 1 : Math.max(1, Math.floor(boxH / 8));
 
-      for (let y = top; y < bottom; y += stepY) {
-        for (let x = left; x < right; x += stepX) {
+      for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
           const idx = (y * width + x) * 4;
           if (rgba[idx] !== 0 || rgba[idx + 1] !== 0 || rgba[idx + 2] !== 0 || rgba[idx + 3] !== 255) {
             return false;
           }
-        }
-      }
-
-      // Always verify all 4 corners + exact center
-      const samplePoints: Array<[number, number]> = [
-        [left, top],
-        [right - 1, top],
-        [left, bottom - 1],
-        [right - 1, bottom - 1],
-        [Math.floor((left + right) / 2), Math.floor((top + bottom) / 2)],
-      ];
-      for (const [sx, sy] of samplePoints) {
-        const idx = (sy * width + sx) * 4;
-        if (rgba[idx] !== 0 || rgba[idx + 1] !== 0 || rgba[idx + 2] !== 0 || rgba[idx + 3] !== 255) {
-          return false;
         }
       }
     }

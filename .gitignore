@@ -136,6 +136,7 @@ scratch/
 # case OPENJARVIS_HOME is misconfigured during dev)
 # ---------------------------------------------------------------------------
 .openjarvis/
+.openjarvis-data/
 learning.db
 **/learning/sessions/
 **/learning/pending_review/

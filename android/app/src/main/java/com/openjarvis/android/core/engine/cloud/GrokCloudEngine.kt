@@ -55,11 +55,32 @@ class GrokCloudEngine(
     private var cachedProbeAtMs: Long = 0L
     @Volatile
     private var cachedProbeAvailable: Boolean = false
+    @Volatile
+    private var runtimeFailureAtMs: Long = 0L
+    @Volatile
+    private var runtimeFailureStickyMs: Long = 0L
 
     fun invalidateAvailabilityCache() {
         cachedProbeKey = null
         cachedProbeAtMs = 0L
         cachedProbeAvailable = false
+        runtimeFailureAtMs = 0L
+        runtimeFailureStickyMs = 0L
+    }
+
+    private fun markRuntimeFailure(httpCode: Int?) {
+        runtimeFailureAtMs = System.currentTimeMillis()
+        runtimeFailureStickyMs = when (httpCode) {
+            401, 402, 403 -> 300_000L
+            else -> 30_000L
+        }
+        cachedProbeAvailable = false
+        cachedProbeAtMs = runtimeFailureAtMs
+    }
+
+    private fun clearRuntimeFailure() {
+        runtimeFailureAtMs = 0L
+        runtimeFailureStickyMs = 0L
     }
 
     private fun isPrivateOrLocalHost(host: String): Boolean {
@@ -88,8 +109,12 @@ class GrokCloudEngine(
             return@withContext false
         }
 
-        val probeCacheKey = "$baseUrl|${serverKey.hashCode()}"
         val now = System.currentTimeMillis()
+        if (runtimeFailureAtMs > 0L && (now - runtimeFailureAtMs) < runtimeFailureStickyMs) {
+            return@withContext false
+        }
+
+        val probeCacheKey = "$baseUrl|${serverKey.hashCode()}"
         if (cachedProbeKey == probeCacheKey && (now - cachedProbeAtMs) < AVAILABILITY_CACHE_TTL_MS) {
             return@withContext cachedProbeAvailable
         }
@@ -169,6 +194,7 @@ class GrokCloudEngine(
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     JarvisLogger.e("GrokEngine", "Remote backend proxy HTTP Error ${response.code}")
+                    markRuntimeFailure(response.code)
                     val rawErr = try {
                         response.body?.string().orEmpty()
                     } catch (_: Exception) {
@@ -176,6 +202,7 @@ class GrokCloudEngine(
                     }
                     val serverMsg = try {
                         JSONObject(rawErr).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                            ?: JSONObject(rawErr).optString("errorMessage").takeIf { it.isNotBlank() }
                     } catch (_: Exception) {
                         null
                     }
@@ -193,6 +220,7 @@ class GrokCloudEngine(
 
                 val responseBody = response.body
                 if (responseBody == null) {
+                    markRuntimeFailure(502)
                     emit(StreamChunk.Error("Réponse vide du backend ASSISTANTE."))
                     return@flow
                 }
@@ -202,6 +230,7 @@ class GrokCloudEngine(
                 var totalTokens = 0
                 var pendingEvent = ""
                 var emittedError = false
+                var sawDoneMarker = false
 
                 while (reader.readLine().also { line = it } != null) {
                     val currentLine = line ?: continue
@@ -215,14 +244,27 @@ class GrokCloudEngine(
                     }
                     if (currentLine.startsWith("data:")) {
                         val dataJson = currentLine.removePrefix("data:").trim()
-                        if (dataJson == "[DONE]" || dataJson.isEmpty()) continue
+                        if (dataJson == "[DONE]") {
+                            sawDoneMarker = true
+                            continue
+                        }
+                        if (dataJson.isEmpty()) continue
 
                         try {
                             val json = JSONObject(dataJson)
+                            if (pendingEvent == "stream_fallback_reset") {
+                                val reason = json.optString("reason", "Reprise sur moteur de secours")
+                                totalTokens = 0
+                                emit(StreamChunk.Reset(reason))
+                                continue
+                            }
                             if (pendingEvent == "ai_error" || json.has("error")) {
                                 val errObj = json.optJSONObject("error")
-                                val errMsg = errObj?.optString("message")
+                                val errMsg = errObj?.optString("message")?.takeIf { it.isNotBlank() }
+                                    ?: json.optString("error").takeIf { it.isNotBlank() }
                                     ?: json.optString("message", "Erreur de réponse distante.")
+                                val errStatus = json.optInt("statusCode", 502)
+                                markRuntimeFailure(errStatus)
                                 emittedError = true
                                 emit(StreamChunk.Error(errMsg))
                                 break
@@ -245,11 +287,18 @@ class GrokCloudEngine(
                 }
                 reader.close()
                 if (!emittedError) {
-                    emit(StreamChunk.Completed(totalTokens = totalTokens, promptTokens = 0, completionTokens = totalTokens))
+                    if (!sawDoneMarker) {
+                        markRuntimeFailure(502)
+                        emit(StreamChunk.Error("Flux SSE interrompu avant complétion."))
+                    } else {
+                        clearRuntimeFailure()
+                        emit(StreamChunk.Completed(totalTokens = totalTokens, promptTokens = 0, completionTokens = totalTokens))
+                    }
                 }
             }
         } catch (e: Exception) {
             JarvisLogger.e("GrokEngine", "Connection error to ASSISTANTE backend", e)
+            markRuntimeFailure(503)
             emit(StreamChunk.Error("Impossible de contacter le backend ASSISTANTE: ${e.message}", e))
         }
     }.flowOn(Dispatchers.IO)
@@ -298,7 +347,7 @@ class GrokCloudEngine(
             if (serverKey.isBlank()) return false
             return try {
                 val statusReq = Request.Builder()
-                    .url("$baseUrl/api/grok/status")
+                    .url("$baseUrl/api/grok/status?verify=true")
                     .addHeader("Authorization", "Bearer $serverKey")
                     .get()
                     .build()
@@ -312,8 +361,55 @@ class GrokCloudEngine(
                         return try {
                             val json = JSONObject(bodyStr)
                             val configured = json.optBoolean("configured", true)
+                            val apiKeyConfigured = if (json.has("apiKeyConfigured")) {
+                                json.optBoolean("apiKeyConfigured", configured)
+                            } else {
+                                configured
+                            }
+                            val apiKeyAuthenticated = if (json.has("apiKeyAuthenticated") && !json.isNull("apiKeyAuthenticated")) {
+                                json.optBoolean("apiKeyAuthenticated")
+                            } else {
+                                true
+                            }
+                            val creditsAvailable = if (json.has("creditsAvailable") && !json.isNull("creditsAvailable")) {
+                                json.optBoolean("creditsAvailable")
+                            } else {
+                                true
+                            }
+                            val modelAvailable = if (json.has("modelAvailable") && !json.isNull("modelAvailable")) {
+                                json.optBoolean("modelAvailable")
+                            } else {
+                                true
+                            }
+                            val generationHealthy = if (json.has("generationHealthy") && !json.isNull("generationHealthy")) {
+                                json.optBoolean("generationHealthy")
+                            } else {
+                                true
+                            }
                             val errorCode = json.optString("errorCode", "")
-                            configured && errorCode != "MISSING_API_KEY" && errorCode != "AUTH_INVALID_KEY" && errorCode != "INSUFFICIENT_CREDITS"
+                            val blockingError = errorCode in setOf(
+                                "MISSING_API_KEY",
+                                "AUTH_INVALID_KEY",
+                                "INSUFFICIENT_CREDITS",
+                                "MODEL_UNAVAILABLE",
+                                "NETWORK_OFFLINE",
+                                "TIMEOUT",
+                                "UPSTREAM_SERVER_ERROR"
+                            )
+                            val operationalFlag = if (json.has("operational") && !json.isNull("operational")) {
+                                json.optBoolean("operational")
+                            } else {
+                                true
+                            }
+
+                            configured &&
+                                apiKeyConfigured &&
+                                apiKeyAuthenticated &&
+                                creditsAvailable &&
+                                modelAvailable &&
+                                generationHealthy &&
+                                operationalFlag &&
+                                !blockingError
                         } catch (_: Exception) {
                             true
                         }

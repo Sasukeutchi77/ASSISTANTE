@@ -13,7 +13,11 @@ export interface AndroidBridgeDevice {
   sessionId: string;
   deviceModel: string;
   androidVersion: string;
+  androidSdk?: number;
+  securityPatch?: string;
   appVersion: string;
+  appVersionCode?: number;
+  signingCertSha256?: string;
   capabilities: string[];
   permissionsGranted: string[];
   isDeviceAdminActive: boolean;
@@ -60,7 +64,11 @@ export class AndroidCommandBridge {
     sessionId: string;
     deviceModel?: string;
     androidVersion?: string;
+    androidSdk?: number;
+    securityPatch?: string;
     appVersion?: string;
+    appVersionCode?: number;
+    signingCertSha256?: string;
     capabilities?: string[];
     permissionsGranted?: string[];
     isDeviceAdminActive?: boolean;
@@ -88,12 +96,33 @@ export class AndroidCommandBridge {
             .map((item) => item.trim().slice(0, 64))
         : undefined;
 
+    const cleanVersionCode =
+      typeof input.appVersionCode === 'number' && Number.isInteger(input.appVersionCode) && input.appVersionCode > 0
+        ? input.appVersionCode
+        : existing?.appVersionCode;
+    const cleanSdk =
+      typeof input.androidSdk === 'number' && Number.isInteger(input.androidSdk) && input.androidSdk >= 21
+        ? input.androidSdk
+        : existing?.androidSdk;
+    const cleanPatch =
+      typeof input.securityPatch === 'string' && input.securityPatch.trim()
+        ? input.securityPatch.trim().slice(0, 48)
+        : existing?.securityPatch;
+    const cleanCert =
+      typeof input.signingCertSha256 === 'string' && input.signingCertSha256.trim()
+        ? input.signingCertSha256.replace(/[:\s-]/g, '').trim().toLowerCase().slice(0, 128)
+        : existing?.signingCertSha256;
+
     const record: AndroidBridgeDevice = {
       deviceId: cleanId,
       sessionId: input.sessionId,
       deviceModel: String(input.deviceModel || existing?.deviceModel || 'Android Device').slice(0, 80),
       androidVersion: String(input.androidVersion || existing?.androidVersion || 'Android').slice(0, 40),
+      ...(cleanSdk !== undefined ? { androidSdk: cleanSdk } : {}),
+      ...(cleanPatch !== undefined ? { securityPatch: cleanPatch } : {}),
       appVersion: String(input.appVersion || existing?.appVersion || '1.0.1').slice(0, 32),
+      ...(cleanVersionCode !== undefined ? { appVersionCode: cleanVersionCode } : {}),
+      ...(cleanCert !== undefined ? { signingCertSha256: cleanCert } : {}),
       capabilities: sanitizeTags(input.capabilities) || existing?.capabilities || [],
       permissionsGranted: sanitizeTags(input.permissionsGranted) || existing?.permissionsGranted || [],
       isDeviceAdminActive: input.isDeviceAdminActive ?? existing?.isDeviceAdminActive ?? false,
@@ -108,7 +137,20 @@ export class AndroidCommandBridge {
   public static heartbeat(
     deviceId: string,
     sessionId: string,
-    updates?: Partial<Pick<AndroidBridgeDevice, 'permissionsGranted' | 'isDeviceAdminActive' | 'isAccessibilityActive' | 'capabilities'>>,
+    updates?: Partial<
+      Pick<
+        AndroidBridgeDevice,
+        | 'permissionsGranted'
+        | 'isDeviceAdminActive'
+        | 'isAccessibilityActive'
+        | 'capabilities'
+        | 'androidSdk'
+        | 'securityPatch'
+        | 'appVersion'
+        | 'appVersionCode'
+        | 'signingCertSha256'
+      >
+    >,
   ): AndroidBridgeDevice | null {
     const existing = this.devices.get(deviceId.trim());
     if (!existing || existing.sessionId !== sessionId) return null;
@@ -120,6 +162,21 @@ export class AndroidCommandBridge {
     if (typeof updates?.isAccessibilityActive === 'boolean') existing.isAccessibilityActive = updates.isAccessibilityActive;
     if (Array.isArray(updates?.capabilities)) {
       existing.capabilities = updates.capabilities.slice(0, 48).map((s) => String(s).slice(0, 64));
+    }
+    if (typeof updates?.androidSdk === 'number' && Number.isInteger(updates.androidSdk) && updates.androidSdk >= 21) {
+      existing.androidSdk = updates.androidSdk;
+    }
+    if (typeof updates?.securityPatch === 'string' && updates.securityPatch.trim()) {
+      existing.securityPatch = updates.securityPatch.trim().slice(0, 48);
+    }
+    if (typeof updates?.appVersion === 'string' && updates.appVersion.trim()) {
+      existing.appVersion = updates.appVersion.trim().slice(0, 32);
+    }
+    if (typeof updates?.appVersionCode === 'number' && Number.isInteger(updates.appVersionCode) && updates.appVersionCode > 0) {
+      existing.appVersionCode = updates.appVersionCode;
+    }
+    if (typeof updates?.signingCertSha256 === 'string' && updates.signingCertSha256.trim()) {
+      existing.signingCertSha256 = updates.signingCertSha256.replace(/[:\s-]/g, '').trim().toLowerCase().slice(0, 128);
     }
     return existing;
   }

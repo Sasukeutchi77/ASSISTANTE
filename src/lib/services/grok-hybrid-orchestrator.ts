@@ -20,7 +20,7 @@ import {
   GrokInputItem,
   GrokToolDefinition,
 } from './grok-provider.js';
-import { JarvisAiRouter } from '../ai-router.js';
+import { JarvisAiRouter, type RouterExecutionMode } from '../ai-router.js';
 import { formatSafeErrorMessage, redactSecrets } from './security-redactor.js';
 import { memoryManager } from '../memory/memory-manager.js';
 import { memoryRetriever } from '../memory/memory-retriever.js';
@@ -88,6 +88,8 @@ export interface HybridRouteDecision {
     | 'android_local_command';
 }
 
+export type HybridExecutionMode = RouterExecutionMode;
+
 export interface HybridExecutionResult {
   success: boolean;
   route: HybridRouteDecision;
@@ -97,6 +99,8 @@ export interface HybridExecutionResult {
   modelUsed: string;
   modelFallbackApplied: boolean;
   fallbackOccurred: boolean;
+  midStreamFallback?: boolean;
+  triedProviders?: string[];
   grokApiCalls: number;
   selectiveMemoriesInjected: number;
   toolTraces: HybridToolTrace[];
@@ -120,7 +124,9 @@ export interface HybridExecutionOptions {
   timeoutMs?: number;
   enableTools?: boolean;
   allowFallbackRouter?: boolean;
+  executionMode?: HybridExecutionMode;
   onTextDelta?: (delta: string) => void;
+  onStreamReset?: (info: { fromProvider: string; toProvider: string; reason: string }) => void;
   onToolStart?: (tool: string, args: Record<string, any>) => void;
   onToolEnd?: (trace: HybridToolTrace) => void;
 }
@@ -1152,6 +1158,37 @@ export class GrokHybridOrchestrator {
       return localResult;
     }
 
+    const executionMode: HybridExecutionMode = options.executionMode || 'hybrid';
+
+    // Explicit LOCAL_ONLY mode: deterministic local engines only (never claim an embedded LLM exists if none does)
+    if (executionMode === 'local_only') {
+      const localOnlyMsg =
+        "Le mode local uniquement est activé. Les commandes Android, rappels et souvenirs locaux fonctionnent hors ligne, mais aucun modèle conversationnel embarqué n'est disponible pour le raisonnement libre.";
+      return {
+        success: false,
+        route: {
+          mode: 'local_only',
+          reason: 'Mode LOCAL_ONLY actif sans moteur conversationnel embarqué.',
+        },
+        reply: localOnlyMsg,
+        spokenSummary: localOnlyMsg,
+        providerUsed: 'local_only',
+        modelUsed: 'none',
+        modelFallbackApplied: false,
+        fallbackOccurred: false,
+        midStreamFallback: false,
+        triedProviders: ['local_only'],
+        grokApiCalls: 0,
+        selectiveMemoriesInjected: 0,
+        toolTraces: [],
+        proposedActions: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        errorCode: 'LOCAL_ONLY_NO_LLM',
+        errorStatusCode: 503,
+        errorMessage: localOnlyMsg,
+      };
+    }
+
     // Selective memory retrieval (never dumps full memory)
     const memoryContext = await buildSelectiveMemoryContext(
       lastUserMessage,
@@ -1173,6 +1210,73 @@ export class GrokHybridOrchestrator {
       memoryContext.contextBlock,
     ].join('\n\n');
 
+    // Explicit LAN_ONLY mode: only query configured LAN server, never Grok or secondary cloud
+    if (executionMode === 'lan_only') {
+      try {
+        const lanRes = await JarvisAiRouter.executeText({
+          messages: boundedMessages,
+          systemPrompt: instructions,
+          model: options.model,
+          temperature: options.temperature,
+          timeoutMs: options.timeoutMs,
+          throwOnAllFailed: true,
+          executionMode: 'lan_only',
+        });
+        const safeLanText = redactSecrets(lanRes.text);
+        if (options.onTextDelta && safeLanText) {
+          options.onTextDelta(safeLanText);
+        }
+        return {
+          success: true,
+          route: {
+            mode: 'grok_cloud',
+            reason: 'Mode LAN_ONLY exécuté exclusivement via le serveur IA réseau local.',
+          },
+          reply: safeLanText,
+          spokenSummary: safeLanText.length > 200 ? `${safeLanText.split('.')[0]}.` : safeLanText,
+          providerUsed: lanRes.providerUsed,
+          modelUsed: lanRes.modelUsed,
+          modelFallbackApplied: false,
+          fallbackOccurred: false,
+          midStreamFallback: false,
+          triedProviders: ['lan'],
+          grokApiCalls: 0,
+          selectiveMemoriesInjected: memoryContext.injectedCount,
+          toolTraces: [],
+          proposedActions: [],
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        };
+      } catch (lanErr: any) {
+        const msg = formatSafeErrorMessage(
+          lanErr,
+          'Le serveur IA réseau local (LAN) est non configuré ou inaccessible en mode LAN_ONLY.',
+        );
+        return {
+          success: false,
+          route: {
+            mode: 'grok_cloud',
+            reason: 'Échec en mode LAN_ONLY.',
+          },
+          reply: msg,
+          spokenSummary: msg,
+          providerUsed: 'lan',
+          modelUsed: 'none',
+          modelFallbackApplied: false,
+          fallbackOccurred: false,
+          midStreamFallback: false,
+          triedProviders: ['lan'],
+          grokApiCalls: 0,
+          selectiveMemoriesInjected: memoryContext.injectedCount,
+          toolTraces: [],
+          proposedActions: [],
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          errorCode: 'LAN_UNAVAILABLE',
+          errorStatusCode: 503,
+          errorMessage: msg,
+        };
+      }
+    }
+
     const enableTools = options.enableTools !== false;
     const tools = enableTools ? this.buildValidatedTools() : undefined;
     const toolTraces: HybridToolTrace[] = [];
@@ -1185,6 +1289,8 @@ export class GrokHybridOrchestrator {
     let finalText = '';
     let modelUsed = options.model || grokProvider.getDefaultModel();
     let modelFallbackApplied = false;
+    let emittedStreamText = '';
+    const triedProviders = new Set<string>(['grok']);
 
     try {
       for (let round = 0; round < MAX_TOOL_ORCHESTRATION_ROUNDS; round++) {
@@ -1199,7 +1305,12 @@ export class GrokHybridOrchestrator {
           temperature: options.temperature ?? 0.7,
           timeoutMs: options.timeoutMs,
           stream: shouldStreamThisRound,
-          onTextDelta: shouldStreamThisRound ? options.onTextDelta : undefined,
+          onTextDelta: shouldStreamThisRound
+            ? (delta) => {
+                emittedStreamText += delta;
+                options.onTextDelta?.(delta);
+              }
+            : undefined,
         });
 
         modelUsed = response.modelUsed;
@@ -1210,6 +1321,7 @@ export class GrokHybridOrchestrator {
         if (!response.toolCalls.length) {
           finalText = response.text;
           if (options.onTextDelta && !shouldStreamThisRound && finalText) {
+            emittedStreamText += finalText;
             options.onTextDelta(finalText);
           }
           break;
@@ -1261,6 +1373,8 @@ export class GrokHybridOrchestrator {
         modelUsed,
         modelFallbackApplied,
         fallbackOccurred: modelFallbackApplied,
+        midStreamFallback: false,
+        triedProviders: Array.from(triedProviders),
         grokApiCalls,
         selectiveMemoriesInjected: memoryContext.injectedCount,
         toolTraces,
@@ -1272,7 +1386,12 @@ export class GrokHybridOrchestrator {
         },
       };
     } catch (err: any) {
-      // Optional secondary router fallback only when explicitly opted in and non-Grok providers exist
+      const partialFromErr = err instanceof GrokApiError ? err.partialText || '' : '';
+      const priorPartial = emittedStreamText || partialFromErr;
+      const midStreamOccurred = priorPartial.length > 0;
+      const fallbackAttempts: string[] = [];
+
+      // Multi-tier conversational fallback: Secondary Cloud -> LAN (if hybrid) -> Explicit offline
       if (options.allowFallbackRouter) {
         try {
           const routerRes = await JarvisAiRouter.executeText({
@@ -1282,11 +1401,35 @@ export class GrokHybridOrchestrator {
             temperature: options.temperature,
             timeoutMs: options.timeoutMs,
             throwOnAllFailed: true,
+            executionMode,
+            excludeProviders: Array.from(triedProviders),
           });
+          for (const a of routerRes.attempts) {
+            triedProviders.add(a.provider);
+            fallbackAttempts.push(a.provider);
+          }
+
           const safeText = redactSecrets(routerRes.text);
           if (options.onTextDelta && safeText) {
-            options.onTextDelta(safeText);
+            if (midStreamOccurred) {
+              if (options.onStreamReset) {
+                options.onStreamReset({
+                  fromProvider: 'grok',
+                  toProvider: routerRes.providerUsed,
+                  reason: redactSecrets(err?.message || 'Erreur en cours de flux'),
+                });
+                options.onTextDelta(safeText);
+              } else if (safeText.startsWith(priorPartial)) {
+                const suffix = safeText.slice(priorPartial.length);
+                if (suffix) options.onTextDelta(suffix);
+              } else {
+                options.onTextDelta(`\n\n${safeText}`);
+              }
+            } else {
+              options.onTextDelta(safeText);
+            }
           }
+
           return {
             success: true,
             route,
@@ -1296,14 +1439,22 @@ export class GrokHybridOrchestrator {
             modelUsed: routerRes.modelUsed,
             modelFallbackApplied: true,
             fallbackOccurred: true,
+            midStreamFallback: midStreamOccurred,
+            triedProviders: Array.from(triedProviders),
             grokApiCalls,
             selectiveMemoriesInjected: memoryContext.injectedCount,
             toolTraces,
             proposedActions,
             usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
           };
-        } catch {
-          // Fall through to structured error
+        } catch (fallbackErr: any) {
+          // Record any attempted providers from router failure if exposed
+          if (Array.isArray(fallbackErr?.attempts)) {
+            for (const a of fallbackErr.attempts) {
+              triedProviders.add(a.provider);
+              fallbackAttempts.push(a.provider);
+            }
+          }
         }
       }
 
@@ -1317,15 +1468,22 @@ export class GrokHybridOrchestrator {
               true,
             );
 
+      const safeErrMsg =
+        options.allowFallbackRouter && fallbackAttempts.length > 0
+          ? `Aucun fournisseur conversationnel disponible (Grok et moteurs de secours indisponibles) : ${redactSecrets(grokErr.message)}`
+          : redactSecrets(grokErr.message);
+
       return {
         success: false,
         route,
-        reply: redactSecrets(grokErr.message),
-        spokenSummary: redactSecrets(grokErr.message),
-        providerUsed: 'grok',
+        reply: safeErrMsg,
+        spokenSummary: safeErrMsg,
+        providerUsed: fallbackAttempts.length > 0 ? 'none' : 'grok',
         modelUsed,
         modelFallbackApplied,
         fallbackOccurred: false,
+        midStreamFallback: midStreamOccurred,
+        triedProviders: Array.from(triedProviders),
         grokApiCalls,
         selectiveMemoriesInjected: memoryContext.injectedCount,
         toolTraces,
@@ -1337,7 +1495,7 @@ export class GrokHybridOrchestrator {
         },
         errorCode: grokErr.code,
         errorStatusCode: grokErr.statusCode,
-        errorMessage: redactSecrets(grokErr.message),
+        errorMessage: safeErrMsg,
       };
     }
   }

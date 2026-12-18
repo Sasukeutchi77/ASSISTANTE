@@ -277,12 +277,20 @@ async function main() {
     XAI_BASE_URL: process.env.XAI_BASE_URL,
     GROK_MODEL: process.env.GROK_MODEL,
     AI_PROVIDER: process.env.AI_PROVIDER,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
+    OPENJARVIS_LAN_URL: process.env.OPENJARVIS_LAN_URL,
+    LAN_LLM_URL: process.env.LAN_LLM_URL,
   };
 
   try {
     process.env.XAI_BASE_URL = mockBaseUrl;
     process.env.XAI_API_KEY = 'xai-test-valid-key-000111222';
     delete process.env.GROK_MODEL;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_BASE_URL;
+    delete process.env.OPENJARVIS_LAN_URL;
+    delete process.env.LAN_LLM_URL;
 
     // -------------------------------------------------------------------------
     // TEST 1: Official xAI Grok communication (/v1/responses + /v1/models grok-4.7 & model switch)
@@ -1193,6 +1201,343 @@ async function main() {
         output: '42',
       });
     });
+
+    // -------------------------------------------------------------------------
+    // TEST 14: Honest status state separation (key vs auth vs credits vs model vs generation)
+    // -------------------------------------------------------------------------
+    await test('14. Séparation stricte des états Grok (clé, auth, crédits, modèle, génération) sans brûler de crédits', async () => {
+      mock.reset();
+      grokProvider.clearModelCache();
+      process.env.XAI_API_KEY = 'xai-status-test-key-111';
+
+      // Passive unverified state: key configured, auth/model/generation unknown -> NOT operational
+      const initialSnap = grokProvider.getStatusSnapshot();
+      assert.equal(initialSnap.apiKeyConfigured, true);
+      assert.equal(initialSnap.apiKeyAuthenticated, null);
+      assert.equal(initialSnap.creditsStatus, 'unknown');
+      assert.equal(initialSnap.operational, false);
+
+      // Verify models (0 /v1/responses calls -> does not burn credits!)
+      const beforeRespCalls = mock.recordedRequests.filter((r) => r.url === '/v1/responses').length;
+      const verifOk = await grokProvider.verifyModelAvailability(undefined, { forceRefresh: true });
+      assert.equal(verifOk.verified, true);
+      const afterRespCalls = mock.recordedRequests.filter((r) => r.url === '/v1/responses').length;
+      assert.equal(beforeRespCalls, afterRespCalls, 'Status/model verification must NOT call /v1/responses');
+
+      const verifiedSnap = grokProvider.getStatusSnapshot();
+      assert.equal(verifiedSnap.apiKeyAuthenticated, true);
+      assert.equal(verifiedSnap.modelAvailable, true);
+      assert.equal(verifiedSnap.creditsStatus, 'unknown');
+      assert.equal(verifiedSnap.operational, true);
+
+      // 402 Insufficient Credits during generation -> sticky creditsAvailable: false even if /v1/models still returns 200
+      mock.behavior.responsesStatus = 402;
+      const fail402 = await grokHybridOrchestrator.executeTurn({
+        messages: [{ role: 'user', content: 'Test credits' }],
+      });
+      assert.equal(fail402.success, false);
+      assert.equal(fail402.errorCode, 'INSUFFICIENT_CREDITS');
+
+      const noCreditsSnap = grokProvider.getStatusSnapshot();
+      assert.equal(noCreditsSnap.creditsAvailable, false);
+      assert.equal(noCreditsSnap.creditsStatus, 'exhausted');
+      assert.equal(noCreditsSnap.generationHealthy, false);
+      assert.equal(noCreditsSnap.operational, false);
+
+      // Re-checking verifyModelAvailability without forceRefresh keeps credits exhausted honestly
+      const verifAfter402 = await grokProvider.verifyModelAvailability(undefined, { forceRefresh: false });
+      assert.equal(verifAfter402.verified, false);
+      assert.equal(verifAfter402.errorCode, 'INSUFFICIENT_CREDITS');
+      grokProvider.clearModelCache();
+    });
+
+    // -------------------------------------------------------------------------
+    // TEST 15: Cascading fallback priority (Grok -> Secondary Cloud -> LAN) + CLOUD_ONLY exclusion
+    // -------------------------------------------------------------------------
+    await test('15. Repli multi-niveaux (Grok -> Cloud secondaire -> LAN) et isolement CLOUD_ONLY', async () => {
+      mock.reset();
+      grokProvider.clearModelCache();
+
+      // Spin up local mock OpenAI-compatible LAN server
+      let lanCalls = 0;
+      let lanFail = false;
+      const lanSrv = http.createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          if (req.url === '/health') {
+            res.writeHead(lanFail ? 503 : 200);
+            res.end(lanFail ? 'down' : 'ok');
+            return;
+          }
+          if (req.url === '/v1/chat/completions') {
+            lanCalls++;
+            if (lanFail) {
+              res.writeHead(503, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'LAN offline' }));
+              return;
+            }
+            res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+            res.write('data: ' + JSON.stringify({ model: 'qwen2.5:7b', choices: [{ delta: { content: 'Réponse propre du serveur LAN.' } }] }) + '\n\n');
+            res.write('data: [DONE]\n\n');
+            res.end();
+            return;
+          }
+          res.writeHead(404);
+          res.end();
+        });
+      });
+      const lanPort = await getFreePort();
+      await new Promise<void>((resolve) => lanSrv.listen(lanPort, '127.0.0.1', resolve));
+
+      try {
+        process.env.XAI_API_KEY = 'xai-invalid-fallback-test';
+        process.env.OPENJARVIS_LAN_URL = `http://127.0.0.1:${lanPort}`;
+        mock.behavior.modelsStatus = 401;
+        mock.behavior.responsesStatus = 401;
+
+        // HYBRID falls back to LAN when Grok fails and no secondary cloud key is configured
+        const hybridFallback = await grokHybridOrchestrator.executeTurn({
+          messages: [{ role: 'user', content: 'Explique la différence entre HTTP et WebSocket.' }],
+          allowFallbackRouter: true,
+          executionMode: 'hybrid',
+        });
+        assert.equal(hybridFallback.success, true);
+        assert.equal(hybridFallback.providerUsed, 'lan');
+        assert.equal(hybridFallback.fallbackOccurred, true);
+        assert.ok(hybridFallback.reply.includes('serveur LAN'));
+        assert.equal(lanCalls, 1);
+
+        // CLOUD_ONLY must NOT touch LAN
+        const cloudOnlyRes = await grokHybridOrchestrator.executeTurn({
+          messages: [{ role: 'user', content: 'Explique la différence entre HTTP et WebSocket.' }],
+          allowFallbackRouter: true,
+          executionMode: 'cloud_only',
+        });
+        assert.equal(cloudOnlyRes.success, false);
+        assert.equal(lanCalls, 1, 'CLOUD_ONLY must never call LAN fallback');
+
+        // All providers down -> explicit failure without loop
+        lanFail = true;
+        const allDownRes = await grokHybridOrchestrator.executeTurn({
+          messages: [{ role: 'user', content: 'Explique DNS.' }],
+          allowFallbackRouter: true,
+          executionMode: 'hybrid',
+        });
+        assert.equal(allDownRes.success, false);
+        assert.equal(allDownRes.providerUsed, 'none');
+        assert.ok((allDownRes.triedProviders || []).includes('grok'));
+        assert.ok((allDownRes.triedProviders || []).includes('lan'));
+      } finally {
+        delete process.env.OPENJARVIS_LAN_URL;
+        lanSrv.closeAllConnections?.();
+        await new Promise<void>((resolve) => lanSrv.close(() => resolve()));
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // TEST 16: Mid-stream Grok failure -> clean fallback without duplication
+    // -------------------------------------------------------------------------
+    await test('16. Repli sûr en plein streaming Grok (aucune duplication ni corruption)', async () => {
+      mock.reset();
+      grokProvider.clearModelCache();
+      process.env.XAI_API_KEY = 'xai-midstream-key-123';
+
+      const lanSrv = http.createServer((req, res) => {
+        req.on('data', () => {});
+        req.on('end', () => {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          res.write('data: ' + JSON.stringify({ model: 'qwen2.5:7b', choices: [{ delta: { content: 'Réponse complète de secours.' } }] }) + '\n\n');
+          res.write('data: [DONE]\n\n');
+          res.end();
+        });
+      });
+      const lanPort = await getFreePort();
+      await new Promise<void>((resolve) => lanSrv.listen(lanPort, '127.0.0.1', resolve));
+      process.env.OPENJARVIS_LAN_URL = `http://127.0.0.1:${lanPort}`;
+
+      try {
+        // Grok emits partial delta then sends error event mid-stream!
+        mock.behavior.responsesHandler = () => ({
+          sseChunks: [
+            'event: response.output_text.delta\ndata: ' +
+              JSON.stringify({ type: 'response.output_text.delta', delta: 'Début incomplet ' }) +
+              '\n\n',
+            'event: error\ndata: ' +
+              JSON.stringify({ type: 'error', error: { status: 502, message: 'Midstream drop' } }) +
+              '\n\n',
+          ],
+          payload: {},
+        });
+
+        let streamedBuffer = '';
+        let resetCount = 0;
+
+        const res = await grokHybridOrchestrator.executeTurn({
+          messages: [{ role: 'user', content: 'Explique les microservices.' }],
+          enableTools: false,
+          allowFallbackRouter: true,
+          executionMode: 'hybrid',
+          onStreamReset: () => {
+            resetCount++;
+            streamedBuffer = '';
+          },
+          onTextDelta: (delta) => {
+            streamedBuffer += delta;
+          },
+        });
+
+        assert.equal(res.success, true);
+        assert.equal(res.providerUsed, 'lan');
+        assert.equal(res.fallbackOccurred, true);
+        assert.equal(res.midStreamFallback, true);
+        assert.equal(resetCount, 1);
+        assert.equal(res.reply, 'Réponse complète de secours.');
+        assert.equal(streamedBuffer, 'Réponse complète de secours.');
+        assert.ok(!streamedBuffer.includes('Début incomplet'), 'Aborted partial chunk must be replaced cleanly');
+      } finally {
+        delete process.env.OPENJARVIS_LAN_URL;
+        lanSrv.closeAllConnections?.();
+        await new Promise<void>((resolve) => lanSrv.close(() => resolve()));
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // TEST 17: LAN_ONLY without LAN & LOCAL_ONLY without embedded LLM
+    // -------------------------------------------------------------------------
+    await test('17. Modes LAN_ONLY sans LAN et LOCAL_ONLY sans LLM local (honnêtes, 0 appel Grok)', async () => {
+      mock.reset();
+      grokProvider.clearModelCache();
+      process.env.XAI_API_KEY = 'xai-should-not-be-called';
+      delete process.env.OPENJARVIS_LAN_URL;
+      delete process.env.LAN_LLM_URL;
+
+      const beforeCalls = mock.recordedRequests.length;
+
+      const lanMissing = await grokHybridOrchestrator.executeTurn({
+        messages: [{ role: 'user', content: 'Question en mode LAN uniquement.' }],
+        executionMode: 'lan_only',
+      });
+      assert.equal(lanMissing.success, false);
+      assert.equal(lanMissing.errorCode, 'LAN_UNAVAILABLE');
+      assert.equal(lanMissing.grokApiCalls, 0);
+
+      const localOnly = await grokHybridOrchestrator.executeTurn({
+        messages: [{ role: 'user', content: 'Disserte sur la philosophie.' }],
+        executionMode: 'local_only',
+      });
+      assert.equal(localOnly.success, false);
+      assert.equal(localOnly.errorCode, 'LOCAL_ONLY_NO_LLM');
+      assert.equal(localOnly.grokApiCalls, 0);
+      assert.ok(localOnly.reply.includes('aucun modèle conversationnel'));
+
+      // Local deterministic math STILL works even in local_only mode
+      const localMath = await grokHybridOrchestrator.executeTurn({
+        messages: [{ role: 'user', content: 'calcule 9 * 9' }],
+        executionMode: 'local_only',
+      });
+      assert.equal(localMath.success, true);
+      assert.ok(localMath.reply.includes('81'));
+
+      assert.equal(mock.recordedRequests.length, beforeCalls, 'Neither LAN_ONLY nor LOCAL_ONLY may call xAI Grok');
+    });
+
+    // -------------------------------------------------------------------------
+    // TEST 18: HTTP E2E /api/grok/status?verify=true & /v1/chat/completions mid-stream fallback SSE reset
+    // -------------------------------------------------------------------------
+    await test('18. E2E HTTP /api/grok/status?verify=true et repli SSE /v1/chat/completions', async () => {
+      mock.reset();
+      const serverPort = await getFreePort();
+      const lanPort = await getFreePort();
+      const pairKey = 'pair-test-fallback-e2e-789';
+
+      // Mock LAN server for E2E SSE fallback
+      const lanSrv = http.createServer((req, res) => {
+        req.on('data', () => {});
+        req.on('end', () => {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          res.write('data: ' + JSON.stringify({ model: 'qwen2.5:7b', choices: [{ delta: { content: 'Fallback E2E LAN OK.' } }] }) + '\n\n');
+          res.write('data: [DONE]\n\n');
+          res.end();
+        });
+      });
+      await new Promise<void>((resolve) => lanSrv.listen(lanPort, '127.0.0.1', resolve));
+
+      // Mock Grok fails with 401 on models -> verify=true must show apiKeyAuthenticated: false & operational: false
+      mock.behavior.modelsStatus = 401;
+      mock.behavior.responsesStatus = 401;
+
+      const child = spawn('npx', ['tsx', 'server.ts'], {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          PORT: String(serverPort),
+          XAI_BASE_URL: mockBaseUrl,
+          XAI_API_KEY: 'xai-invalid-e2e-key',
+          OPENJARVIS_LAN_URL: `http://127.0.0.1:${lanPort}`,
+          OPENJARVIS_API_KEY: pairKey,
+          OPENJARVIS_DEV_ALLOW_UNAUTH: 'false',
+          OPENJARVIS_DEV_BROWSER_SESSION: 'false',
+          RATE_LIMIT_GROK_MAX: '50',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      const serverUrl = `http://127.0.0.1:${serverPort}`;
+      let ready = false;
+      for (let i = 0; i < 40; i++) {
+        try {
+          const r = await fetch(`${serverUrl}/health`);
+          if (r.ok) {
+            ready = true;
+            break;
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 250));
+      }
+
+      try {
+        assert.equal(ready, true, 'E2E child server did not start');
+
+        const statusVerify = await fetch(`${serverUrl}/api/grok/status?verify=true`, {
+          headers: { Authorization: `Bearer ${pairKey}` },
+        });
+        assert.equal(statusVerify.status, 200);
+        const statusJson = await statusVerify.json();
+        assert.equal(statusJson.apiKeyConfigured, true);
+        assert.equal(statusJson.apiKeyAuthenticated, false);
+        assert.equal(statusJson.operational, false);
+        assert.equal(statusJson.errorCode, 'AUTH_INVALID_KEY');
+
+        // Streaming /v1/chat/completions falls back to LAN when Grok key is invalid
+        const chatRes = await fetch(`${serverUrl}/v1/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pairKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: 'Explique le fonctionnement du protocole ARP.' }],
+          }),
+        });
+        assert.equal(chatRes.status, 200);
+        const sseBody = await chatRes.text();
+        assert.ok(sseBody.includes('Fallback E2E LAN OK.'), `Expected LAN fallback delta in SSE, got: ${sseBody}`);
+        assert.ok(sseBody.includes('"provider":"lan"'), `Expected provider=lan in final SSE frame, got: ${sseBody}`);
+        assert.ok(sseBody.includes('"fallbackOccurred":true'));
+      } finally {
+        try {
+          child.kill('SIGTERM');
+          setTimeout(() => {
+            try {
+              child.kill('SIGKILL');
+            } catch {}
+          }, 250).unref?.();
+        } catch {}
+        lanSrv.closeAllConnections?.();
+        await new Promise<void>((resolve) => lanSrv.close(() => resolve()));
+      }
+    });
   } finally {
     // Restore environment cleanly
     if (origEnv.XAI_API_KEY === undefined) delete process.env.XAI_API_KEY;
@@ -1205,6 +1550,14 @@ async function main() {
     else process.env.GROK_MODEL = origEnv.GROK_MODEL;
     if (origEnv.AI_PROVIDER === undefined) delete process.env.AI_PROVIDER;
     else process.env.AI_PROVIDER = origEnv.AI_PROVIDER;
+    if (origEnv.OPENAI_API_KEY === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = origEnv.OPENAI_API_KEY;
+    if (origEnv.OPENAI_BASE_URL === undefined) delete process.env.OPENAI_BASE_URL;
+    else process.env.OPENAI_BASE_URL = origEnv.OPENAI_BASE_URL;
+    if (origEnv.OPENJARVIS_LAN_URL === undefined) delete process.env.OPENJARVIS_LAN_URL;
+    else process.env.OPENJARVIS_LAN_URL = origEnv.OPENJARVIS_LAN_URL;
+    if (origEnv.LAN_LLM_URL === undefined) delete process.env.LAN_LLM_URL;
+    else process.env.LAN_LLM_URL = origEnv.LAN_LLM_URL;
 
     mock.server.closeAllConnections?.();
     await new Promise<void>((resolve) => mock.server.close(() => resolve()));

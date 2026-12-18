@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,14 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.MainActivity
 import com.openjarvis.android.navigation.Screen
@@ -57,6 +54,7 @@ import com.openjarvis.android.permissions.PermissionManager
 import com.openjarvis.android.services.VoiceAssistantForegroundService
 import com.openjarvis.android.ui.components.AndroidNotificationsModal
 import com.openjarvis.android.ui.components.AndroidPhoneDialerModal
+import com.openjarvis.android.ui.components.JarvisQuickSettingsDialog
 import com.openjarvis.android.ui.components.JarvisSidebarDrawerContent
 import com.openjarvis.android.ui.components.JarvisTopHeader
 import com.openjarvis.android.ui.components.jarvisHudBackdrop
@@ -69,22 +67,13 @@ import com.openjarvis.android.ui.screens.settings.DeviceControlDiagnosticsCard
 import com.openjarvis.android.ui.screens.settings.SettingsScreen
 import com.openjarvis.android.ui.screens.vision.ScreenVisionScreen
 import com.openjarvis.android.ui.screens.voice.VoiceHudScreen
-import com.openjarvis.android.ui.theme.JarvisBlack
-import com.openjarvis.android.ui.theme.JarvisCyan300
-import com.openjarvis.android.ui.theme.JarvisCyan400
-import com.openjarvis.android.ui.theme.JarvisCyan500
-import com.openjarvis.android.ui.theme.JarvisEmerald400
-import com.openjarvis.android.ui.theme.JarvisOrange400
-import com.openjarvis.android.ui.theme.JarvisSlate800
-import com.openjarvis.android.ui.theme.JarvisSlate900
-import com.openjarvis.android.ui.theme.JarvisSlate950
-import com.openjarvis.android.ui.theme.JarvisTextPrimary
-import com.openjarvis.android.ui.theme.JarvisTextSecondary
+import com.openjarvis.android.ui.theme.OpenJarvisThemeColors
 import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
+    val palette = OpenJarvisThemeColors.current
     val app = JarvisApplication.instance
     val configManager = app.configManager
     val voiceEngine = app.voiceEngine
@@ -96,6 +85,7 @@ fun MainScreen() {
     var currentScreen by remember { mutableStateOf<Screen>(Screen.VoiceHud) }
     var notificationsModalOpen by remember { mutableStateOf(false) }
     var phoneDialerModalOpen by remember { mutableStateOf(false) }
+    var quickSettingsOpen by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -137,6 +127,15 @@ fun MainScreen() {
         }
     }
 
+    val cycleTheme: () -> Unit = {
+        val nextTheme = when (config.themeMode.lowercase()) {
+            "light" -> "dark"
+            "dark" -> "system"
+            else -> "light"
+        }
+        configManager.updateConfig(config.copy(themeMode = nextTheme))
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -153,14 +152,16 @@ fun MainScreen() {
                 },
                 onSelectPrompt = {
                     currentScreen = Screen.Chat
-                }
+                },
+                themeMode = config.themeMode,
+                onCycleTheme = cycleTheme
             )
         }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(JarvisBlack)
+                .background(palette.bgPrimary)
         ) {
             JarvisTopHeader(
                 currentScreen = currentScreen,
@@ -214,7 +215,8 @@ fun MainScreen() {
                     } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         voiceEngine.startListeningForCommand()
                     }
-                }
+                },
+                onOpenQuickSettings = { quickSettingsOpen = true }
             )
 
             Box(
@@ -251,6 +253,13 @@ fun MainScreen() {
         }
     }
 
+    if (quickSettingsOpen) {
+        JarvisQuickSettingsDialog(
+            onDismiss = { quickSettingsOpen = false },
+            onOpenAllSettings = { currentScreen = Screen.Settings }
+        )
+    }
+
     if (notificationsModalOpen) {
         AndroidNotificationsModal(
             onDismiss = { notificationsModalOpen = false }
@@ -272,17 +281,24 @@ private fun CommunicationsHubScreen(
     onOpenDialer: () -> Unit,
     onOpenNotifications: () -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .jarvisHudBackdrop(JarvisSlate950)
+            .jarvisHudBackdrop(palette.bgPrimary)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -295,27 +311,32 @@ private fun CommunicationsHubScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(JarvisEmerald400.copy(alpha = 0.14f))
-                            .border(1.dp, JarvisEmerald400.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                            .background(palette.accentSubtle)
+                            .border(1.dp, palette.border, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = JarvisEmerald400, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Messages & Appels",
-                            color = JarvisTextPrimary,
+                            color = palette.text,
                             fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "SMS, WhatsApp, notifications & appels",
-                            color = JarvisTextSecondary,
+                            text = "SMS, notifications et appels",
+                            color = palette.textSecondary,
                             fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -328,24 +349,43 @@ private fun CommunicationsHubScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(JarvisSlate900)
-                            .border(1.dp, JarvisSlate800, RoundedCornerShape(8.dp))
+                            .background(palette.bgSecondary)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
                             .clickable(onClick = onOpenNotifications)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Text("Alertes", color = JarvisCyan300, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+                        Text(
+                            text = "Alertes",
+                            color = palette.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif
+                        )
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(JarvisCyan500.copy(alpha = 0.15f))
-                            .border(1.dp, JarvisCyan500.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                            .background(palette.accent)
                             .clickable(onClick = onOpenDialer)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Default.Phone, contentDescription = null, tint = JarvisCyan300, modifier = Modifier.size(13.dp))
-                            Text("Appeler", color = JarvisCyan300, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = null,
+                                tint = palette.onAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Appeler",
+                                color = palette.onAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif
+                            )
                         }
                     }
                 }
@@ -360,40 +400,53 @@ private fun CommunicationsHubScreen(
 
 @Composable
 private fun AutomationsHubScreen() {
+    val palette = OpenJarvisThemeColors.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .jarvisHudBackdrop(JarvisSlate950)
+            .jarvisHudBackdrop(palette.bgPrimary)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(JarvisOrange400.copy(alpha = 0.14f))
-                        .border(1.dp, JarvisOrange400.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                        .background(palette.accentSubtle)
+                        .border(1.dp, palette.border, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Bolt, contentDescription = null, tint = JarvisOrange400, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Column {
                     Text(
                         text = "Routines & Tâches",
-                        color = JarvisTextPrimary,
+                        color = palette.text,
                         fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp
                     )
                     Text(
                         text = "Rappels, minuteurs et déclencheurs intelligents",
-                        color = JarvisTextSecondary,
+                        color = palette.textSecondary,
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 12.sp
                     )
@@ -412,17 +465,24 @@ private fun DeviceHubScreen(
     onOpenDialer: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .jarvisHudBackdrop(JarvisSlate950)
+            .jarvisHudBackdrop(palette.bgPrimary)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -435,27 +495,32 @@ private fun DeviceHubScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(JarvisSlate900)
-                            .border(1.dp, JarvisSlate800, RoundedCornerShape(10.dp)),
+                            .background(palette.accentSubtle)
+                            .border(1.dp, palette.border, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Smartphone, contentDescription = null, tint = JarvisCyan400, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.Smartphone,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Téléphone",
-                            color = JarvisTextPrimary,
+                            color = palette.text,
                             fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Contrôle matériel, numéroteur et diagnostics",
-                            color = JarvisTextSecondary,
+                            color = palette.textSecondary,
                             fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -468,22 +533,32 @@ private fun DeviceHubScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(JarvisCyan500.copy(alpha = 0.15f))
-                            .border(1.dp, JarvisCyan500.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                            .background(palette.accent)
                             .clickable(onClick = onOpenDialer)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Text("Numéroteur", color = JarvisCyan300, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+                        Text(
+                            text = "Numéroteur",
+                            color = palette.onAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif
+                        )
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(JarvisSlate900)
-                            .border(1.dp, JarvisSlate800, RoundedCornerShape(8.dp))
+                            .background(palette.bgSecondary)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
                             .clickable(onClick = onOpenSettings)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Icon(Icons.Default.Settings, contentDescription = "Paramètres", tint = JarvisTextSecondary, modifier = Modifier.size(16.dp))
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Paramètres",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }

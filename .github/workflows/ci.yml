@@ -88,6 +88,12 @@ jobs:
       - name: Hybrid AI routing & responses stream tests
         run: bun run test:grok
 
+      - name: Backend persistence & security approvals tests
+        run: bun run test:persistence
+
+      - name: Android update verification & integrity tests
+        run: bun run test:updates
+
       - name: Build production web & server bundle
         run: |
           set -euo pipefail

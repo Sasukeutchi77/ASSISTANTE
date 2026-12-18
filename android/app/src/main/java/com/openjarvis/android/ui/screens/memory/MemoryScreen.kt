@@ -1,5 +1,6 @@
 package com.openjarvis.android.ui.screens.memory
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,14 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -29,14 +29,11 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -54,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,11 +59,7 @@ import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.storage.database.entity.DocumentEntity
 import com.openjarvis.android.storage.database.entity.MemoryCategory
 import com.openjarvis.android.ui.components.jarvisHudBackdrop
-import com.openjarvis.android.ui.theme.JarvisCyan
-import com.openjarvis.android.ui.theme.JarvisCyanLight
-import com.openjarvis.android.ui.theme.JarvisSlate950
-import com.openjarvis.android.ui.theme.JarvisTextPrimary
-import com.openjarvis.android.ui.theme.JarvisTextSecondary
+import com.openjarvis.android.ui.theme.OpenJarvisThemeColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,6 +67,7 @@ import java.util.Locale
 
 @Composable
 fun MemoryScreen() {
+    val palette = OpenJarvisThemeColors.current
     val memoryManager = JarvisApplication.instance.personalMemoryManager
     val configManager = JarvisApplication.instance.configManager
 
@@ -87,7 +82,6 @@ fun MemoryScreen() {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryFilter by remember { mutableStateOf<MemoryCategory?>(null) }
 
-    // Dialog States
     var showAddDialog by remember { mutableStateOf(false) }
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var showClearAllConfirmDialog by remember { mutableStateOf(false) }
@@ -96,8 +90,8 @@ fun MemoryScreen() {
         val matchesCategory = selectedCategoryFilter == null || doc.category == selectedCategoryFilter?.name
         val matchesSearch = if (searchQuery.isBlank()) true else {
             doc.content.contains(searchQuery, ignoreCase = true) ||
-            doc.source.contains(searchQuery, ignoreCase = true) ||
-            doc.category.contains(searchQuery, ignoreCase = true)
+                doc.source.contains(searchQuery, ignoreCase = true) ||
+                doc.category.contains(searchQuery, ignoreCase = true)
         }
         matchesCategory && matchesSearch
     }
@@ -105,7 +99,7 @@ fun MemoryScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .jarvisHudBackdrop(JarvisSlate950)
+            .jarvisHudBackdrop(palette.bgPrimary)
             .navigationBarsPadding()
     ) {
         Column(
@@ -113,12 +107,12 @@ fun MemoryScreen() {
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            // Header / Master Switch
+            // Header Card matching Web MemoryPage.tsx
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = androidx.compose.foundation.BorderStroke(1.dp, JarvisCyan.copy(alpha = 0.25f))
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = palette.surface),
+                border = BorderStroke(1.dp, palette.border)
             ) {
                 Row(
                     modifier = Modifier
@@ -136,29 +130,31 @@ fun MemoryScreen() {
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
-                                .background(JarvisCyan.copy(alpha = 0.2f)),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.bgSecondary)
+                                .border(1.dp, palette.border, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Psychology,
                                 contentDescription = null,
-                                tint = JarvisCyanLight
+                                tint = palette.accent
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "MÉMOIRE PERSONNELLE",
-                                color = JarvisCyanLight,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
+                                text = "Mémoire contextuelle",
+                                color = palette.text,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = if (isMemoryActive) "$memoryCount souvenir(s) enregistré(s) sur l'appareil" else "Mémoire en pause",
-                                color = if (isMemoryActive) JarvisTextSecondary else Color.Red.copy(alpha = 0.7f),
-                                fontSize = 11.sp
+                                color = if (isMemoryActive) palette.textSecondary else palette.error,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -171,8 +167,11 @@ fun MemoryScreen() {
                             }
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = JarvisCyanLight,
-                            checkedTrackColor = JarvisCyan.copy(alpha = 0.5f)
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.accent,
+                            uncheckedThumbColor = palette.textSecondary,
+                            uncheckedTrackColor = palette.bgTertiary,
+                            uncheckedBorderColor = palette.border
                         )
                     )
                 }
@@ -189,12 +188,17 @@ fun MemoryScreen() {
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Rechercher dans les souvenirs...", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = JarvisCyan) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Rechercher", tint = palette.textTertiary) },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = JarvisCyanLight,
-                        unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.inputBorder,
+                        focusedContainerColor = palette.inputBg,
+                        unfocusedContainerColor = palette.inputBg,
+                        focusedTextColor = palette.text,
+                        unfocusedTextColor = palette.text,
+                        cursorColor = palette.accent
                     ),
                     singleLine = true
                 )
@@ -205,14 +209,14 @@ fun MemoryScreen() {
                     onClick = { showClearAllConfirmDialog = true },
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Red.copy(alpha = 0.15f))
-                        .border(1.dp, Color.Red.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.error.copy(alpha = 0.12f))
+                        .border(1.dp, palette.error.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteSweep,
                         contentDescription = "Tout effacer",
-                        tint = Color.Red.copy(alpha = 0.9f)
+                        tint = palette.error
                     )
                 }
             }
@@ -235,7 +239,7 @@ fun MemoryScreen() {
                     val label = when (cat) {
                         MemoryCategory.PREFERENCE -> "Préférences"
                         MemoryCategory.HABIT -> "Habitudes"
-                        MemoryCategory.IMPORTANT_FACT -> "Faits Importants"
+                        MemoryCategory.IMPORTANT_FACT -> "Faits importants"
                         MemoryCategory.USER_PROFILE -> "Profil"
                         MemoryCategory.CONVERSATION_CONTEXT -> "Contexte"
                         MemoryCategory.AUTOMATION_NOTE -> "Routines"
@@ -264,13 +268,14 @@ fun MemoryScreen() {
                         Icon(
                             imageVector = Icons.Default.Psychology,
                             contentDescription = null,
-                            tint = JarvisTextSecondary.copy(alpha = 0.4f),
-                            modifier = Modifier.size(48.dp)
+                            tint = palette.textTertiary,
+                            modifier = Modifier.size(44.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = if (searchQuery.isNotBlank()) "Aucun souvenir trouvé pour cette recherche" else "Aucun souvenir enregistré",
-                            color = JarvisTextSecondary,
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 13.sp
                         )
                     }
@@ -295,23 +300,22 @@ fun MemoryScreen() {
             }
         }
 
-        // Floating Action Button to Add Memory manually
+        // Floating Action Button
         FloatingActionButton(
             onClick = { showAddDialog = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp),
-            containerColor = JarvisCyanLight,
-            contentColor = Color.Black
+            containerColor = palette.accent,
+            contentColor = palette.onAccent
         ) {
             Icon(Icons.Default.Add, contentDescription = "Ajouter un souvenir")
         }
     }
 
-    // Dialog: Add Memory
     if (showAddDialog) {
         MemoryEditDialog(
-            title = "Nouveau Souvenir",
+            title = "Nouveau souvenir",
             initialContent = "",
             initialCategory = MemoryCategory.IMPORTANT_FACT,
             onDismiss = { showAddDialog = false },
@@ -329,16 +333,15 @@ fun MemoryScreen() {
         )
     }
 
-    // Dialog: Edit Memory
     editingDocument?.let { doc ->
         val currentCategory = try {
             MemoryCategory.valueOf(doc.category)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             MemoryCategory.IMPORTANT_FACT
         }
 
         MemoryEditDialog(
-            title = "Modifier le Souvenir",
+            title = "Modifier le souvenir",
             initialContent = doc.content,
             initialCategory = currentCategory,
             isEditing = true,
@@ -356,15 +359,22 @@ fun MemoryScreen() {
         )
     }
 
-    // Dialog: Wipe All Confirmation
     if (showClearAllConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showClearAllConfirmDialog = false },
-            title = { Text("Effacer toute la mémoire ?", color = JarvisTextPrimary) },
+            title = {
+                Text(
+                    text = "Effacer toute la mémoire ?",
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Text(
                     "Cette action supprimera définitivement tous les souvenirs, préférences et contextes enregistrés sur l'appareil. Êtes-vous certain ?",
-                    color = JarvisTextSecondary,
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp
                 )
             },
@@ -377,15 +387,15 @@ fun MemoryScreen() {
                         }
                     }
                 ) {
-                    Text("Tout effacer", color = Color.Red, fontWeight = FontWeight.Bold)
+                    Text("Tout effacer", color = palette.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearAllConfirmDialog = false }) {
-                    Text("Annuler", color = JarvisCyanLight)
+                    Text("Annuler", color = palette.accent)
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = palette.surface
         )
     }
 }
@@ -396,26 +406,25 @@ fun CategoryChip(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                if (isSelected) JarvisCyan.copy(alpha = 0.4f)
-                else MaterialTheme.colorScheme.surfaceVariant
-            )
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) palette.accentSubtle else palette.surface)
             .border(
                 1.dp,
-                if (isSelected) JarvisCyanLight else JarvisCyan.copy(alpha = 0.2f),
-                RoundedCornerShape(20.dp)
+                if (isSelected) palette.accent else palette.border,
+                RoundedCornerShape(8.dp)
             )
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            color = if (isSelected) JarvisCyanLight else JarvisTextSecondary
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+            color = if (isSelected) palette.accent else palette.textSecondary
         )
     }
 }
@@ -426,15 +435,16 @@ fun MemoryItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
     val dateFormatted = remember(document.updatedAt) {
         SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRENCH).format(Date(document.updatedAt))
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = androidx.compose.foundation.BorderStroke(1.dp, JarvisCyan.copy(alpha = 0.15f))
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = palette.surface),
+        border = BorderStroke(1.dp, palette.border)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -451,14 +461,16 @@ fun MemoryItemCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(JarvisCyan.copy(alpha = 0.2f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .background(palette.accentSubtle)
+                            .border(1.dp, palette.border, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = document.category.replace("_", " "),
-                            color = JarvisCyanLight,
+                            color = palette.accent,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                     if (document.isEncrypted) {
@@ -466,8 +478,8 @@ fun MemoryItemCard(
                         Icon(
                             imageVector = Icons.Default.Security,
                             contentDescription = "Chiffré",
-                            tint = JarvisCyanLight,
-                            modifier = Modifier.size(12.dp)
+                            tint = palette.success,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
@@ -475,29 +487,30 @@ fun MemoryItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = dateFormatted,
-                        color = JarvisTextSecondary,
+                        color = palette.textTertiary,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 10.sp
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = onEdit,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Modifier",
-                            tint = JarvisCyanLight,
+                            tint = palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Supprimer",
-                            tint = Color.Red.copy(alpha = 0.8f),
+                            tint = palette.error,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -506,18 +519,29 @@ fun MemoryItemCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = document.content,
-                color = JarvisTextPrimary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.bgSecondary)
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(8.dp))
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = document.content,
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = "Source : ${document.source}",
-                color = JarvisTextSecondary.copy(alpha = 0.7f),
+                color = palette.textTertiary,
+                fontFamily = FontFamily.SansSerif,
                 fontSize = 10.sp
             )
         }
@@ -533,17 +557,31 @@ fun MemoryEditDialog(
     onDismiss: () -> Unit,
     onConfirm: (content: String, category: MemoryCategory, isSensitive: Boolean) -> Unit
 ) {
+    val palette = OpenJarvisThemeColors.current
     var content by remember { mutableStateOf(initialContent) }
     var selectedCategory by remember { mutableStateOf(initialCategory) }
     var isSensitive by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, color = JarvisTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                text = title,
+                color = palette.text,
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
         text = {
             Column {
-                Text("Catégorie :", color = JarvisTextSecondary, fontSize = 11.sp)
-                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Catégorie :",
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -553,15 +591,16 @@ fun MemoryEditDialog(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSel) JarvisCyan.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface)
-                                .border(1.dp, if (isSel) JarvisCyanLight else Color.Gray.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                .background(if (isSel) palette.accentSubtle else palette.bgSecondary)
+                                .border(1.dp, if (isSel) palette.accent else palette.border, RoundedCornerShape(8.dp))
                                 .clickable { selectedCategory = cat }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = cat.name.replace("_", " "),
                                 fontSize = 10.sp,
-                                color = if (isSel) JarvisCyanLight else JarvisTextSecondary
+                                fontFamily = FontFamily.SansSerif,
+                                color = if (isSel) palette.accent else palette.textSecondary
                             )
                         }
                     }
@@ -576,10 +615,15 @@ fun MemoryEditDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(120.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = JarvisCyanLight,
-                        unfocusedBorderColor = JarvisCyan.copy(alpha = 0.3f)
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.inputBorder,
+                        focusedContainerColor = palette.inputBg,
+                        unfocusedContainerColor = palette.inputBg,
+                        focusedTextColor = palette.text,
+                        unfocusedTextColor = palette.text,
+                        cursorColor = palette.accent
                     ),
                     maxLines = 5
                 )
@@ -594,15 +638,19 @@ fun MemoryEditDialog(
                             checked = isSensitive,
                             onCheckedChange = { isSensitive = it },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = JarvisCyanLight,
-                                checkedTrackColor = JarvisCyan.copy(alpha = 0.5f)
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = palette.accent,
+                                uncheckedThumbColor = palette.textSecondary,
+                                uncheckedTrackColor = palette.bgTertiary,
+                                uncheckedBorderColor = palette.border
                             )
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Donnée confidentielle (chiffrée)",
                             fontSize = 11.sp,
-                            color = JarvisTextSecondary
+                            fontFamily = FontFamily.SansSerif,
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -616,14 +664,14 @@ fun MemoryEditDialog(
                     }
                 }
             ) {
-                Text("Enregistrer", color = JarvisCyanLight, fontWeight = FontWeight.Bold)
+                Text("Enregistrer", color = palette.accent, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler", color = JarvisTextSecondary)
+                Text("Annuler", color = palette.textSecondary)
             }
         },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
+        containerColor = palette.surface
     )
 }

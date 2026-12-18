@@ -15,6 +15,7 @@
 import crypto from 'crypto';
 import { JarvisAiRouter } from '../ai-router.js';
 import { PROTECTED_BANKING_PACKAGES, screenPrivacyManager } from '../android/screen/screen-privacy-manager.js';
+import { readPngDimensions } from '../android/screen/screen-pixel-masker.js';
 import { AndroidCommandBridge } from './android-command-bridge.js';
 import type {
   ScreenActionConfirmationChallenge,
@@ -953,8 +954,11 @@ class ScreenVisionService {
     const appTitle = (frame.appTitle || '').trim().slice(0, 140);
     const rawOcr = (frame.ocrText || '').slice(0, 8000);
     const rawNodes = Array.isArray(frame.uiHierarchy) ? frame.uiHierarchy : [];
-    const width = typeof frame.width === 'number' && frame.width > 0 ? Math.round(frame.width) : 0;
-    const height = typeof frame.height === 'number' && frame.height > 0 ? Math.round(frame.height) : 0;
+    const rawWidth = typeof frame.width === 'number' && frame.width > 0 ? Math.round(frame.width) : 0;
+    const rawHeight = typeof frame.height === 'number' && frame.height > 0 ? Math.round(frame.height) : 0;
+    const pngDims = extractedBase64 ? readPngDimensions(extractedBase64) : null;
+    const width = rawWidth > 0 ? rawWidth : (pngDims?.width ?? 0);
+    const height = rawHeight > 0 ? rawHeight : (pngDims?.height ?? 0);
     const orientation: ScreenVisionOrientation =
       frame.orientation === 'landscape' || (width > 0 && height > 0 && width > height) ? 'landscape' : 'portrait';
     const lumaGrid =
@@ -979,8 +983,8 @@ class ScreenVisionService {
       ocrRegions: Array.isArray(frame.ocrRegions) ? frame.ocrRegions : undefined,
       rawBase64: extractedBase64 || undefined,
       mimeType,
-      width,
-      height,
+      width: rawWidth,
+      height: rawHeight,
       displayWidth: typeof frame.displayWidth === 'number' ? frame.displayWidth : undefined,
       displayHeight: typeof frame.displayHeight === 'number' ? frame.displayHeight : undefined,
       isFlagSecureWindow: Boolean(frame.isFlagSecure || (frame as any).isFlagSecureWindow),
@@ -1278,6 +1282,17 @@ class ScreenVisionService {
       s.ocrText = screenPrivacyManager.sanitizeScreenText(input.frame.ocrText || '');
       s.ocrEngineUsed = input.frame.ocrEngineUsed || (s.ocrText ? 'client_ocr_or_accessibility' : 'visual_only');
       s.uiHierarchy = screenPrivacyManager.sanitizeUiHierarchy(input.frame.uiHierarchy || []);
+      const pngDims = parsed.base64 ? readPngDimensions(parsed.base64) : null;
+      if (typeof input.frame.width === 'number' && input.frame.width > 0) {
+        s.width = Math.round(input.frame.width);
+      } else if (pngDims) {
+        s.width = pngDims.width;
+      }
+      if (typeof input.frame.height === 'number' && input.frame.height > 0) {
+        s.height = Math.round(input.frame.height);
+      } else if (pngDims) {
+        s.height = pngDims.height;
+      }
       s.previewBase64 = canKeepPreview ? audit.sanitizedBase64 || null : null;
       s.previewMimeType = effectiveMimeType;
       s.lastPrivacyBlockReason = auth?.reason || null;

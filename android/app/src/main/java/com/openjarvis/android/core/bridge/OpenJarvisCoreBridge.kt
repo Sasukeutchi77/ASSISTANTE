@@ -5,9 +5,9 @@ import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.communication.JarvisCommunicationController
 import com.openjarvis.android.config.ConfigManager
 import com.openjarvis.android.config.ExecutionMode
+import com.openjarvis.android.core.engine.ConversationalFallbackEngine
 import com.openjarvis.android.core.engine.EngineMessage
 import com.openjarvis.android.core.engine.InferenceEngine
-import com.openjarvis.android.core.engine.StreamChunk
 import com.openjarvis.android.core.engine.cloud.AnthropicCloudEngine
 import com.openjarvis.android.core.engine.cloud.GeminiCloudEngine
 import com.openjarvis.android.core.engine.cloud.GrokCloudEngine
@@ -64,6 +64,12 @@ class OpenJarvisCoreBridge(
     private val openAiEngine = OpenAICloudEngine(secureVault)
     private val anthropicEngine = AnthropicCloudEngine(secureVault)
     private val lanEngine = LanOpenJarvisEngine(configManager, secureVault)
+    private val fallbackOrchestrator = ConversationalFallbackEngine(
+        grokEngine = grokEngine,
+        secondaryCloudEngines = listOf(geminiEngine, openAiEngine, anthropicEngine),
+        lanEngine = lanEngine,
+        localLlmEngine = null
+    )
 
     // Conversation history kept in memory for contextual turns
     private val conversationHistory = mutableListOf<EngineMessage>()
@@ -254,117 +260,46 @@ class OpenJarvisCoreBridge(
                     emptyList()
                 }
 
-                // 6. Select appropriate Engine based on ExecutionMode and real verified Provider Availability
+                // 6. Execute conversational query with strict multi-tier fallback:
+                //    Grok -> Secondary Cloud -> LAN Server -> Explicit Offline Notice
                 val config = configManager.config.value
                 val executionMode = config.executionMode
-                val grokReady = if (executionMode == ExecutionMode.CLOUD_ONLY || executionMode == ExecutionMode.HYBRID) {
-                    grokEngine.isAvailable()
-                } else false
-                val lanReady = if (executionMode == ExecutionMode.LAN_ONLY || executionMode == ExecutionMode.HYBRID) {
-                    lanEngine.isAvailable()
-                } else false
 
-                val secondaryCloudEngine: InferenceEngine? = when {
-                    geminiEngine.isAvailable() -> geminiEngine
-                    openAiEngine.isAvailable() -> openAiEngine
-                    anthropicEngine.isAvailable() -> anthropicEngine
-                    else -> null
-                }
-
-                val selectedEngine: InferenceEngine? = when (executionMode) {
-                    ExecutionMode.LOCAL_ONLY -> null
-                    ExecutionMode.LAN_ONLY -> if (lanReady) lanEngine else null
-                    ExecutionMode.CLOUD_ONLY -> when {
-                        grokReady -> grokEngine
-                        else -> secondaryCloudEngine
-                    }
-                    ExecutionMode.HYBRID -> when {
-                        grokReady -> grokEngine
-                        lanReady -> lanEngine
-                        secondaryCloudEngine != null -> secondaryCloudEngine
-                        else -> null
-                    }
-                }
-
-                if (selectedEngine == null) {
-                    val offlineReply = when (executionMode) {
-                        ExecutionMode.LOCAL_ONLY ->
-                            "Le mode local uniquement est activé. Les commandes Android, rappels et souvenirs locaux fonctionnent hors ligne, mais le raisonnement conversationnel libre nécessite le mode Hybride, En ligne ou un serveur réseau local configuré."
-                        ExecutionMode.LAN_ONLY ->
-                            "Le serveur réseau local configuré est inaccessible ou non défini. Vérifiez l'adresse du serveur local dans les Paramètres."
-                        ExecutionMode.CLOUD_ONLY ->
-                            "Le serveur principal est actuellement hors ligne ou non configuré. Vérifiez votre connexion Internet, l'adresse du serveur principal et la clé d'accès dans les Paramètres."
-                        ExecutionMode.HYBRID ->
-                            "Connexion au serveur principal et au serveur réseau local impossible. Les commandes Android locales restent opérationnelles hors ligne ; vérifiez le réseau ou la configuration serveur pour les questions complexes."
-                    }
-                    updateState(AgentState.SPEAKING)
-                    _lastResponse.value = offlineReply
-                    onStreamDelta?.invoke(offlineReply)
-                    JarvisEventBus.emit(JarvisEvent.ContentStreamChunk(offlineReply))
-                    val durationMs = System.currentTimeMillis() - startTime
-                    database.memoryDao().insertTrace(
-                        TraceEntity(
-                            sessionId = "offline_${System.currentTimeMillis()}",
-                            prompt = userPrompt,
-                            modelUsed = "local_fallback_notice",
-                            engineType = executionMode.name,
-                            ttftMs = durationMs,
-                            totalTimeMs = durationMs,
-                            promptTokens = userPrompt.length / 4,
-                            completionTokens = 0,
-                            estimatedJoules = 0.0,
-                            success = false
-                        )
-                    )
-                    updateState(AgentState.IDLE)
-                    return@launch
-                }
-
-                // Append user message to active conversation session
-                conversationHistory.add(EngineMessage(role = "user", content = userPrompt))
-                if (conversationHistory.size > 10) {
-                    conversationHistory.removeAt(0)
-                }
-
+                val promptHistory = (conversationHistory + EngineMessage(role = "user", content = userPrompt)).takeLast(10)
                 val responseBuilder = StringBuilder()
-                var hasError = false
-                var totalTokensUsed = 0
 
                 updateState(AgentState.SPEAKING)
 
-                selectedEngine.generateStream(
-                    messages = conversationHistory,
+                val fallbackResult = fallbackOrchestrator.executeWithFallback(
+                    executionMode = executionMode,
+                    messages = promptHistory,
                     contextMemory = contextMemoryDocs,
-                    tools = toolRegistry.getAllTools().map { it.name }
-                ).collect { chunk ->
-                    when (chunk) {
-                        is StreamChunk.TextDelta -> {
-                            responseBuilder.append(chunk.text)
-                            _lastResponse.value = responseBuilder.toString()
-                            onStreamDelta?.invoke(chunk.text)
-                            JarvisEventBus.emit(JarvisEvent.ContentStreamChunk(chunk.text))
-                        }
-                        is StreamChunk.Completed -> {
-                            totalTokensUsed = chunk.totalTokens
-                        }
-                        is StreamChunk.Error -> {
-                            hasError = true
-                            JarvisLogger.w("CoreBridge", "Inference error: ${chunk.message}")
-                            val fallback = "Désolé, le service distant est momentanément indisponible (${chunk.message}). Les commandes Android locales restent actives."
-                            responseBuilder.append(fallback)
-                            _lastResponse.value = fallback
-                            onStreamDelta?.invoke(fallback)
-                            JarvisEventBus.emit(JarvisEvent.ContentStreamChunk(fallback))
-                        }
-                        else -> Unit
+                    tools = toolRegistry.getAllTools().map { it.name },
+                    onStreamReset = { _ ->
+                        responseBuilder.clear()
+                        _lastResponse.value = ""
+                    },
+                    onStreamDelta = { delta ->
+                        responseBuilder.append(delta)
+                        _lastResponse.value = responseBuilder.toString()
+                        onStreamDelta?.invoke(delta)
+                        JarvisEventBus.emit(JarvisEvent.ContentStreamChunk(delta))
                     }
-                }
+                )
 
-                val finalResponse = responseBuilder.toString()
-                if (!hasError && finalResponse.isNotEmpty()) {
-                    conversationHistory.add(EngineMessage(role = "assistant", content = finalResponse))
-                    // Record in Memory Core tiers
-                    memoryCore.recordTurn(query = userPrompt, response = finalResponse)
+                if (fallbackResult.success && fallbackResult.text.isNotEmpty()) {
+                    conversationHistory.add(EngineMessage(role = "user", content = userPrompt))
+                    conversationHistory.add(EngineMessage(role = "assistant", content = fallbackResult.text))
+                    while (conversationHistory.size > 10) {
+                        conversationHistory.removeAt(0)
+                    }
+                    _lastResponse.value = fallbackResult.text
+                    memoryCore.recordTurn(query = userPrompt, response = fallbackResult.text)
+                } else {
+                    val notice = fallbackResult.text
+                    _lastResponse.value = notice
+                    onStreamDelta?.invoke(notice)
+                    JarvisEventBus.emit(JarvisEvent.ContentStreamChunk(notice))
                 }
 
                 val durationMs = System.currentTimeMillis() - startTime
@@ -372,14 +307,14 @@ class OpenJarvisCoreBridge(
                     TraceEntity(
                         sessionId = "session_${System.currentTimeMillis()}",
                         prompt = userPrompt,
-                        modelUsed = selectedEngine.modelName,
-                        engineType = executionMode.name,
+                        modelUsed = fallbackResult.modelUsed,
+                        engineType = "${executionMode.name}:${fallbackResult.providerUsedName}",
                         ttftMs = durationMs,
                         totalTimeMs = durationMs,
                         promptTokens = userPrompt.length / 4,
-                        completionTokens = totalTokensUsed,
+                        completionTokens = fallbackResult.totalTokens,
                         estimatedJoules = 0.0,
-                        success = !hasError
+                        success = fallbackResult.success
                     )
                 )
 

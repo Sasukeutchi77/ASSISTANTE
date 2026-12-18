@@ -55,7 +55,9 @@ class ConfigManager(context: Context) {
             ttsVoiceProvider = prefs.getString("tts_voice_provider", "android_native") ?: "android_native",
             maxTurns = prefs.getInt("max_turns", 10),
             ragTopK = prefs.getInt("rag_top_k", 5),
-            memoryEnabled = prefs.getBoolean("memory_enabled", true)
+            memoryEnabled = prefs.getBoolean("memory_enabled", true),
+            themeMode = prefs.getString("theme_mode", "dark") ?: "dark",
+            autoVocalize = prefs.getBoolean("auto_vocalize", true)
         )
     }
 
@@ -86,6 +88,8 @@ class ConfigManager(context: Context) {
             .putInt("max_turns", normalizedConfig.maxTurns)
             .putInt("rag_top_k", normalizedConfig.ragTopK)
             .putBoolean("memory_enabled", normalizedConfig.memoryEnabled)
+            .putString("theme_mode", normalizedConfig.themeMode)
+            .putBoolean("auto_vocalize", normalizedConfig.autoVocalize)
             .apply()
 
         _config.value = normalizedConfig

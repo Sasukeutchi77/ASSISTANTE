@@ -2,9 +2,11 @@ package com.openjarvis.android.ui.screens.vision
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +17,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,14 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.openjarvis.android.JarvisApplication
 import com.openjarvis.android.MainActivity
 import com.openjarvis.android.ui.components.jarvisHudBackdrop
-import com.openjarvis.android.ui.theme.JarvisCyan
-import com.openjarvis.android.ui.theme.JarvisCyanLight
-import com.openjarvis.android.ui.theme.JarvisDarkBg
-import com.openjarvis.android.ui.theme.JarvisGreen
-import com.openjarvis.android.ui.theme.JarvisSlate950
-import com.openjarvis.android.ui.theme.JarvisSurfaceDark
-import com.openjarvis.android.ui.theme.JarvisTextPrimary
-import com.openjarvis.android.ui.theme.JarvisTextSecondary
+import com.openjarvis.android.ui.theme.OpenJarvisThemeColors
 import com.openjarvis.android.vision.AnalysisSource
 import com.openjarvis.android.vision.ScreenVisionMode
 import com.openjarvis.android.vision.ScreenVisionStatus
@@ -81,6 +78,7 @@ import com.openjarvis.android.vision.ScreenVisionStatus
 fun ScreenVisionScreen() {
     val context = LocalContext.current
     val activity = context as? MainActivity
+    val palette = OpenJarvisThemeColors.current
     val manager = JarvisApplication.instance.screenVisionManager
     val state by manager.uiState.collectAsState()
     var query by remember { mutableStateOf("") }
@@ -98,15 +96,23 @@ fun ScreenVisionScreen() {
     val isPaused = state.status == ScreenVisionStatus.PAUSED
     val isOpen = isRunning || isPaused
 
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = palette.accent,
+        uncheckedThumbColor = palette.textSecondary,
+        uncheckedTrackColor = palette.bgTertiary,
+        uncheckedBorderColor = palette.border
+    )
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .jarvisHudBackdrop(JarvisSlate950)
+            .jarvisHudBackdrop(palette.bgPrimary)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header
+        // Header matching Web ScreenVisionPage.tsx
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,20 +121,22 @@ fun ScreenVisionScreen() {
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(JarvisCyan)
+                                .background(palette.accent)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        text = "Vision d'écran",
-                        color = JarvisTextPrimary,
+                        text = "Analyse d'écran",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 Text(
                     text = "${statusLabel(state.status)} · ${state.config.mode.label} · ${if (state.config.allowRemoteAi) "Analyse en ligne autorisée" else "Mode local uniquement"}",
-                    color = JarvisTextSecondary,
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp
                 )
             }
@@ -141,16 +149,22 @@ fun ScreenVisionScreen() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                        .background(Color(0xFF451A03).copy(alpha = 0.45f))
+                        .border(1.dp, palette.warning.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .background(palette.warning.copy(alpha = 0.12f))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.WifiOff, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Default.WifiOff,
+                        contentDescription = null,
+                        tint = palette.warning,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Hors ligne : la lecture locale de l'écran reste active ; l'analyse en ligne est indisponible.",
-                        color = Color(0xFFFDE68A),
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 12.sp
                     )
                 }
@@ -165,40 +179,53 @@ fun ScreenVisionScreen() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                        .background(Color(0xFF450A0A).copy(alpha = 0.5f))
+                        .border(1.dp, palette.error.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .background(palette.error.copy(alpha = 0.12f))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = palette.error,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = alertText, color = Color(0xFFFECACA), fontSize = 12.sp)
+                    Text(
+                        text = alertText,
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
 
-        // 3 Operating Modes Selector
+        // 3 Operating Modes Selector matching Web ScreenVisionPage.tsx
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
-                    .background(JarvisSurfaceDark)
+                    .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                    .background(palette.surface)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ScreenVisionMode.entries.forEach { mode ->
                     val selected = state.config.mode == mode
-                    Button(
-                        onClick = { manager.setMode(mode) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selected) JarvisCyan.copy(alpha = 0.22f) else Color.Transparent,
-                            contentColor = if (selected) JarvisCyanLight else JarvisTextSecondary
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp, horizontal = 4.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) palette.accentSubtle else Color.Transparent)
+                            .then(
+                                if (selected) Modifier.border(1.dp, palette.accent, RoundedCornerShape(8.dp))
+                                else Modifier
+                            )
+                            .clickable { manager.setMode(mode) }
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = when (mode) {
@@ -206,8 +233,10 @@ fun ScreenVisionScreen() {
                                 ScreenVisionMode.CONTINUOUS -> "Continu"
                                 ScreenVisionMode.SMART -> "Intelligent"
                             },
+                            color = if (selected) palette.accent else palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -216,7 +245,7 @@ fun ScreenVisionScreen() {
             }
         }
 
-        // Primary Start / Pause / Stop Controls
+        // Primary Start / Capture / Pause / Stop Controls
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -232,21 +261,32 @@ fun ScreenVisionScreen() {
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan, contentColor = JarvisDarkBg),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Démarrer la capture", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "Démarrer la capture",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif
+                        )
                     }
                 } else {
                     Button(
                         onClick = { manager.analyzeCurrentScreen() },
                         enabled = !isPaused,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = JarvisCyan, contentColor = JarvisDarkBg),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        ),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                     ) {
                         Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -256,44 +296,58 @@ fun ScreenVisionScreen() {
                         onClick = { if (isPaused) manager.resumeSession() else manager.pauseSession() },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        border = BorderStroke(1.dp, palette.border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = palette.surface,
+                            contentColor = palette.text
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                     ) {
                         Icon(
                             if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                             contentDescription = null,
-                            tint = JarvisTextPrimary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isPaused) "Reprendre" else "Pause", color = JarvisTextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (isPaused) "Reprendre" else "Pause",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = { manager.stopSession() },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        border = BorderStroke(1.dp, palette.error.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = palette.error.copy(alpha = 0.1f),
+                            contentColor = palette.error
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp)
                     ) {
-                        Icon(Icons.Default.Stop, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Arrêter", color = Color(0xFFFECACA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Arrêter", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        // Live In-Memory Capture Preview (only when authorized and not blocked)
+        // Live In-Memory Capture Preview
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-                    .background(JarvisSurfaceDark)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .background(palette.surface)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -303,11 +357,17 @@ fun ScreenVisionScreen() {
                             .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Visibility, contentDescription = null, tint = JarvisCyan, modifier = Modifier.size(15.dp))
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(15.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = state.activeAppTitle.ifBlank { state.activePackage.ifBlank { "Aucune application observée" } },
-                            color = JarvisTextPrimary,
+                            text = state.activeAppTitle.ifBlank { state.activePackage.ifBlank { "Aucune surface observée" } },
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -317,16 +377,19 @@ fun ScreenVisionScreen() {
                     val meta = state.frameMetadata
                     Text(
                         text = if (meta.width > 0) "${meta.width}×${meta.height} · ${meta.orientation}" else "—",
-                        color = JarvisTextSecondary,
+                        color = palette.textSecondary,
+                        fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp
                     )
                 }
+
+                HorizontalDivider(color = palette.border)
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 10f)
-                        .background(Color(0xFF020617)),
+                        .background(palette.bgSecondary),
                     contentAlignment = Alignment.Center
                 ) {
                     val bmp = state.previewBitmap
@@ -345,18 +408,22 @@ fun ScreenVisionScreen() {
                                 isOpen && !state.config.showPreview -> "Aperçu désactivé (session active)"
                                 else -> "Aucun aperçu actif. Démarrez la capture pour analyser l'écran."
                             },
-                            color = JarvisTextSecondary,
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
                 }
 
+                HorizontalDivider(color = palette.border)
+
                 Text(
                     text = "Traitées : ${state.framesProcessed} · Ignorées : ${state.framesSkippedUnchanged} · Éléments UI : ${state.visibleElementsCount}",
-                    color = JarvisTextSecondary,
+                    color = palette.textSecondary,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                 )
             }
         }
@@ -374,11 +441,15 @@ fun ScreenVisionScreen() {
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("Poser une question sur l'écran…", fontSize = 12.sp) },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = JarvisCyan,
-                        unfocusedBorderColor = JarvisCyan.copy(alpha = 0.25f),
-                        focusedTextColor = JarvisTextPrimary,
-                        unfocusedTextColor = JarvisTextPrimary
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.inputBorder,
+                        focusedContainerColor = palette.inputBg,
+                        unfocusedContainerColor = palette.inputBg,
+                        focusedTextColor = palette.text,
+                        unfocusedTextColor = palette.text,
+                        cursorColor = palette.accent
                     )
                 )
                 IconButton(
@@ -389,10 +460,11 @@ fun ScreenVisionScreen() {
                         }
                     },
                     modifier = Modifier
+                        .size(48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(JarvisCyan)
+                        .background(palette.accent)
                 ) {
-                    Icon(Icons.Default.Send, contentDescription = "Analyser", tint = JarvisDarkBg)
+                    Icon(Icons.Default.Send, contentDescription = "Analyser", tint = palette.onAccent)
                 }
             }
         }
@@ -403,10 +475,10 @@ fun ScreenVisionScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, JarvisCyan.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
-                        .background(JarvisSurfaceDark)
-                        .padding(12.dp),
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -415,22 +487,50 @@ fun ScreenVisionScreen() {
                             AnalysisSource.BLOCKED_PRIVACY -> "Bloqué par confidentialité"
                             AnalysisSource.LOCAL_OFFLINE -> "Analyse locale (${analysis.ocrEngineUsed})"
                         },
-                        color = JarvisCyanLight,
+                        color = palette.accent,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Text(text = analysis.explanation, color = JarvisTextPrimary, fontSize = 13.sp)
+                    Text(
+                        text = analysis.explanation,
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp
+                    )
 
                     if (analysis.observedFacts.isNotEmpty()) {
-                        Text("Éléments observés", color = JarvisCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Éléments observés",
+                            color = palette.accent,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         analysis.observedFacts.forEach { fact ->
-                            Text("• $fact", color = JarvisTextSecondary, fontSize = 12.sp)
+                            Text(
+                                text = "• $fact",
+                                color = palette.textSecondary,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                     if (analysis.hypotheses.isNotEmpty()) {
-                        Text("Hypothèses", color = Color(0xFFFBBF24), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Hypothèses",
+                            color = palette.warning,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         analysis.hypotheses.forEach { hyp ->
-                            Text("• $hyp", color = JarvisTextSecondary, fontSize = 12.sp)
+                            Text(
+                                text = "• $hyp",
+                                color = palette.textSecondary,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
@@ -442,39 +542,71 @@ fun ScreenVisionScreen() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                    .background(JarvisSurfaceDark)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Autoriser l'analyse en ligne", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Désactivé par défaut (traitement local prioritaire).", color = JarvisTextSecondary, fontSize = 11.sp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Autoriser l'analyse en ligne",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Désactivé par défaut (traitement local prioritaire).",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp
+                        )
                     }
                     Switch(
                         checked = state.config.allowRemoteAi,
-                        onCheckedChange = { manager.updateConfig(state.config.copy(allowRemoteAi = it)) }
+                        onCheckedChange = { manager.updateConfig(state.config.copy(allowRemoteAi = it)) },
+                        colors = switchColors
                     )
                 }
-                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                HorizontalDivider(color = palette.borderSubtle)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Afficher l'aperçu en mémoire", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("Aucun enregistrement permanent sur disque.", color = JarvisTextSecondary, fontSize = 11.sp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "Afficher l'aperçu en mémoire",
+                            color = palette.text,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Aucun enregistrement permanent sur disque.",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.sp
+                        )
                     }
                     Switch(
                         checked = state.config.showPreview,
-                        onCheckedChange = { manager.updateConfig(state.config.copy(showPreview = it)) }
+                        onCheckedChange = { manager.updateConfig(state.config.copy(showPreview = it)) },
+                        colors = switchColors
                     )
                 }
             }
@@ -485,18 +617,24 @@ fun ScreenVisionScreen() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                    .background(JarvisSurfaceDark)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Autorisations Android", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Autorisations",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     TextButton(onClick = {
                         try {
                             val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
@@ -507,16 +645,26 @@ fun ScreenVisionScreen() {
                             actionFeedback = "Impossible d'ouvrir les paramètres : ${e.message}"
                         }
                     }) {
-                        Icon(Icons.Default.Settings, contentDescription = null, tint = JarvisCyan, modifier = Modifier.size(14.dp))
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Paramètres", color = JarvisCyan, fontSize = 12.sp)
+                        Text(
+                            text = "Paramètres Android",
+                            color = palette.accent,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.SansSerif
+                        )
                     }
                 }
                 PermissionRow("Capture d'écran", state.permissions.hasMediaProjectionConsent)
                 PermissionRow("Service d'accessibilité", state.permissions.isAccessibilityEnabled)
                 PermissionRow("Notifications persistantes", state.permissions.hasNotificationPermission)
                 if (!actionFeedback.isNullOrBlank()) {
-                    Text(actionFeedback!!, color = Color(0xFFFBBF24), fontSize = 11.sp)
+                    Text(actionFeedback!!, color = palette.warning, fontSize = 11.sp)
                 }
             }
         }
@@ -524,18 +672,36 @@ fun ScreenVisionScreen() {
         // Smart Vision Events
         if (state.smartEvents.isNotEmpty()) {
             item {
-                Text("Alertes d'écran", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "Alertes d'écran",
+                    color = palette.text,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             items(state.smartEvents.take(5), key = { it.id }) { evt ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(JarvisSurfaceDark)
-                        .padding(10.dp)
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                        .padding(12.dp)
                 ) {
-                    Text(evt.title, color = JarvisCyanLight, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text(evt.suggestion, color = JarvisTextSecondary, fontSize = 11.sp)
+                    Text(
+                        text = evt.title,
+                        color = palette.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                    Text(
+                        text = evt.suggestion,
+                        color = palette.textSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.SansSerif
+                    )
                 }
             }
         }
@@ -548,9 +714,15 @@ fun ScreenVisionScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Historique (${state.history.size})", color = JarvisTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Historique (${state.history.size})",
+                        color = palette.text,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     TextButton(onClick = { manager.clearHistory() }) {
-                        Text("Effacer", color = Color(0xFFF87171), fontSize = 12.sp)
+                        Text("Effacer", color = palette.error, fontSize = 12.sp)
                     }
                 }
             }
@@ -559,12 +731,25 @@ fun ScreenVisionScreen() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(JarvisSurfaceDark)
-                        .padding(10.dp)
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                        .padding(12.dp)
                 ) {
-                    Text("${rec.appTitle} · ${rec.mode.label}", color = JarvisTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "${rec.appTitle} · ${rec.mode.label}",
+                        color = palette.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.SansSerif
+                    )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(rec.explanation, color = JarvisTextSecondary, fontSize = 11.sp, maxLines = 3)
+                    Text(
+                        text = rec.explanation,
+                        color = palette.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 3,
+                        fontFamily = FontFamily.SansSerif
+                    )
                 }
             }
         }
@@ -575,17 +760,24 @@ fun ScreenVisionScreen() {
 
 @Composable
 private fun PermissionRow(label: String, granted: Boolean) {
+    val palette = OpenJarvisThemeColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, color = JarvisTextSecondary, fontSize = 12.sp)
+        Text(
+            text = label,
+            color = palette.textSecondary,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.SansSerif
+        )
         Text(
             text = if (granted) "Actif" else "Requis",
-            color = if (granted) JarvisGreen else Color(0xFF94A3B8),
+            color = if (granted) palette.success else palette.textTertiary,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.SansSerif
         )
     }
 }

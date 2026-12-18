@@ -283,11 +283,13 @@ export function AndroidHubPage() {
     setIsCheckingUpdate(true);
     AndroidBridge.vibrate('light');
     try {
-      const res = await apiFetch('/api/android/system-update/check');
+      const res = await apiFetch('/api/android/system-update/check?refresh=1');
       if (res.ok) {
         const data = await res.json();
         setSystemUpdate(data);
         toast.success('Vérification des mises à jour Android terminée.');
+      } else {
+        toast.error('Impossible de vérifier les mises à jour Android.');
       }
     } catch {
       toast.error('Erreur lors de la vérification de mise à jour');
@@ -296,19 +298,23 @@ export function AndroidHubPage() {
     }
   };
 
-  const handleApplyUpdate = async () => {
+  const handleApplyUpdate = async (target: 'companion_apk' | 'os_settings' = 'companion_apk') => {
     setIsApplyingUpdate(true);
     AndroidBridge.vibrate('medium');
     try {
-      const res = await apiFetch('/api/android/system-update/apply', { method: 'POST' });
+      const res = await apiFetch('/api/android/system-update/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        toast.success(data.message || 'Mise à jour système envoyée au téléphone.');
+        toast.success(data.message || 'Demande transmise au terminal Android.');
       } else {
-        toast.error(data.message || data.error || 'Aucun téléphone Android appairé pour installer la mise à jour.');
+        toast.error(data.message || data.error || 'Mise à jour impossible pour le moment.');
       }
     } catch {
-      toast.error('Erreur lors de la mise à jour');
+      toast.error('Erreur lors de la demande de mise à jour');
     } finally {
       setIsApplyingUpdate(false);
     }
@@ -945,10 +951,10 @@ export function AndroidHubPage() {
                 <div>
                   <h3 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
                     <DownloadCloud className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
-                    Gestionnaire de mises à jour système Android
+                    Vérification des mises à jour Android &amp; Compagnon
                   </h3>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
-                    Vérification autonome des dépôts OTA, des patchs de sécurité et du firmware de l'appareil.
+                    Contrôle distinct de l'APK compagnon (manifest distant signé SHA-256) et de l'état réel de l'OS Android.
                   </p>
                 </div>
                 <button
@@ -974,10 +980,13 @@ export function AndroidHubPage() {
                       style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
                     >
                       <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-                        Version système actuelle
+                        Terminal &amp; Application Compagnon installée
                       </span>
                       <p className="font-semibold" style={{ color: 'var(--color-text)' }}>
                         {systemUpdate.currentVersion}
+                      </p>
+                      <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                        Correctif sécurité OS : {systemUpdate.operatingSystem?.securityPatchLevel || systemUpdate.securityPatch}
                       </p>
                     </div>
                     <div
@@ -985,10 +994,17 @@ export function AndroidHubPage() {
                       style={{ backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
                     >
                       <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-                        Dernière version OTA détectée
+                        Dernière release compagnon distante
                       </span>
                       <p className="font-semibold" style={{ color: 'var(--color-accent)' }}>
                         {systemUpdate.latestVersion}
+                      </p>
+                      <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                        {systemUpdate.companionApp?.integrityVerified
+                          ? `Signature & SHA-256 vérifiés${systemUpdate.downloadSizeMb != null ? ` (${systemUpdate.downloadSizeMb} Mo)` : ''}`
+                          : systemUpdate.remoteSourceConfigured === false
+                            ? 'Source distante non configurée'
+                            : 'Intégrité distante non vérifiée'}
                       </p>
                     </div>
                   </div>
@@ -1000,23 +1016,44 @@ export function AndroidHubPage() {
                       border: '1px solid var(--color-border)',
                     }}
                   >
-                    <div className="text-xs space-y-0.5">
+                    <div className="text-xs space-y-1">
                       <span className="font-semibold" style={{ color: 'var(--color-accent)' }}>
                         {systemUpdate.statusText}
                       </span>
+                      {systemUpdate.companionApp?.releaseNotes && (
+                        <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                          Notes de version : {systemUpdate.companionApp.releaseNotes}
+                        </p>
+                      )}
                       <p className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
-                        Taille du paquet : {systemUpdate.downloadSizeMb} Mo (Correctif : {systemUpdate.securityPatch})
+                        OS Android : {systemUpdate.operatingSystem?.note || 'Géré exclusivement via les paramètres système Android.'}
                       </p>
                     </div>
-                    <button
-                      onClick={handleApplyUpdate}
-                      disabled={isApplyingUpdate}
-                      className="px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                      style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
-                    >
-                      <DownloadCloud className="w-4 h-4" />
-                      {isApplyingUpdate ? 'Installation en cours...' : "Lancer l'installation"}
-                    </button>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      {systemUpdate.isUpdateAvailable && (
+                        <button
+                          onClick={() => handleApplyUpdate('companion_apk')}
+                          disabled={isApplyingUpdate}
+                          className="px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
+                        >
+                          <DownloadCloud className="w-4 h-4" />
+                          {isApplyingUpdate ? 'Envoi...' : 'Mettre à jour l’APK'}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleApplyUpdate('os_settings')}
+                        disabled={isApplyingUpdate || !systemUpdate.deviceConnected}
+                        className="px-4 py-2 rounded-lg text-xs font-medium transition-opacity hover:opacity-90 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        style={{
+                          backgroundColor: 'var(--color-bg-secondary)',
+                          border: '1px solid var(--color-border)',
+                          color: 'var(--color-text)',
+                        }}
+                      >
+                        Paramètres MAJ OS
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

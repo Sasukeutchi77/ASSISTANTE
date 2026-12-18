@@ -623,16 +623,16 @@ export class AndroidApi {
   }
 
   /**
-   * 12. Check System Update
+   * 12. Check Companion APK & OS Update Status
    */
   public async checkSystemUpdate(): Promise<AndroidApiExecutionResult> {
-    const update = await AndroidBridge.checkSystemUpdate();
+    const update = await AndroidBridge.checkSystemUpdate(true);
     const ok = !update.error;
     return {
       success: ok,
       intentType: 'SYSTEM_UPDATE_CHECK',
       tier: 'READ',
-      methodUsed: 'SystemUpdateManager',
+      methodUsed: 'AndroidUpdateVerifier',
       actionSummary: update.statusText,
       spokenMessage: ok
         ? `${update.currentVersion}. ${update.statusText}`
@@ -640,8 +640,8 @@ export class AndroidApi {
       data: update,
       ...(ok ? {} : {
         error: {
-          code: 'OTA_CHECK_ERROR',
-          message: update.error || 'OTA check failed',
+          code: 'UPDATE_VERIFICATION_ERROR',
+          message: update.error || 'Update check failed',
           recoverable: true,
         },
       }),
@@ -649,24 +649,25 @@ export class AndroidApi {
   }
 
   /**
-   * 13. SENSITIVE: Apply System Update
+   * 13. SENSITIVE: Trigger verified Companion APK update or open OS System Update Settings
    */
-  public async applySystemUpdate(): Promise<AndroidApiExecutionResult> {
-    const res = await AndroidBridge.launchSystemUpdateInstaller();
+  public async applySystemUpdate(target: 'companion_apk' | 'os_settings' = 'companion_apk'): Promise<AndroidApiExecutionResult> {
+    const res = await AndroidBridge.launchSystemUpdateInstaller(target);
     return {
       success: res.success,
       intentType: 'SYSTEM_UPDATE_APPLY',
       tier: 'SENSITIVE_ACTION',
-      methodUsed: 'RecoverySystem.installPackage',
+      methodUsed: target === 'os_settings' ? 'Settings.ACTION_SYSTEM_UPDATE_SETTINGS' : 'PackageInstaller.VerifiedApk',
       actionSummary: res.message,
       spokenMessage: res.message,
       data: {
         deviceConnected: res.deviceConnected,
         executionStatus: res.executionStatus,
+        status: res.status,
       },
       ...(res.success ? {} : {
         error: {
-          code: 'OTA_DEVICE_OFFLINE',
+          code: res.deviceConnected ? 'UPDATE_BLOCKED_OR_UNAVAILABLE' : 'ANDROID_DEVICE_OFFLINE',
           message: res.message,
           recoverable: true,
         },
