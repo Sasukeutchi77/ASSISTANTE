@@ -272,14 +272,14 @@ jobs:
     steps:
       - name: Download verified Debug APK
         if: needs.build-debug.result == 'success' && needs.build-debug.outputs.verified == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: OpenJarvis-Android-APK-debug
           path: publish-apks
 
       - name: Download verified production-signed Release APK
         if: needs.build-release.result == 'success' && needs.build-release.outputs.verified == 'true' && needs.build-release.outputs.production_signed == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: OpenJarvis-Android-APK-release
           path: publish-apks
