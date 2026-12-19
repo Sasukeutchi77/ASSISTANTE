@@ -1,13 +1,8 @@
 /**
  * AI ENGINE (JARVIS Intelligence & Agent Coordinator)
  * 
- * Unified AI reasoning gateway integrating:
- * - Groq (LPU Ultra-fast response)
- * - Google Gemini (Multimodal reasoning, 1M+ context, Vision)
- * - Anthropic Claude (Complex coding, architecture)
- * - OpenRouter (Aggregator)
- * - OpenAI (GPT-4o)
- * - Local on-device fallback
+ * Unified AI reasoning gateway powered exclusively by xAI Grok (grok-4.7)
+ * for cloud inference, with local deterministic core fallback.
  */
 
 import { IAIEngine } from './types.js';
@@ -81,11 +76,6 @@ export class AIEngine implements IAIEngine {
     const env = typeof process !== 'undefined' && process.env ? process.env : {};
     const knownProviders = [
       { id: 'grok', name: 'xAI Grok', available: Boolean(env.XAI_API_KEY || env.GROK_API_KEY) },
-      { id: 'groq', name: 'Groq LPU', available: Boolean(env.GROQ_API_KEY) },
-      { id: 'gemini', name: 'Google Gemini', available: Boolean(env.GEMINI_API_KEY) },
-      { id: 'anthropic', name: 'Anthropic Claude', available: Boolean(env.ANTHROPIC_API_KEY) },
-      { id: 'openrouter', name: 'OpenRouter Aggregator', available: Boolean(env.OPENROUTER_API_KEY) },
-      { id: 'openai', name: 'OpenAI GPT-4o', available: Boolean(env.OPENAI_API_KEY) },
       { id: 'local', name: 'JARVIS Local Core', available: true },
     ];
     return knownProviders;

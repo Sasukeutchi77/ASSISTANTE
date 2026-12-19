@@ -1,29 +1,19 @@
 /**
- * JARVIS Centralized AI Provider Router
- * 
- * Unified, multi-provider, resilient LLM router with automatic cascading fallback.
- * Routes seamlessly across:
- * 1. Groq (LPU ultra-fast inference)
- * 2. Google Gemini (Multimodal reasoning, 1M+ context, vision)
- * 3. Anthropic Claude (Deep complex reasoning, structured analysis, code synthesis)
- * 4. OpenRouter (Multi-model aggregator)
- * 5. OpenAI (GPT-4o)
- * 6. Local on-device core fallback
- * 
- * All providers implement the unified AIProvider interface.
- * Security: API keys NEVER touch the client or Android frontends.
+ * JARVIS Centralized AI Provider Router (Grok-Only Cloud Architecture)
+ *
+ * Routes cloud AI inference exclusively through xAI Grok (default: grok-4.7,
+ * XAI_API_KEY strictly server-side), with optional private LAN server support
+ * (Ollama / vLLM / OpenJarvis LAN) and deterministic local core fallback.
+ *
+ * Security: API keys NEVER touch the browser or Android clients.
  */
 
 import { AIProvider, ChatMessage } from './services/provider-interface.js';
-import { grokProvider } from './services/grok-provider.js';
-import { groqProvider } from './services/groq-provider.js';
-import { geminiProvider } from './services/gemini-provider.js';
-import { anthropicProvider } from './services/anthropic-provider.js';
-import { openRouterProvider, openAiProvider } from './services/openrouter-provider.js';
+import { grokProvider, DEFAULT_GROK_PRIMARY_MODEL } from './services/grok-provider.js';
 import { lanProvider } from './services/lan-provider.js';
 import { redactSecrets } from './services/security-redactor.js';
 
-export type AIProviderId = 'grok' | 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'lan' | 'local';
+export type AIProviderId = 'grok' | 'lan' | 'local';
 export type RouterExecutionMode = 'hybrid' | 'cloud_only' | 'lan_only' | 'local_only';
 
 export interface AIProviderConfig {
@@ -62,44 +52,33 @@ export interface RouterHealthStatus {
   >;
 }
 
-// Registry of all AIProvider instances
+const VALID_PROVIDER_IDS: ReadonlySet<AIProviderId> = new Set(['grok', 'lan', 'local']);
+
+// Registry of active AIProvider instances (exclusively xAI Grok for cloud + optional private LAN)
 const providerRegistry: Record<string, AIProvider> = {
   grok: grokProvider,
-  groq: groqProvider,
-  gemini: geminiProvider,
-  anthropic: anthropicProvider,
-  openrouter: openRouterProvider,
-  openai: openAiProvider,
   lan: lanProvider,
 };
 
 const safeEnv: Record<string, string | undefined> =
   typeof process !== 'undefined' && process.env ? process.env : {};
 
-// In-memory runtime configuration that can be updated via API or env vars
-const defaultPrimaryProvider: AIProviderId =
-  (safeEnv.AI_PROVIDER as AIProviderId) ||
-  (safeEnv.XAI_API_KEY || safeEnv.GROK_API_KEY ? 'grok' :
-   safeEnv.OPENROUTER_API_KEY ? 'openrouter' :
-   safeEnv.GROQ_API_KEY ? 'groq' :
-   safeEnv.GEMINI_API_KEY ? 'gemini' :
-   safeEnv.ANTHROPIC_API_KEY ? 'anthropic' :
-   safeEnv.OPENAI_API_KEY ? 'openai' : 'grok');
+function normalizeProviderId(raw: unknown, fallback: AIProviderId): AIProviderId {
+  if (typeof raw === 'string' && VALID_PROVIDER_IDS.has(raw as AIProviderId)) {
+    return raw as AIProviderId;
+  }
+  return fallback;
+}
 
 let runtimeConfig: AIProviderConfig = {
-  primaryProvider: defaultPrimaryProvider,
-  secondaryProvider: (safeEnv.AI_SECONDARY_PROVIDER as AIProviderId) || 'gemini',
-  fallbackProvider: (safeEnv.AI_FALLBACK_PROVIDER as AIProviderId) || 'local',
-  timeoutMs: parseInt(safeEnv.AI_TIMEOUT_MS || '20000', 10),
-  maxRetries: parseInt(safeEnv.AI_MAX_RETRIES || '2', 10),
+  primaryProvider: 'grok',
+  secondaryProvider: normalizeProviderId(safeEnv.AI_SECONDARY_PROVIDER, 'lan'),
+  fallbackProvider: normalizeProviderId(safeEnv.AI_FALLBACK_PROVIDER, 'local'),
+  timeoutMs: parseInt(safeEnv.AI_TIMEOUT_MS || safeEnv.GROK_TIMEOUT_MS || '20000', 10) || 20000,
+  maxRetries: parseInt(safeEnv.AI_MAX_RETRIES || '2', 10) || 2,
   temperature: 0.7,
   preferredModels: {
-    grok: safeEnv.GROK_MODEL || safeEnv.XAI_MODEL || 'grok-4.7',
-    openrouter: safeEnv.OPENROUTER_MODEL || 'anthropic/claude-3.5-sonnet',
-    groq: safeEnv.GROQ_MODEL || 'llama-3.3-70b-versatile',
-    gemini: safeEnv.GEMINI_MODEL || 'gemini-2.5-flash',
-    anthropic: safeEnv.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219',
-    openai: safeEnv.OPENAI_MODEL || 'gpt-4o',
+    grok: safeEnv.GROK_MODEL || safeEnv.XAI_MODEL || DEFAULT_GROK_PRIMARY_MODEL,
     lan: safeEnv.LAN_LLM_MODEL || safeEnv.OPENJARVIS_LAN_MODEL || 'qwen2.5:7b',
     local: 'jarvis-ondevice-core',
   },
@@ -127,52 +106,7 @@ export class JarvisAiRouter {
           supportsVision: grokProvider.supportsVision(),
           defaultModel: runtimeConfig.preferredModels?.grok || grokProvider.getDefaultModel(),
           supportedModels: grokProvider.getSupportedModels(),
-          description: 'xAI Grok Responses API (grok-4.7 · Raisonnement & Vision)',
-        },
-        groq: {
-          name: groqProvider.name,
-          configured: groqProvider.isConfigured(),
-          available: groqProvider.isConfigured(),
-          supportsVision: groqProvider.supportsVision(),
-          defaultModel: runtimeConfig.preferredModels?.groq || groqProvider.getDefaultModel(),
-          supportedModels: groqProvider.getSupportedModels(),
-          description: 'Groq LPU ultra-low latency inference (~500 tokens/sec)',
-        },
-        gemini: {
-          name: geminiProvider.name,
-          configured: geminiProvider.isConfigured(),
-          available: geminiProvider.isConfigured(),
-          supportsVision: geminiProvider.supportsVision(),
-          defaultModel: runtimeConfig.preferredModels?.gemini || geminiProvider.getDefaultModel(),
-          supportedModels: geminiProvider.getSupportedModels(),
-          description: 'Google Gemini 4 Hydrogen / 2.5 Pro (Multimodal 1M+ Context & Vision)',
-        },
-        anthropic: {
-          name: anthropicProvider.name,
-          configured: anthropicProvider.isConfigured(),
-          available: anthropicProvider.isConfigured(),
-          supportsVision: anthropicProvider.supportsVision(),
-          defaultModel: runtimeConfig.preferredModels?.anthropic || anthropicProvider.getDefaultModel(),
-          supportedModels: anthropicProvider.getSupportedModels(),
-          description: 'Anthropic Claude 3.7 / 3.5 Sonnet (Deep Structured Reasoning & Vision)',
-        },
-        openrouter: {
-          name: openRouterProvider.name,
-          configured: openRouterProvider.isConfigured(),
-          available: openRouterProvider.isConfigured(),
-          supportsVision: openRouterProvider.supportsVision(),
-          defaultModel: runtimeConfig.preferredModels?.openrouter || openRouterProvider.getDefaultModel(),
-          supportedModels: openRouterProvider.getSupportedModels(),
-          description: 'OpenRouter Unified Multi-Model Gateway',
-        },
-        openai: {
-          name: openAiProvider.name,
-          configured: openAiProvider.isConfigured(),
-          available: openAiProvider.isConfigured(),
-          supportsVision: openAiProvider.supportsVision(),
-          defaultModel: runtimeConfig.preferredModels?.openai || openAiProvider.getDefaultModel(),
-          supportedModels: openAiProvider.getSupportedModels(),
-          description: 'OpenAI GPT-4o & GPT-4o Mini',
+          description: 'xAI Grok Responses API (grok-4.7 · Moteur cloud exclusif)',
         },
         lan: {
           name: lanProvider.name,
@@ -181,7 +115,7 @@ export class JarvisAiRouter {
           supportsVision: lanProvider.supportsVision(),
           defaultModel: runtimeConfig.preferredModels?.lan || lanProvider.getDefaultModel(),
           supportedModels: lanProvider.getSupportedModels(),
-          description: 'Serveur IA Réseau Local (LAN / Ollama / OpenJarvis)',
+          description: 'Serveur IA Réseau Local optionnel (LAN / Ollama / OpenJarvis)',
         },
         local: {
           name: 'Moteur JARVIS On-Device',
@@ -207,28 +141,47 @@ export class JarvisAiRouter {
   }
 
   /**
-   * Update router configuration dynamically from API
+   * Update router configuration dynamically from API (restricting providers to grok / lan / local)
    */
   public static updateConfig(partial: Partial<AIProviderConfig>): AIProviderConfig {
+    const sanitizedPreferred: Partial<Record<AIProviderId, string>> = {
+      ...runtimeConfig.preferredModels,
+    };
+    if (partial.preferredModels) {
+      for (const [k, v] of Object.entries(partial.preferredModels)) {
+        if (VALID_PROVIDER_IDS.has(k as AIProviderId) && typeof v === 'string' && v.trim()) {
+          sanitizedPreferred[k as AIProviderId] = v.trim();
+        }
+      }
+    }
+
     runtimeConfig = {
       ...runtimeConfig,
-      ...partial,
-      preferredModels: {
-        ...runtimeConfig.preferredModels,
-        ...(partial.preferredModels || {}),
-      },
+      primaryProvider: normalizeProviderId(partial.primaryProvider, runtimeConfig.primaryProvider),
+      secondaryProvider: normalizeProviderId(partial.secondaryProvider, runtimeConfig.secondaryProvider),
+      fallbackProvider: normalizeProviderId(partial.fallbackProvider, runtimeConfig.fallbackProvider),
+      timeoutMs:
+        typeof partial.timeoutMs === 'number' && Number.isFinite(partial.timeoutMs) && partial.timeoutMs >= 1000
+          ? Math.min(partial.timeoutMs, 120000)
+          : runtimeConfig.timeoutMs,
+      maxRetries:
+        typeof partial.maxRetries === 'number' && Number.isFinite(partial.maxRetries) && partial.maxRetries >= 0
+          ? Math.min(Math.floor(partial.maxRetries), 5)
+          : runtimeConfig.maxRetries,
+      temperature:
+        typeof partial.temperature === 'number' && Number.isFinite(partial.temperature)
+          ? Math.min(Math.max(partial.temperature, 0), 2)
+          : runtimeConfig.temperature,
+      preferredModels: sanitizedPreferred,
     };
     return { ...runtimeConfig };
   }
 
   /**
-   * Builds the cascading provider chain based on:
-   * 1. Multimodal / Vision requirement (prioritizes Gemini, Anthropic, OpenAI if images attached)
-   * 2. Explicit model requested prefix
-   * 3. Configured priority order (primary -> secondary -> fallback -> others)
+   * Builds the provider chain strictly using xAI Grok for cloud and optional LAN in hybrid/lan_only modes.
    */
   private static buildProviderChain(
-    requestedModel?: string,
+    _requestedModel?: string,
     requiresVision = false,
     executionMode: RouterExecutionMode = 'hybrid',
     excludeProviders?: string[],
@@ -241,62 +194,18 @@ export class JarvisAiRouter {
     }
 
     const excluded = new Set(excludeProviders || []);
-    const chain: AIProviderId[] = [];
+    const chain: AIProviderId[] = ['grok'];
 
-    // If explicit model requested
-    if (requestedModel) {
-      const m = requestedModel.toLowerCase();
-      if (m.includes('grok') || m.includes('xai') || m.includes('x-ai')) {
-        chain.push('grok');
-      } else if (m.includes('groq') || m.includes('llama') || m.includes('mixtral') || m.includes('gemma')) {
-        chain.push('groq');
-      } else if (m.includes('gemini') || m.includes('google')) {
-        chain.push('gemini');
-      } else if (m.includes('claude') || m.includes('anthropic')) {
-        chain.push('anthropic');
-      } else if (m.includes('openrouter')) {
-        chain.push('openrouter');
-      } else if (m.includes('gpt-') || m.includes('openai')) {
-        chain.push('openai');
-      }
-    }
-
-    // If vision is required, prioritize Grok Vision & multimodal engines
-    if (requiresVision) {
-      if (!chain.includes('grok')) chain.push('grok');
-      if (!chain.includes('gemini')) chain.push('gemini');
-      if (!chain.includes('anthropic')) chain.push('anthropic');
-      if (!chain.includes('openai')) chain.push('openai');
-      if (!chain.includes('openrouter')) chain.push('openrouter');
-    }
-
-    // Priority order: 1. Grok -> 2. Secondary Cloud Providers -> 3. LAN server (in hybrid mode)
-    const orderedDefaults: AIProviderId[] = [
-      runtimeConfig.primaryProvider,
-      runtimeConfig.secondaryProvider,
-      runtimeConfig.fallbackProvider,
-      'grok',
-      'gemini',
-      'anthropic',
-      'openrouter',
-      'openai',
-      'groq',
-      ...(executionMode === 'hybrid' ? (['lan'] as AIProviderId[]) : []),
-    ];
-
-    for (const p of orderedDefaults) {
-      if (p === 'local') continue;
-      if (executionMode === 'cloud_only' && p === 'lan') continue;
-      if (!chain.includes(p)) {
-        chain.push(p);
-      }
+    // Only allow private LAN server in hybrid mode when vision is not strictly required
+    if (executionMode === 'hybrid' && !requiresVision) {
+      chain.push('lan');
     }
 
     return chain.filter((p) => !excluded.has(p));
   }
 
   /**
-   * Executes completion with automatic cascading fallback across providers.
+   * Executes completion through xAI Grok (and optional private LAN in hybrid mode).
    */
   public static async executeStream(
     params: {
@@ -315,7 +224,6 @@ export class JarvisAiRouter {
   ): Promise<{ providerUsed: AIProviderId; modelUsed: string; attempts: ProviderExecutionResult[] }> {
     const attempts: ProviderExecutionResult[] = [];
 
-    // Check if any message contains image attachments
     const hasImages = params.messages.some((m) => m.images && m.images.length > 0);
     const executionMode: RouterExecutionMode = params.executionMode || 'hybrid';
     const candidateProviders = this.buildProviderChain(
@@ -332,7 +240,6 @@ export class JarvisAiRouter {
     let lastFailedProviderId: string | null = null;
     let lastFailureReason = '';
 
-    // Try each provider in sequence (never twice -> loop safe)
     for (const providerId of candidateProviders) {
       if (providerId === 'local' || triedProviders.has(providerId)) continue;
       triedProviders.add(providerId);
@@ -342,9 +249,7 @@ export class JarvisAiRouter {
         continue;
       }
 
-      // If request has images and provider doesn't support vision, skip to next
       if (hasImages && !provider.supportsVision()) {
-        console.log(`[JarvisAiRouter] Skipping ${providerId} (requires multimodal vision support)`);
         continue;
       }
 
@@ -374,7 +279,7 @@ export class JarvisAiRouter {
       };
 
       try {
-        console.log(`[JarvisAiRouter] Cascading try -> Provider: ${provider.name} (${providerId}), Model: ${model}`);
+        console.log(`[JarvisAiRouter] Try -> Provider: ${provider.name} (${providerId}), Model: ${model}`);
 
         const streamRes = await provider.stream({
           messages: params.messages,
@@ -407,7 +312,7 @@ export class JarvisAiRouter {
         const errMsg = redactSecrets(err?.message || String(err));
         const errorCode = typeof err?.code === 'string' ? err.code : undefined;
         const statusCode = typeof err?.statusCode === 'number' ? err.statusCode : undefined;
-        console.warn(`[JarvisAiRouter] Provider ${providerId} failed in ${latencyMs}ms: ${errMsg}. Triggering fallback...`);
+        console.warn(`[JarvisAiRouter] Provider ${providerId} failed in ${latencyMs}ms: ${errMsg}.`);
 
         attempts.push({
           provider: providerId,
@@ -435,20 +340,19 @@ export class JarvisAiRouter {
               attempts.map((a) => `${a.provider}: ${a.error || 'unavailable'}`).join(' | ') ||
                 (executionMode === 'lan_only'
                   ? 'Serveur IA réseau local (LAN) non configuré ou inaccessible.'
-                  : 'Aucun fournisseur IA conversationnel disponible.'),
+                  : 'xAI Grok est indisponible ou non configuré (XAI_API_KEY).'),
             );
       (errToThrow as any).attempts = attempts;
       throw errToThrow;
     }
 
-    // Honest explicit offline notice when no conversational LLM succeeded
-    console.log('[JarvisAiRouter] All conversational providers exhausted or offline.');
+    console.log('[JarvisAiRouter] Grok cloud engine unavailable or offline.');
     const fallbackText =
       executionMode === 'local_only'
         ? "Le mode local uniquement est activé : aucun moteur conversationnel embarqué n'est installé sur cet appareil. Les commandes Android, rappels et mémoire locale restent fonctionnels."
         : executionMode === 'lan_only'
           ? 'Le serveur IA réseau local (LAN) est indisponible ou non configuré. Vérifiez son adresse et son état de service.'
-          : "Aucun fournisseur IA conversationnel n'est actuellement disponible ou joignable. Les commandes locales, la mémoire et les contrôles de sécurité restent opérationnels.";
+          : "Le moteur xAI Grok n'est actuellement pas disponible ou joignable. Les commandes locales, la mémoire et les contrôles de sécurité restent opérationnels.";
 
     params.onChunk(fallbackText);
 

@@ -23,9 +23,16 @@ import kotlin.coroutines.resume
  */
 class ScreenOCRProcessor {
 
+    private enum class MlKitStatus {
+        SUCCESS,
+        UNAVAILABLE,
+        FAILED
+    }
+
     private data class MlKitExtraction(
-        val text: String,
-        val regions: List<OcrTextRegion>
+        val status: MlKitStatus,
+        val text: String = "",
+        val regions: List<OcrTextRegion> = emptyList()
     )
 
     private data class CachedMlKitBridge(
@@ -55,8 +62,11 @@ class ScreenOCRProcessor {
     ): OcrExtractionResult = withContext(Dispatchers.Default) {
         val mlKitResult = if (bitmap != null && !bitmap.isRecycled && !mlKitUnavailable) {
             runMlKitCachedIfAvailable(bitmap)
+        } else if (bitmap != null && !bitmap.isRecycled && mlKitUnavailable) {
+            MlKitExtraction(status = MlKitStatus.UNAVAILABLE)
         } else null
-        val mlKitText = mlKitResult?.text
+        val mlKitText = if (mlKitResult?.status == MlKitStatus.SUCCESS) mlKitResult.text else null
+        val mlKitFailed = mlKitResult?.status == MlKitStatus.FAILED
         val mergedLines = LinkedHashSet<String>()
         val seenNormalized = HashSet<String>()
 
@@ -78,6 +88,8 @@ class ScreenOCRProcessor {
         }
 
         val engine = when {
+            mlKitFailed && accessibilityText.isNotBlank() -> "mlkit_failed+accessibility"
+            mlKitFailed -> "mlkit_failed"
             mlKitText != null && accessibilityText.isNotBlank() -> "mlkit_on_device+accessibility"
             mlKitText != null -> "mlkit_on_device"
             accessibilityText.isNotBlank() -> "accessibility_text_only"
@@ -170,18 +182,25 @@ class ScreenOCRProcessor {
         }
     }
 
-    private suspend fun runMlKitCachedIfAvailable(bitmap: Bitmap): MlKitExtraction? {
-        val b = getOrInitBridge() ?: return null
+    private suspend fun runMlKitCachedIfAvailable(bitmap: Bitmap): MlKitExtraction {
+        if (mlKitUnavailable) return MlKitExtraction(status = MlKitStatus.UNAVAILABLE)
+        val b = getOrInitBridge()
+            ?: return MlKitExtraction(
+                status = if (mlKitUnavailable) MlKitStatus.UNAVAILABLE else MlKitStatus.FAILED
+            )
         return try {
-            val inputImage = b.fromBitmapMethod.invoke(null, bitmap, 0) ?: return null
-            val task = b.processMethod.invoke(b.client, inputImage) ?: return null
-            val textResult = awaitGmsTask(task, b) ?: return null
+            val inputImage = b.fromBitmapMethod.invoke(null, bitmap, 0)
+                ?: return MlKitExtraction(status = MlKitStatus.FAILED)
+            val task = b.processMethod.invoke(b.client, inputImage)
+                ?: return MlKitExtraction(status = MlKitStatus.FAILED)
+            val textResult = awaitGmsTask(task, b)
+                ?: return MlKitExtraction(status = MlKitStatus.FAILED)
             val fullText = (b.getTextMethod.invoke(textResult) as? String).orEmpty()
             val regions = extractMlKitRegions(textResult, b.getTextBlocksMethod)
-            MlKitExtraction(text = fullText, regions = regions)
+            MlKitExtraction(status = MlKitStatus.SUCCESS, text = fullText, regions = regions)
         } catch (e: Exception) {
             JarvisLogger.w("ScreenOCR", "On-device ML Kit OCR frame error: ${e.javaClass.simpleName}")
-            null
+            MlKitExtraction(status = MlKitStatus.FAILED)
         }
     }
 

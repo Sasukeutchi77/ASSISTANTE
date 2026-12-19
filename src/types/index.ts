@@ -302,7 +302,7 @@ export interface MorningBriefingData {
 export interface VoiceSettings {
   speechEnabled: boolean;
   ttsEnabled: boolean;
-  ttsProvider?: 'gemini' | 'browser';
+  ttsProvider?: 'browser';
   voicePersona: VoicePersona;
   voiceLanguage: string;
   voiceRate: number;
@@ -906,7 +906,7 @@ export interface VoiceAgentConfig {
   vadSensitivity: number;
   voiceLanguage: string;
   voicePersona: VoicePersona;
-  ttsProvider: 'deepgram' | 'gemini' | 'browser';
+  ttsProvider: 'deepgram' | 'browser';
 }
 
 export interface VoiceAgentTelemetry {

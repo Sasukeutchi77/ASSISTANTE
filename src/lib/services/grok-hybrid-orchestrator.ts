@@ -1294,7 +1294,7 @@ export class GrokHybridOrchestrator {
 
     try {
       for (let round = 0; round < MAX_TOOL_ORCHESTRATION_ROUNDS; round++) {
-        const shouldStreamThisRound = Boolean(options.onTextDelta) && (!tools || round === MAX_TOOL_ORCHESTRATION_ROUNDS - 1);
+        const shouldStreamThisRound = Boolean(options.onTextDelta);
         grokApiCalls++;
 
         const response = await grokProvider.createResponse({
@@ -1391,7 +1391,7 @@ export class GrokHybridOrchestrator {
       const midStreamOccurred = priorPartial.length > 0;
       const fallbackAttempts: string[] = [];
 
-      // Multi-tier conversational fallback: Secondary Cloud -> LAN (if hybrid) -> Explicit offline
+      // Optional private fallback: LAN (if hybrid mode & configured) -> Explicit offline notice
       if (options.allowFallbackRouter) {
         try {
           const routerRes = await JarvisAiRouter.executeText({

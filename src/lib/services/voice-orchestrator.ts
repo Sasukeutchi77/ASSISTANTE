@@ -2,7 +2,7 @@
  * JARVIS Unified Voice Orchestrator
  * 
  * Orchestrates multi-tier voice pipeline:
- * Micro Android -> Audio Capture -> Voice Service -> Deepgram STT (Fallback to Local/Web) -> JARVIS AI -> Deepgram TTS (Fallback to Gemini TTS / Android TTS) -> Audio Android
+ * Micro Android -> Audio Capture -> Voice Service -> Deepgram STT (Fallback to Local/Web) -> JARVIS AI -> Deepgram TTS (Fallback to Android TTS) -> Audio Android
  * 
  * Includes:
  * - VAD & Speech Interruption (Barge-in)
@@ -15,7 +15,7 @@ import { deepgramVoiceService, DeepgramVoiceService } from './deepgram-voice.js'
 
 export interface VoiceOrchestratorConfig {
   preferredSttProvider: 'deepgram' | 'local' | 'auto';
-  preferredTtsProvider: 'deepgram' | 'gemini' | 'android_native' | 'auto';
+  preferredTtsProvider: 'deepgram' | 'android_native' | 'auto';
   vadSensitivity: 'low' | 'medium' | 'high';
   bargeInEnabled: boolean;
 }
@@ -68,7 +68,7 @@ export class JarvisVoiceOrchestrator {
 
   /**
    * Synthesizes speech with cascading fallback:
-   * Deepgram Aura -> Gemini TTS -> Client/Android WebSpeech API
+   * Deepgram Aura -> Client/Android WebSpeech API
    */
   public static async synthesizeSpeech(
     text: string,
@@ -79,7 +79,7 @@ export class JarvisVoiceOrchestrator {
       try {
         return await deepgramVoiceService.synthesize(text, options);
       } catch (err: any) {
-        console.warn('Deepgram TTS failed, attempting fallback to Gemini/Android TTS:', err?.message);
+        console.warn('Deepgram TTS failed, falling back to Android/Web Speech TTS:', err?.message);
       }
     }
 

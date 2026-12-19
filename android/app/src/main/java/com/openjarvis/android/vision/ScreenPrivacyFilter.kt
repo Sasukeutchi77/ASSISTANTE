@@ -63,7 +63,7 @@ object ScreenPrivacyFilter {
         """(?i)\b(code|otp|v[ée]rification|validation|2fa|mfa|confirmer|pin|sms)\b([^0-9\n]{0,20})\b(\d{4,8})\b"""
     )
     private val API_SECRET_REGEX = Regex(
-        """\b(sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"""
+        """\b((?:sk|xai)-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"""
     )
     private val JWT_OR_BEARER_REGEX = Regex(
         """(?i)(bearer\s+[A-Za-z0-9._-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})"""
@@ -76,6 +76,9 @@ object ScreenPrivacyFilter {
     )
     private val PASSWORD_LINE_REGEX = Regex(
         """(?i)\b(mot de passe|password|passwd|code pin|passcode|phrase de r[ée]cup[ée]ration|seed phrase)\b"""
+    )
+    private val INLINE_PASSWORD_SECRET_REGEX = Regex(
+        """(?i)(?:mot de passe|password|passwd|code pin|passcode)\s*[:=]\s*(?!\[(?:MASQU|OTP_))([^\s,;]{2,})"""
     )
 
     private val SENSITIVE_TITLE_KEYWORDS = listOf(
@@ -210,8 +213,9 @@ object ScreenPrivacyFilter {
 
         val combinedNodeText = elements.joinToString("\n") { "${it.text.orEmpty()} ${it.contentDescription.orEmpty()}" }
         val fullInspectionText = listOf(rawText, combinedNodeText).filter { it.isNotBlank() }.joinToString("\n")
+        val inspectionWithoutIbans = IBAN_REGEX.replace(fullInspectionText, "[IBAN_MASQUÉ]")
 
-        if (CREDIT_CARD_REGEX.containsMatchIn(fullInspectionText)) {
+        if (CREDIT_CARD_REGEX.containsMatchIn(inspectionWithoutIbans)) {
             return ScreenPrivacyVerdict(
                 allowed = false,
                 riskLevel = "BLOCKED",
@@ -465,13 +469,25 @@ object ScreenPrivacyFilter {
             if (!covered) unlocalizedCategories.add(SensitiveCategory.PII_SENSITIVE)
         }
 
+        for (match in INLINE_PASSWORD_SECRET_REGEX.findAll(rawText)) {
+            val secretVal = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (secretVal.isNotEmpty()) {
+                val covered = coveredTokens.any { (cat, txt) ->
+                    (cat == SensitiveCategory.PASSWORD_FIELD || cat == SensitiveCategory.OTP_CODE) &&
+                        txt.contains(secretVal)
+                }
+                if (!covered) unlocalizedCategories.add(SensitiveCategory.PASSWORD_FIELD)
+            }
+        }
+
         return localized to unlocalizedCategories.toList()
     }
 
     private fun detectCategoriesInText(input: String): List<SensitiveCategory> {
         if (input.isBlank()) return emptyList()
         val cats = mutableListOf<SensitiveCategory>()
-        if (CREDIT_CARD_REGEX.containsMatchIn(input)) cats.add(SensitiveCategory.CREDIT_CARD)
+        val inputWithoutIbans = IBAN_REGEX.replace(input, "[IBAN_MASQUÉ]")
+        if (CREDIT_CARD_REGEX.containsMatchIn(inputWithoutIbans)) cats.add(SensitiveCategory.CREDIT_CARD)
         if (IBAN_REGEX.containsMatchIn(input)) cats.add(SensitiveCategory.IBAN)
         if (OTP_REGEX.containsMatchIn(input)) cats.add(SensitiveCategory.OTP_CODE)
         if (API_SECRET_REGEX.containsMatchIn(input) || JWT_OR_BEARER_REGEX.containsMatchIn(input)) {
@@ -491,19 +507,32 @@ object ScreenPrivacyFilter {
         var output = input
         val masked = mutableListOf<String>()
 
-        if (CREDIT_CARD_REGEX.containsMatchIn(output)) {
-            output = CREDIT_CARD_REGEX.replace(output, "[CARTE_MASQUÉE]")
-            masked.add("credit_card")
-        }
+        // Mask IBANs before credit cards so spaced IBANs are not misclassified as card numbers
         if (IBAN_REGEX.containsMatchIn(output)) {
             output = IBAN_REGEX.replace(output, "[IBAN_MASQUÉ]")
             masked.add("iban")
+        }
+        if (CREDIT_CARD_REGEX.containsMatchIn(output)) {
+            output = CREDIT_CARD_REGEX.replace(output, "[CARTE_MASQUÉE]")
+            masked.add("credit_card")
         }
         if (OTP_REGEX.containsMatchIn(output)) {
             output = OTP_REGEX.replace(output) { match ->
                 "${match.groupValues[1]}${match.groupValues[2]}[OTP_MASQUÉ]"
             }
             masked.add("otp_code")
+        }
+        if (INLINE_PASSWORD_SECRET_REGEX.containsMatchIn(output)) {
+            output = INLINE_PASSWORD_SECRET_REGEX.replace(output) { match ->
+                val secretGroup = match.groups[1]
+                val prefixLen = if (secretGroup != null) {
+                    (secretGroup.range.first - match.range.first).coerceAtLeast(0)
+                } else {
+                    match.value.length
+                }
+                "${match.value.substring(0, prefixLen)}[MOT_DE_PASSE_MASQUÉ]"
+            }
+            masked.add("password_field")
         }
         if (API_SECRET_REGEX.containsMatchIn(output)) {
             output = API_SECRET_REGEX.replace(output, "[CLÉ_MASQUÉE]")

@@ -139,12 +139,19 @@ function encryptStringAtRest(plaintext: string, key: Buffer): EncryptedFieldPayl
   };
 }
 
+const UNDECRYPTABLE_PLACEHOLDER = '[Contenu chiffré indisponible — clé absente ou altération détectée]';
+const preservedEncryptedPayloads = new Map<string, EncryptedFieldPayload>();
+
 function decryptStringAtRest(payload: EncryptedFieldPayload, key: Buffer | null): string | null {
   if (!key) return null;
+  if (payload.alg !== 'aes-256-gcm') return null;
   try {
     const iv = Buffer.from(payload.iv, 'hex');
     const tag = Buffer.from(payload.tag, 'hex');
     const data = Buffer.from(payload.ciphertext, 'base64');
+    if (iv.length !== 12 || tag.length !== 16) {
+      return null;
+    }
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
@@ -190,6 +197,22 @@ function serializeSessionState(state: SessionScopedState): PersistedSessionRecor
   const encKey = resolveStableEncryptionKey();
 
   const serializedMemories: PersistedMemoryRecord[] = state.memories.map((m) => {
+    const cacheKey = `${state.id}:${String(m.id)}`;
+    const preserved = preservedEncryptedPayloads.get(cacheKey);
+    if (preserved && m.isEncrypted && m.content === UNDECRYPTABLE_PLACEHOLDER) {
+      return {
+        id: String(m.id),
+        category: String(m.category || 'IMPORTANT_FACT'),
+        content: preserved,
+        source: redactSecrets(String(m.source || '')),
+        importanceScore: Number.isFinite(m.importanceScore) ? m.importanceScore : 0.8,
+        isEncrypted: true,
+        createdAt: Number(m.createdAt) || Date.now(),
+        updatedAt: Number(m.updatedAt) || Date.now(),
+      };
+    }
+    preservedEncryptedPayloads.delete(cacheKey);
+
     const safeContent = redactSecrets(String(m.content || ''));
     const safeSource = redactSecrets(String(m.source || ''));
     const canEncrypt = Boolean(m.isEncrypted && encKey);
@@ -256,25 +279,31 @@ function serializeSessionState(state: SessionScopedState): PersistedSessionRecor
 function deserializeSessionRecord(record: PersistedSessionRecord): SessionScopedState {
   const encKey = resolveStableEncryptionKey();
 
+  const sessionIdStr = String(record.id);
   const memories: SessionScopedState['memories'] = (Array.isArray(record.memories) ? record.memories : []).map((m) => {
+    const memId = String(m.id);
+    const cacheKey = `${sessionIdStr}:${memId}`;
     let resolvedContent = '';
     let decryptedOk = false;
 
     if (typeof m.content === 'string') {
+      preservedEncryptedPayloads.delete(cacheKey);
       resolvedContent = redactSecrets(m.content);
     } else if (m.content && typeof m.content === 'object' && m.content.__encrypted) {
       const plain = decryptStringAtRest(m.content, encKey);
       if (plain !== null) {
+        preservedEncryptedPayloads.delete(cacheKey);
         resolvedContent = redactSecrets(plain);
         decryptedOk = true;
       } else {
-        resolvedContent = '[Contenu chiffré indisponible — clé de déchiffrement absente]';
-        decryptedOk = false;
+        preservedEncryptedPayloads.set(cacheKey, m.content);
+        resolvedContent = UNDECRYPTABLE_PLACEHOLDER;
+        decryptedOk = true;
       }
     }
 
     return {
-      id: String(m.id),
+      id: memId,
       category: String(m.category || 'IMPORTANT_FACT'),
       content: resolvedContent,
       source: redactSecrets(String(m.source || '')),

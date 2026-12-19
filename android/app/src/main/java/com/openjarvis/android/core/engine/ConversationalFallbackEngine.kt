@@ -17,18 +17,18 @@ data class FallbackExecutionResult(
 )
 
 /**
- * Coordinates deterministic multi-tier conversational fallback for Android:
- *   HYBRID:     Grok -> Secondary Cloud (Gemini/OpenAI/Anthropic) -> LAN -> Explicit Offline Notice
- *   CLOUD_ONLY: Grok -> Secondary Cloud -> Explicit Offline Notice
+ * Coordinates deterministic execution across Android's exclusive cloud engine (xAI Grok via backend)
+ * and optional private LAN / local modes:
+ *   HYBRID:     Grok (backend) -> LAN (if configured) -> Explicit Offline Notice
+ *   CLOUD_ONLY: Grok (backend) -> Explicit Offline Notice
  *   LAN_ONLY:   LAN -> Explicit Offline Notice
  *   LOCAL_ONLY: Local embedded LLM (if present) -> Explicit Honest Local Notice
  *
- * Prevents fallback loops (max 1 attempt per provider), detects mid-stream failures,
+ * Prevents retry loops (max 1 attempt per engine), detects mid-stream failures,
  * and avoids text/history duplication.
  */
 class ConversationalFallbackEngine(
     private val grokEngine: InferenceEngine?,
-    private val secondaryCloudEngines: List<InferenceEngine>,
     private val lanEngine: InferenceEngine?,
     private val localLlmEngine: InferenceEngine? = null
 ) {
@@ -36,13 +36,9 @@ class ConversationalFallbackEngine(
         return when (executionMode) {
             ExecutionMode.LOCAL_ONLY -> listOfNotNull(localLlmEngine)
             ExecutionMode.LAN_ONLY -> listOfNotNull(lanEngine)
-            ExecutionMode.CLOUD_ONLY -> buildList {
-                if (grokEngine != null) add(grokEngine)
-                addAll(secondaryCloudEngines)
-            }
+            ExecutionMode.CLOUD_ONLY -> listOfNotNull(grokEngine)
             ExecutionMode.HYBRID -> buildList {
                 if (grokEngine != null) add(grokEngine)
-                addAll(secondaryCloudEngines)
                 if (lanEngine != null) add(lanEngine)
             }
         }
@@ -183,11 +179,11 @@ class ConversationalFallbackEngine(
                 ExecutionMode.LAN_ONLY ->
                     "Le serveur réseau local configuré est inaccessible ou non défini. Vérifiez l'adresse du serveur local dans les Paramètres."
                 ExecutionMode.CLOUD_ONLY ->
-                    "Aucun moteur cloud (principal ou secondaire) n'est actuellement opérationnel ou autorisé. Les commandes Android locales restent actives."
+                    "Le moteur distant xAI Grok n'est actuellement pas opérationnel ou autorisé. Les commandes Android locales restent actives."
                 ExecutionMode.HYBRID -> {
                     val hasErrors = errors.isNotEmpty()
                     if (hasErrors) {
-                        "Connexion impossible aux moteurs conversationnels distants et au serveur réseau local. Les commandes Android locales restent opérationnelles hors ligne."
+                        "Connexion impossible au moteur distant xAI Grok et au serveur réseau local. Les commandes Android locales restent opérationnelles hors ligne."
                     } else {
                         "Connexion au serveur principal et au serveur réseau local impossible. Les commandes Android locales restent opérationnelles hors ligne ; vérifiez le réseau ou la configuration serveur."
                     }

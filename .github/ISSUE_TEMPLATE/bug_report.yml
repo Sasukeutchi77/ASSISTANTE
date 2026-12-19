@@ -80,7 +80,7 @@ body:
         - llama.cpp
         - SGLang
         - MLX
-        - Cloud (OpenAI/Anthropic/Google)
+        - Cloud (xAI Grok)
         - LiteLLM
         - Other
     validations:

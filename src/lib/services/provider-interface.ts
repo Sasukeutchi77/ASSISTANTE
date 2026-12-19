@@ -1,7 +1,7 @@
 /**
  * Unified AI Provider Abstraction Interface for JARVIS
  * 
- * Standard contract implemented by all LLM engines (Groq, Gemini, Anthropic, OpenRouter, OpenAI, Local).
+ * Standard contract implemented by the xAI Grok cloud engine and optional local/LAN engine.
  */
 
 export interface ChatImage {

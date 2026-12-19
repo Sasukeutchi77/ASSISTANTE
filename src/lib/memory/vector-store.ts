@@ -4,7 +4,7 @@
  * Provides vector embeddings & semantic search.
  * Implements a TF-IDF + Character N-Gram + Neural hash embedding for fast, zero-dependency
  * on-device semantic similarity, while offering a plug-and-play VectorStoreAdapter interface
- * for pgvector, Pinecone, ChromaDB, or Gemini text-embedding-004.
+ * for pgvector, Pinecone, or ChromaDB.
  */
 
 import { VectorStoreAdapter } from './types.js';

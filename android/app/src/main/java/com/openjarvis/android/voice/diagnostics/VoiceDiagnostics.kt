@@ -162,13 +162,10 @@ object VoiceDiagnostics {
 
         // 8. AI Inference & Backend Connectivity (Hybrid + Optional LAN)
         val serverKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENJARVIS_SERVER)
-        val geminiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_GEMINI)
-        val openAiKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_OPENAI)
-        val anthropicKey = JarvisApplication.instance.secureVault.getSecret(SecureVault.KEY_ANTHROPIC)
         val backendUrl = JarvisApplication.instance.configManager.getAssistanteBackendUrl()
         val lanUrl = JarvisApplication.instance.configManager.getLanLlmServerUrl()
         val hasHybridBackend = serverKey.isNotBlank() && backendUrl.isNotBlank()
-        val hasAnyAi = hasHybridBackend || lanUrl.isNotBlank() || geminiKey.isNotBlank() || openAiKey.isNotBlank() || anthropicKey.isNotBlank()
+        val hasAnyAi = hasHybridBackend || lanUrl.isNotBlank()
 
         val aiDetails = buildList {
             if (hasHybridBackend) add("Serveur principal : configuré ($backendUrl)")

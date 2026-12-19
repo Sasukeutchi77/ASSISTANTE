@@ -130,4 +130,41 @@ class AndroidUpdateVerifierTest {
         assertFalse(res.allowed)
         assertEquals(ManifestValidationOutcome.INCOMPATIBLE_SDK, res.outcome)
     }
+
+    @Test
+    fun systemUpdateSettingsFallbackSelectsFirstResolvableAndLaunchableAction() {
+        val actions = AndroidUpdateVerifier.getSystemUpdateSettingsCandidateActions()
+        assertEquals(
+            listOf(
+                AndroidUpdateVerifier.ACTION_SYSTEM_UPDATE_SETTINGS,
+                "android.settings.DEVICE_INFO_SETTINGS",
+                "android.settings.SETTINGS"
+            ),
+            actions
+        )
+
+        // When primary system update action is not exported or fails, falls back cleanly to device info or root settings
+        val attempted = mutableListOf<String>()
+        val selected = AndroidUpdateVerifier.selectFirstLaunchableAction(
+            actions = actions,
+            isAvailable = { action -> action != AndroidUpdateVerifier.ACTION_SYSTEM_UPDATE_SETTINGS },
+            launch = { action ->
+                attempted.add(action)
+                if (action == "android.settings.DEVICE_INFO_SETTINGS") {
+                    throw SecurityException("Permission denial")
+                }
+                true
+            }
+        )
+        assertEquals("android.settings.SETTINGS", selected)
+        assertEquals(listOf("android.settings.DEVICE_INFO_SETTINGS", "android.settings.SETTINGS"), attempted)
+    }
+
+    @Test
+    fun blocksLinkLocalAndRfc1918ReleaseUrls() {
+        assertFalse(AndroidUpdateVerifier.isSecureHttpsReleaseUrl("https://172.16.0.10/app.apk"))
+        assertFalse(AndroidUpdateVerifier.isSecureHttpsReleaseUrl("https://169.254.169.254/app.apk"))
+        assertFalse(AndroidUpdateVerifier.isSecureHttpsReleaseUrl("https://nas.local/app.apk"))
+        assertFalse(AndroidUpdateVerifier.isSecureHttpsReleaseUrl("https://[::1]/app.apk"))
+    }
 }

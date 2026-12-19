@@ -29,7 +29,7 @@ export type JarvisWakeWordState =
 export interface JarvisCoreConfig {
   voiceActivationEnabled: boolean;
   wakeWordSensitivity: number; // 0.0 to 1.0
-  preferredAIProvider: 'grok' | 'groq' | 'gemini' | 'anthropic' | 'openrouter' | 'openai' | 'local' | 'auto';
+  preferredAIProvider: 'grok' | 'lan' | 'local' | 'auto';
   hudTheme: 'cyan_prime';
   hologramDetailLevel: 'ultra' | 'balanced' | 'eco';
   overlayPosition: { x: number; y: number };

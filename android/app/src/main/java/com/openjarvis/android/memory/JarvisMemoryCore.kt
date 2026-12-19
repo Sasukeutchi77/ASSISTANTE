@@ -100,8 +100,8 @@ class JarvisMemoryCore(
                     source = "USER_EXPLICIT"
                 )
 
-                if (result.isSuccess) {
-                    val entity = result.getOrNull()!!
+                val entity = result.getOrNull()
+                if (result.isSuccess && entity != null) {
                     MemoryActionResult(
                         status = MemoryResultStatus.SUCCESS,
                         spokenMessage = "Bien noté. J'ai enregistré cette information dans ma mémoire : « ${entity.content} ».",

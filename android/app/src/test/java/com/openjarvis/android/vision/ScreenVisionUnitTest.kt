@@ -1005,5 +1005,106 @@ class ScreenVisionUnitTest {
                 listOf(UiBounds(120, 20, 180, 50))
             )
         )
+
+        // 5. Interior 2px horizontal stripe inside masked region fails closed
+        val stripeTampered = validPixels.copyOf()
+        for (x in (region.left + 2) until (region.right - 2)) {
+            stripeTampered[35 * width + x] = white
+            stripeTampered[36 * width + x] = white
+        }
+        assertFalse(ScreenPixelRedactor.verifyArgbBufferRegionsMasked(stripeTampered, width, height, listOf(region)))
+    }
+
+    @Test
+    fun mlKitFailureOnBitmapAndInlinePasswordFailClosed() {
+        val cleanVerdict = ScreenPrivacyFilter.audit(
+            packageName = "com.example.docs",
+            appTitle = "Documentation",
+            rawText = "Page normale",
+            elements = emptyList(),
+            isFlagSecure = false,
+            containsPasswordField = false,
+            isAccessibilityEnabled = true,
+            bitmapWidth = 720,
+            bitmapHeight = 1280,
+            displayWidth = 720,
+            displayHeight = 1280
+        )
+        assertTrue(cleanVerdict.allowed)
+
+        // ML Kit OCR failure on bitmap MUST fail closed on remote upload & preview
+        val ocrFailedAuth = ScreenPixelRedactor.authorizeTransmission(
+            verdict = cleanVerdict,
+            redaction = null,
+            hasBitmap = true,
+            ocrEngineUsed = "mlkit_failed+accessibility",
+            allowRemoteAiRequested = true
+        )
+        assertFalse(ocrFailedAuth.allowedRemoteImage)
+        assertFalse(ocrFailedAuth.allowedRemoteText)
+        assertFalse(ocrFailedAuth.allowedPreview)
+        assertEquals("BLOCKED_OCR_FAILED", ocrFailedAuth.riskLevel)
+
+        // Inline password secret in raw OCR text without bounding box MUST fail closed AND redact sanitizedText
+        val inlinePwdVerdict = ScreenPrivacyFilter.audit(
+            packageName = "com.example.notes",
+            appTitle = "Notes",
+            rawText = "Mot de passe: SuperSecretInline99",
+            elements = emptyList(),
+            isFlagSecure = false,
+            containsPasswordField = false,
+            isAccessibilityEnabled = true,
+            bitmapWidth = 720,
+            bitmapHeight = 1280,
+            displayWidth = 720,
+            displayHeight = 1280
+        )
+        assertTrue(inlinePwdVerdict.unlocalizedSensitive)
+        assertFalse(inlinePwdVerdict.transmissionAuth!!.allowedRemoteImage)
+        assertFalse(inlinePwdVerdict.transmissionAuth!!.allowedPreview)
+        assertFalse(inlinePwdVerdict.sanitizedText.contains("SuperSecretInline99"))
+        assertTrue(inlinePwdVerdict.sanitizedText.contains("[MOT_DE_PASSE_MASQUÉ]"))
+
+        // Spaced IBAN must be redacted as 'iban' rather than misclassified as a credit card
+        val (ibanSanitized, ibanCategories) = ScreenPrivacyFilter.sanitizeText("Virement vers FR76 3000 6000 0112 3456 7890 189")
+        assertTrue(ibanSanitized.contains("[IBAN_MASQUÉ]"))
+        assertFalse(ibanSanitized.contains("[CARTE_MASQUÉE]"))
+        assertTrue(ibanCategories.contains("iban"))
+        assertFalse(ibanCategories.contains("credit_card"))
+    }
+
+    @Test
+    fun multiResolutionScalingPreservesSensitiveBoundsAcrossResolutionsAndOrientations() {
+        // Portrait 1440x3200 -> 720x1600 (0.5x scale)
+        val qhdScaled = ScreenPixelRedactor.scaleBoundsToBitmap(
+            bounds = UiBounds(100, 400, 1200, 560),
+            bitmapWidth = 720,
+            bitmapHeight = 1600,
+            displayWidth = 1440,
+            displayHeight = 3200
+        )
+        assertNotNull(qhdScaled)
+        assertEquals(UiBounds(50, 200, 600, 280), qhdScaled)
+
+        // Landscape 2400x1080 -> 720x324 (0.3x scale)
+        val landscapeScaled = ScreenPixelRedactor.scaleBoundsToBitmap(
+            bounds = UiBounds(300, 150, 1900, 350),
+            bitmapWidth = 720,
+            bitmapHeight = 324,
+            displayWidth = 2400,
+            displayHeight = 1080
+        )
+        assertNotNull(landscapeScaled)
+        assertEquals(UiBounds(90, 45, 570, 105), landscapeScaled)
+
+        // Standard 720x1280 identity scaling
+        val hdIdentity = ScreenPixelRedactor.scaleBoundsToBitmap(
+            bounds = UiBounds(40, 120, 440, 200),
+            bitmapWidth = 720,
+            bitmapHeight = 1280,
+            displayWidth = 720,
+            displayHeight = 1280
+        )
+        assertEquals(UiBounds(40, 120, 440, 200), hdIdentity)
     }
 }

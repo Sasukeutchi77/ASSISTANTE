@@ -648,7 +648,12 @@ export function parseCookie(req: Request, name: string): string | undefined {
     if (idx === -1) continue;
     const k = pair.slice(0, idx).trim();
     if (k === name) {
-      return decodeURIComponent(pair.slice(idx + 1).trim());
+      const rawVal = pair.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(rawVal);
+      } catch {
+        return undefined;
+      }
     }
   }
   return undefined;

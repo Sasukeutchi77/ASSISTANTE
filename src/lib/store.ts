@@ -111,7 +111,7 @@ export interface Settings {
   maxTokens: number;
   speechEnabled: boolean;
   ttsEnabled: boolean;
-  ttsProvider?: 'deepgram' | 'gemini' | 'browser';
+  ttsProvider?: 'deepgram' | 'browser';
   voicePersona: VoicePersona;
   voiceLanguage: string;
   voiceRate: number;

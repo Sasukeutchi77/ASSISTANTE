@@ -34,47 +34,37 @@ class ConversationalFallbackEngineTest {
     }
 
     @Test
-    fun testHybridPriorityGrokThenSecondaryCloudThenLan() = runBlocking {
+    fun testHybridPriorityGrokThenLan() = runBlocking {
         val grok = FakeEngine(
             ProviderType.CLOUD_GROK,
             "grok-4.7",
             available = false,
             chunksToEmit = emptyList()
         )
-        val gemini = FakeEngine(
-            ProviderType.CLOUD_GEMINI,
-            "gemini-2.5-flash",
-            available = true,
-            chunksToEmit = listOf(
-                StreamChunk.TextDelta("Réponse secondaire Gemini"),
-                StreamChunk.Completed(10, 4, 6)
-            )
-        )
         val lan = FakeEngine(
             ProviderType.LAN_OLLAMA,
             "qwen2.5:7b",
             available = true,
             chunksToEmit = listOf(
-                StreamChunk.TextDelta("Réponse LAN"),
+                StreamChunk.TextDelta("Réponse LAN privée"),
                 StreamChunk.Completed(5, 2, 3)
             )
         )
 
-        val engine = ConversationalFallbackEngine(grok, listOf(gemini), lan)
+        val engine = ConversationalFallbackEngine(grok, lan)
         val res = engine.executeWithFallback(
             executionMode = ExecutionMode.HYBRID,
             messages = listOf(EngineMessage("user", "Explique TLS 1.3"))
         )
 
         assertTrue(res.success)
-        assertEquals(ProviderType.CLOUD_GEMINI, res.providerUsed)
-        assertEquals("gemini-2.5-flash", res.modelUsed)
-        assertEquals("Réponse secondaire Gemini", res.text)
+        assertEquals(ProviderType.LAN_OLLAMA, res.providerUsed)
+        assertEquals("qwen2.5:7b", res.modelUsed)
+        assertEquals("Réponse LAN privée", res.text)
         assertTrue(res.fallbackOccurred)
         assertFalse(res.midStreamFallback)
         assertEquals(0, grok.generateCalls)
-        assertEquals(1, gemini.generateCalls)
-        assertEquals(0, lan.generateCalls)
+        assertEquals(1, lan.generateCalls)
     }
 
     @Test
@@ -101,7 +91,7 @@ class ConversationalFallbackEngineTest {
         val uiBuffer = StringBuilder()
         var resetCount = 0
 
-        val engine = ConversationalFallbackEngine(grok, emptyList(), lan)
+        val engine = ConversationalFallbackEngine(grok, lan)
         val res = engine.executeWithFallback(
             executionMode = ExecutionMode.HYBRID,
             messages = listOf(EngineMessage("user", "Bonjour")),
@@ -139,7 +129,7 @@ class ConversationalFallbackEngineTest {
             chunksToEmit = listOf(StreamChunk.TextDelta("LAN should not run"))
         )
 
-        val engine = ConversationalFallbackEngine(grok, emptyList(), lan)
+        val engine = ConversationalFallbackEngine(grok, lan)
         val res = engine.executeWithFallback(
             executionMode = ExecutionMode.CLOUD_ONLY,
             messages = listOf(EngineMessage("user", "Question complexe"))
@@ -167,7 +157,7 @@ class ConversationalFallbackEngineTest {
             chunksToEmit = emptyList()
         )
 
-        val engine = ConversationalFallbackEngine(grok, emptyList(), lanUnavailable)
+        val engine = ConversationalFallbackEngine(grok, lanUnavailable)
 
         val lanRes = engine.executeWithFallback(
             executionMode = ExecutionMode.LAN_ONLY,

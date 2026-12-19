@@ -3,7 +3,6 @@ import express from 'express';
 import path from 'path';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI } from '@google/genai';
 import { JarvisAiRouter } from './src/lib/ai-router.js';
 import { WebSearchService } from './src/lib/services/web-search-service.js';
 import { GitHubService, GITHUB_PERMISSION_RULES } from './src/lib/services/github-service.js';
@@ -87,13 +86,22 @@ import {
 
 const researchAgent = new ResearchAgent();
 
-function parseGeminiJson(raw?: string | null): any {
+function parseJsonResponse(raw?: string | null): any {
   const cleaned = String(raw || '{}')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
   return JSON.parse(cleaned || '{}');
+}
+
+function safeDecodeRouteParam(raw: string | undefined): { ok: true; value: string } | { ok: false } {
+  if (typeof raw !== 'string') return { ok: true, value: '' };
+  try {
+    return { ok: true, value: decodeURIComponent(raw) };
+  } catch {
+    return { ok: false };
+  }
 }
 
 const app = express();
@@ -631,9 +639,9 @@ app.post('/api/supervisor/execute', async (req, res) => {
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, query, source, context } = req.body || {};
-    const text = message || query;
-    if (!text) {
-      return res.status(400).json({ success: false, error: 'message or query is required' });
+    const text = message ?? query;
+    if (typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ success: false, error: 'message or query string is required' });
     }
 
     const output = await supervisorAgent.execute({
@@ -2184,91 +2192,20 @@ app.post('/api/context/notifications/simulate', (req, res) => {
   }
 });
 
-// Lazy initialize Gemini API clients if key exists
-let geminiClient: GoogleGenAI | null = null;
-function getGeminiClient(): GoogleGenAI | null {
-  if (!geminiClient && process.env.GEMINI_API_KEY) {
-    geminiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return geminiClient;
-}
-
-let geminiTtsClient: GoogleGenAI | null = null;
-function getGeminiTtsClient(): GoogleGenAI | null {
-  if (!geminiTtsClient && process.env.GEMINI_API_KEY) {
-    geminiTtsClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      apiVersion: 'v1beta',
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return geminiTtsClient;
-}
-
 /**
- * Resilient Gemini generator with automatic multi-model fallback on 503/429/404/500
+ * Structured JSON generation exclusively via xAI Grok Responses API (server-side XAI_API_KEY).
  */
-async function generateGeminiContentWithFallback(params: {
-  contents: any;
-  config?: any;
-  initialModel?: string;
-}): Promise<any> {
-  const ai = getGeminiClient();
-  if (!ai) throw new Error('GEMINI_API_KEY is not defined');
-
-  const candidateModels = [
-    params.initialModel || process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
-    'gemini-4-hydrogen',
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash',
-  ].filter((m, i, arr) => arr.indexOf(m) === i);
-
-  let lastErr: any = null;
-  for (const model of candidateModels) {
-    try {
-      let safeConfig = params.config;
-      if (safeConfig && model.startsWith('gemini-4-')) {
-        const { temperature, topP, topK, candidateCount, ...rest } = safeConfig;
-        safeConfig = rest;
-      }
-      const response = await ai.models.generateContent({
-        model,
-        contents: params.contents,
-        config: safeConfig,
-      });
-      return response;
-    } catch (err: any) {
-      lastErr = err;
-      const isTemporary =
-        err.status === 503 ||
-        err.status === 429 ||
-        err.status === 404 ||
-        err.status === 500 ||
-        err.message?.includes('high demand') ||
-        err.message?.includes('UNAVAILABLE') ||
-        err.message?.includes('RESOURCE_EXHAUSTED') ||
-        err.message?.includes('not found') ||
-        err.message?.includes('model_not_found');
-
-      if (isTemporary && model !== candidateModels[candidateModels.length - 1]) {
-        console.warn(`[GeminiFallback] Model '${model}' failed (${err.message?.slice(0, 60)}), retrying with next model...`);
-        continue;
-      }
-      throw err;
-    }
+async function generateGrokJson(prompt: string, temperature = 0.2): Promise<{ text: string }> {
+  if (!grokProvider.isConfigured()) {
+    throw new Error('XAI_API_KEY is not configured');
   }
-  throw lastErr;
+  const response = await grokProvider.createResponse({
+    input: [{ role: 'user', content: prompt }],
+    instructions: 'Réponds exclusivement avec un objet JSON valide, sans markdown ni commentaire.',
+    temperature,
+    stream: false,
+  });
+  return { text: response.text || '{}' };
 }
 
 // In-memory data store for connectors, agents, and logs
@@ -2890,10 +2827,10 @@ app.get('/api/voice/status', (req, res) => {
       features: ['vad_detection', 'interruption', 'smart_punctuation', 'word_timestamps'],
     },
     tts: {
-      provider: deepgramReady ? 'deepgram' : (process.env.GEMINI_API_KEY ? 'gemini_tts' : 'android_native'),
+      provider: deepgramReady ? 'deepgram' : 'android_native',
       model: process.env.DEEPGRAM_TTS_MODEL || 'aura-orpheus-en',
-      configured: deepgramReady || !!process.env.GEMINI_API_KEY,
-      fallbackOrder: ['deepgram_aura', 'gemini_tts', 'android_web_speech'],
+      configured: deepgramReady,
+      fallbackOrder: ['deepgram_aura', 'android_web_speech'],
     },
     vad: {
       enabled: true,
@@ -2974,18 +2911,20 @@ app.get('/v1/recommended-model', (req, res) => {
 // 🧠 XAI GROK HYBRID STATUS, MODEL VERIFICATION & RESPONSES API PROXY
 // =========================================================================
 
-app.get('/api/grok/status', (_req, res) => {
-  const configured = grokProvider.isConfigured();
-  const verification = grokProvider.getLastVerification();
+app.get('/api/grok/status', async (req, res) => {
+  const verify = req.query.verify === 'true' || req.query.verify === '1';
+  const forceRefresh = req.query.refresh === 'true' || req.query.refresh === '1';
+  const preferred =
+    typeof req.query.model === 'string' && req.query.model.trim() ? req.query.model.trim() : undefined;
+
+  if (verify && grokProvider.isConfigured()) {
+    await grokProvider.verifyModelAvailability(preferred, { forceRefresh });
+  }
+
+  const snapshot = grokProvider.getStatusSnapshot();
   res.json({
     success: true,
-    configured,
-    apiMode: 'responses',
-    baseUrl: grokProvider.getBaseUrl(),
-    defaultModel: grokProvider.getDefaultModel(),
-    resolvedModel: verification?.resolvedModel || grokProvider.getDefaultModel(),
-    lastVerification: verification,
-    keyStorage: 'server_env_only',
+    ...snapshot,
   });
 });
 
@@ -3017,9 +2956,19 @@ const ALLOWED_CHAT_ROLES = new Set(['user', 'assistant', 'tool', 'system']);
 function parseContextMemoryParam(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const cleaned = raw
-    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const content = typeof (item as any).content === 'string' ? (item as any).content.trim() : '';
+        if (!content) return '';
+        const source = typeof (item as any).source === 'string' ? (item as any).source.trim() : '';
+        return source ? `[${source}] ${content}` : content;
+      }
+      return '';
+    })
+    .filter((item) => item.length > 0)
     .slice(0, 8)
-    .map((item) => redactSecrets(item.trim()).slice(0, 220));
+    .map((item) => redactSecrets(item).slice(0, 280));
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
@@ -3205,7 +3154,11 @@ app.post('/v1/models/pull', (req, res) => {
 });
 
 app.delete('/v1/models/:name', (req, res) => {
-  const name = decodeURIComponent(req.params.name);
+  const decoded = safeDecodeRouteParam(req.params.name);
+  if (!decoded.ok) {
+    return res.status(400).json({ success: false, error: 'Nom de modèle invalide.' });
+  }
+  const name = decoded.value;
   const idx = installedModels.findIndex((m) => m.id === name);
   if (idx !== -1) installedModels.splice(idx, 1);
   res.json({ status: 'deleted', model: name });
@@ -3223,7 +3176,7 @@ app.get('/v1/savings', (req, res) => {
     token_counting_version: 2,
     per_provider: [
       {
-        provider: 'claude-fable-5',
+        provider: 'grok-4.7',
         total_cost: 34.25,
         energy_wh: 168.4,
         flops: 1.48e18,
@@ -4348,8 +4301,7 @@ app.post('/v1/memory/extract-from-text', async (req, res) => {
     return res.status(400).json({ error: 'Text is required' });
   }
 
-  const ai = getGeminiClient();
-  if (ai) {
+  if (grokProvider.isConfigured()) {
     try {
       const prompt = `Analyse ce message de l'utilisateur pour extraire les faits importants, préférences, habitudes ou contacts à retenir dans la mémoire long-terme de Jarvis.
 Message : "${text}"
@@ -4366,12 +4318,9 @@ Réponds STRICTEMENT au format JSON :
     }
   ]
 }`;
-      const response = await generateGeminiContentWithFallback({
-        contents: prompt,
-        config: { responseMimeType: 'application/json' },
-      });
+      const response = await generateGrokJson(prompt, 0.2);
 
-      const parsed = parseGeminiJson(response.text);
+      const parsed = parseJsonResponse(response.text);
       const facts = parsed.extractedFacts || [];
 
       const createdItems: SessionScopedState['memories'] = [];
@@ -4419,7 +4368,7 @@ Réponds STRICTEMENT au format JSON :
 
       return res.json({ success: true, count: createdItems.length, memories: createdItems });
     } catch (e: any) {
-      console.warn('Gemini memory extraction failed:', e?.message);
+      console.warn('Grok memory extraction failed:', formatSafeErrorMessage(e));
     }
   }
 
@@ -4774,8 +4723,7 @@ app.post('/v1/proactive/generate-suggestion', async (req, res) => {
   const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const displayName = getSessionDisplayName(resolveSessionState(req));
 
-  const ai = getGeminiClient();
-  if (ai) {
+  if (grokProvider.isConfigured()) {
     try {
       const prompt = `Tu es JARVIS, l'IA proactive d'Iron Man.
 Contexte actuel :
@@ -4794,12 +4742,9 @@ Format JSON STRICT :
   "priority": "urgent | important | info",
   "actionLabel": "Texte du bouton d'action directe"
 }`;
-      const response = await generateGeminiContentWithFallback({
-        contents: prompt,
-        config: { responseMimeType: 'application/json' },
-      });
+      const response = await generateGrokJson(prompt, 0.4);
 
-      const parsed = parseGeminiJson(response.text);
+      const parsed = parseJsonResponse(response.text);
       const newAlert = {
         id: `alert_${Date.now()}`,
         category: parsed.category || 'productivity_goal',
@@ -4816,7 +4761,7 @@ Format JSON STRICT :
       proactiveAlerts.unshift(newAlert);
       return res.status(201).json({ success: true, alert: newAlert });
     } catch (e: any) {
-      console.warn('Gemini proactive generation fallback:', e?.message);
+      console.warn('Grok proactive generation fallback:', formatSafeErrorMessage(e));
     }
   }
 
@@ -5581,12 +5526,14 @@ const diagnosticSubsystems: Array<{
   autoFixAction?: string;
 }> = [
   {
-    id: 'ai_engine_gemini',
-    name: 'Moteur Neuronal Gemini 3.7 & Flash AI',
+    id: 'ai_engine_grok',
+    name: 'Moteur Cloud xAI Grok (grok-4.7)',
     category: 'ai',
-    status: 'operational',
-    latencyMs: 42,
-    message: 'API connectée, quotas valides, routage de secours opérationnel.',
+    status: grokProvider.isConfigured() ? 'operational' : 'degraded',
+    latencyMs: undefined,
+    message: grokProvider.isConfigured()
+      ? 'Clé XAI_API_KEY configurée côté serveur (modèle par défaut grok-4.7).'
+      : 'Clé XAI_API_KEY absente côté serveur — mode local déterministe actif.',
     lastChecked: Date.now(),
     autoFixable: false,
   },
@@ -6451,8 +6398,7 @@ app.post('/api/web/browse', async (req, res) => {
   }
   const safeUrl = urlValidation.url.toString();
 
-  const ai = getGeminiClient();
-  if (ai) {
+  if (grokProvider.isConfigured()) {
     try {
       const prompt = `Voici une URL ou un article web que l'utilisateur souhaite synthétiser : "${safeUrl}".
 Rédige une synthèse claire, élégante et structurée en français.
@@ -6468,12 +6414,9 @@ Réponds en JSON STRICT :
   "keyPoints": ["Point 1", "Point 2", "Point 3"],
   "vocalSummary": "Résumé oral pour la synthèse vocale"
 }`;
-      const response = await generateGeminiContentWithFallback({
-        contents: prompt,
-        config: { responseMimeType: 'application/json' },
-      });
+      const response = await generateGrokJson(prompt, 0.2);
 
-      const parsed = parseGeminiJson(response.text);
+      const parsed = parseJsonResponse(response.text);
       return res.json({
         url: safeUrl,
         title: parsed.title || 'Page Web Analysée',
@@ -6483,7 +6426,7 @@ Réponds en JSON STRICT :
         timestamp: Date.now(),
       });
     } catch (e: any) {
-      console.warn('Gemini browse failed, using fallback:', formatSafeErrorMessage(e));
+      console.warn('Grok browse failed, using fallback:', formatSafeErrorMessage(e));
     }
   }
 
@@ -6896,7 +6839,11 @@ app.get('/v1/approvals/pending', (req, res) => {
 
 app.post('/v1/approvals/:id/approve', (req, res) => {
   const state = resolveSessionState(req);
-  const actionId = decodeURIComponent(req.params.id || '').trim();
+  const decoded = safeDecodeRouteParam(req.params.id);
+  if (!decoded.ok) {
+    return res.status(400).json({ success: false, error: 'Identifiant d’approbation invalide.' });
+  }
+  const actionId = decoded.value.trim();
   if (!actionId) {
     return res.status(400).json({ success: false, error: 'Identifiant d’approbation manquant.' });
   }
@@ -6992,7 +6939,11 @@ app.post('/v1/approvals/:id/approve', (req, res) => {
 
 app.post('/v1/approvals/:id/deny', (req, res) => {
   const state = resolveSessionState(req);
-  const actionId = decodeURIComponent(req.params.id || '').trim();
+  const decoded = safeDecodeRouteParam(req.params.id);
+  if (!decoded.ok) {
+    return res.status(400).json({ success: false, error: 'Identifiant d’approbation invalide.' });
+  }
+  const actionId = decoded.value.trim();
   if (!actionId) {
     return res.status(400).json({ success: false, error: 'Identifiant d’approbation manquant.' });
   }
@@ -8473,7 +8424,12 @@ app.get('/api/android/voice/state', (req, res) => {
 
 
 app.get('/v1/speech/health', (req, res) => {
-  res.json({ available: true, backend: 'Web Speech Engine & Neural Gemini Voice Processor' });
+  res.json({
+    available: true,
+    backend: deepgramVoiceService.isConfigured()
+      ? 'Deepgram Voice Processor & Web Speech Engine'
+      : 'Android Native / Web Speech Engine',
+  });
 });
 
 app.post('/v1/speech/transcribe', async (req, res) => {
@@ -8511,31 +8467,6 @@ app.post('/v1/speech/transcribe', async (req, res) => {
   });
 });
 
-// Helper to wrap raw 16-bit PCM in a standard 44-byte WAV header
-function pcm16ToWavBuffer(pcmBuffer: Buffer, sampleRate: number = 24000, numChannels: number = 1): Buffer {
-  const byteRate = sampleRate * numChannels * 2;
-  const blockAlign = numChannels * 2;
-  const dataSize = pcmBuffer.length;
-  const chunkSize = 36 + dataSize;
-
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0);
-  header.writeUInt32LE(chunkSize, 4);
-  header.write('WAVE', 8);
-  header.write('fmt ', 12);
-  header.writeUInt32LE(16, 16); // Subchunk1Size
-  header.writeUInt16LE(1, 20); // PCM
-  header.writeUInt16LE(numChannels, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(byteRate, 28);
-  header.writeUInt16LE(blockAlign, 32);
-  header.writeUInt16LE(16, 34); // BitsPerSample
-  header.write('data', 36);
-  header.writeUInt32LE(dataSize, 40);
-
-  return Buffer.concat([header, pcmBuffer]);
-}
-
 // --- Text-To-Speech Synthesis Endpoint (/v1/speech/synthesize) ---
 app.post('/v1/speech/synthesize', async (req, res) => {
   const { text, voice, language = 'fr-FR', speed = 1.0 } = req.body || {};
@@ -8561,63 +8492,11 @@ app.post('/v1/speech/synthesize', async (req, res) => {
         engine: 'Deepgram Aura High-Definition TTS',
       });
     } catch (dgErr: any) {
-      console.warn('Deepgram Aura TTS error, cascading to Gemini TTS:', dgErr?.message);
+      console.warn('Deepgram Aura TTS error, falling back to client speech:', formatSafeErrorMessage(dgErr));
     }
   }
 
-  // 2. Try Gemini Neural TTS with dedicated v1beta client and active model fallback
-  const ttsAi = getGeminiTtsClient();
-  if (ttsAi) {
-    const ttsCandidateModels = [
-      'gemini-3.8-flash-lite-tts',
-      'gemini-3.8-flash-tts',
-      'gemini-2.5-flash',
-    ];
-
-    for (const ttsModel of ttsCandidateModels) {
-      try {
-        const isFrench = String(language).toLowerCase().startsWith('fr');
-        const selectedVoice = voice || (isFrench ? 'Aoede' : 'Puck');
-        const promptText = isFrench
-          ? `Prononce en français avec une voix claire et naturelle : ${text}`
-          : `Say with a clear natural voice : ${text}`;
-
-        const response = await ttsAi.models.generateContent({
-          model: ttsModel,
-          contents: [{ role: 'user', parts: [{ text: promptText }] }],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: selectedVoice },
-              },
-            },
-          },
-        });
-
-        const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (base64Audio) {
-          const rawBuf = Buffer.from(base64Audio, 'base64');
-          const isAlreadyWav = rawBuf.length >= 4 && rawBuf.subarray(0, 4).toString('ascii') === 'RIFF';
-          const wavBuffer = isAlreadyWav ? rawBuf : pcm16ToWavBuffer(rawBuf, 24000, 1);
-          return res.json({
-            status: 'success',
-            audioBase64: wavBuffer.toString('base64'),
-            mimeType: 'audio/wav',
-            sampleRate: 24000,
-            text,
-            voice: selectedVoice,
-            language,
-            engine: `Gemini Neural TTS (${ttsModel} WAV HD)`,
-          });
-        }
-      } catch (geminiTtsErr: any) {
-        // Try next candidate TTS model
-      }
-    }
-  }
-
-  // 3. Fallback metadata for Web Speech / Android TTS client playback
+  // 2. Fallback metadata for Web Speech / Android TTS client playback
   res.json({
     status: 'client_fallback',
     text,
@@ -8678,7 +8557,9 @@ app.get('/v1/briefing/morning', (req, res) => {
   const systemStatus = {
     battery: '94% (Sur batterie)',
     powerState: 'Alimentation autonome optimale',
-    neuralCore: '100% opérationnel (Groq + Gemini LPU)',
+    neuralCore: grokProvider.isConfigured()
+      ? 'xAI Grok (grok-4.7) configuré côté serveur'
+      : 'Mode local déterministe actif (XAI_API_KEY absente)',
     activeConnectors: 5,
   };
 
@@ -8704,7 +8585,7 @@ app.get('/v1/briefing/morning', (req, res) => {
 });
 
 // =========================================================================
-// 🧠 UNIFIED UNIVERSAL JARVIS PHONE ORCHESTRATOR (Voice + Chat + Gemini Tooling)
+// 🧠 UNIFIED UNIVERSAL JARVIS PHONE ORCHESTRATOR (Voice + Chat + Grok Tooling)
 // =========================================================================
 interface UniversalOrderResult {
   handled: boolean;
@@ -8770,7 +8651,7 @@ function extractMessageSendParts(cleanCmd: string): {
 
 async function tryExecutePhoneOrder(
   cleanCmd: string,
-  options: { allowGeminiPlanner?: boolean; skipSimpleIntentsForChat?: boolean; session?: SessionScopedState } = {}
+  options: { allowAiPlanner?: boolean; skipSimpleIntentsForChat?: boolean; session?: SessionScopedState } = {}
 ): Promise<UniversalOrderResult | null> {
   const state = resolveSessionState(options.session);
   const lower = cleanCmd.toLowerCase().trim();
@@ -9403,14 +9284,13 @@ async function tryExecutePhoneOrder(
     }
   }
 
-  // 10. GEMINI UNIVERSAL DEVICE PLANNER (for complex / arbitrary phone orders & multi-step commands)
+  // 10. GROK UNIVERSAL DEVICE PLANNER (for complex / arbitrary phone orders & multi-step commands)
   const looksLikePhoneCommand =
-    options.allowGeminiPlanner &&
+    options.allowAiPlanner &&
     /\b(téléphone|telephone|android|appareil|écran|ecran|sms|message|whatsapp|appelle|active|désactive|desactive|ouvre|ferme|règle|regle|volume|luminosité|luminosite|torche|lampe|développeur|developpeur|alarme|minuteur|capture|silencieux|mode)\b/i.test(lower);
 
   if (looksLikePhoneCommand) {
-    const ai = getGeminiClient();
-    if (ai) {
+    if (grokProvider.isConfigured()) {
       try {
         const planPrompt = `Tu es le routeur d'exécution universelle de JARVIS sur un smartphone Android.
 L'utilisateur a donné l'ordre suivant : "${cleanCmd}".
@@ -9432,12 +9312,8 @@ Réponds en JSON STRICT uniquement :
   "actions": [{ "type": string, "params": object }],
   "spokenReply": "Confirmation vocale courte en français s'adressant à ${displayName}"
 }`;
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: planPrompt,
-          config: { responseMimeType: 'application/json', temperature: 0.1 },
-        });
-        const plan = parseGeminiJson(response.text);
+        const response = await generateGrokJson(planPrompt, 0.1);
+        const plan = parseJsonResponse(response.text);
         if (plan?.isDeviceAction && Array.isArray(plan.actions) && plan.actions.length > 0) {
           const toolCalls: Array<{ tool: string; args: Record<string, any>; result: string }> = [];
           const summaryLines: string[] = [];
@@ -9550,7 +9426,7 @@ Réponds en JSON STRICT uniquement :
           }
         }
       } catch (plannerErr: any) {
-        console.warn('Gemini universal planner fallback:', plannerErr?.message);
+        console.warn('Grok universal planner fallback:', formatSafeErrorMessage(plannerErr));
       }
     }
   }
@@ -9577,7 +9453,7 @@ app.post('/v1/actions/execute', async (req, res) => {
 
   // -1. CHECK ACTIVE PENDING AUTHORIZATION CONFIRMATION / CRITICAL PHONE COMMANDS FIRST
   if (getLatestActiveAuthorization(state)) {
-    const authRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: false, session: state });
+    const authRes = await tryExecutePhoneOrder(cleanCmd, { allowAiPlanner: false, session: state });
     if (authRes?.handled) {
       return res.json({
         status: 'success',
@@ -9640,7 +9516,7 @@ app.post('/v1/actions/execute', async (req, res) => {
   }
 
   // 0.05 DETERMINISTIC UNIVERSAL PHONE & SYSTEM ORCHESTRATION (before shortcuts & generic delayed reminders)
-  const deterministicPhoneRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: false, session: state });
+  const deterministicPhoneRes = await tryExecutePhoneOrder(cleanCmd, { allowAiPlanner: false, session: state });
   if (deterministicPhoneRes?.handled) {
     return res.json({
       status: 'success',
@@ -10723,8 +10599,8 @@ app.post('/v1/actions/execute', async (req, res) => {
     return res.json({ status: 'success', command: cleanCmd, intent: actionType, message, payload, timestamp: Date.now() });
   }
 
-  // 19.5 UNIVERSAL PHONE & SYSTEM ORCHESTRATION (Scheduled SMS, Calls, Hidden Settings, Unlock, Factory Reset, Gemini Planner)
-  const universalRes = await tryExecutePhoneOrder(cleanCmd, { allowGeminiPlanner: true, session: state });
+  // 19.5 UNIVERSAL PHONE & SYSTEM ORCHESTRATION (Scheduled SMS, Calls, Hidden Settings, Unlock, Factory Reset, Grok Planner)
+  const universalRes = await tryExecutePhoneOrder(cleanCmd, { allowAiPlanner: true, session: state });
   if (universalRes?.handled) {
     dialogueContextState.lastAction = universalRes.intent;
     dialogueContextState.recentTurns.push({ role: 'user', text: cleanCmd, timestamp: Date.now() });
@@ -10958,8 +10834,16 @@ app.post('/v1/agents/decompose', (req, res) => {
 // --- 7. Chat Completions Stream (/v1/chat/completions) ---
 
 app.post('/v1/chat/completions', async (req, res) => {
-  const { messages, model = grokProvider.getDefaultModel(), timeoutMs, allowFallbackRouter, context_memory, contextMemory } =
-    req.body || {};
+  const {
+    messages,
+    model = grokProvider.getDefaultModel(),
+    timeoutMs,
+    allowFallbackRouter,
+    executionMode,
+    temperature,
+    context_memory,
+    contextMemory,
+  } = req.body || {};
 
   const parsedInbound = validateAndNormalizeInboundMessages(messages);
   if (!parsedInbound.ok) {
@@ -11106,7 +10990,7 @@ app.post('/v1/chat/completions', async (req, res) => {
   }
 
   // 0.5 UNIFIED UNIVERSAL JARVIS PHONE & SYSTEM ORCHESTRATION (Auth Confirm, Factory Reset, Unlock, Hidden Settings, Scheduled SMS, Calls, Send/Read Messages, Hardware Controls)
-  const universalChatRes = await tryExecutePhoneOrder(lastUserMessage, { allowGeminiPlanner: false, session: reqSession });
+  const universalChatRes = await tryExecutePhoneOrder(lastUserMessage, { allowAiPlanner: false, session: reqSession });
   if (universalChatRes?.handled) {
     for (const tc of universalChatRes.toolCalls) {
       await emitToolCall(tc.tool, tc.args, tc.result, 150);
@@ -11225,15 +11109,24 @@ app.post('/v1/chat/completions', async (req, res) => {
   const requestedModel = String(model || '').trim() || undefined;
   const boundedHistory: HybridChatMessage[] = sanitizedInbound.messages;
 
+  const normalizedExecutionMode: HybridExecutionMode =
+    executionMode === 'cloud_only' || executionMode === 'lan_only' || executionMode === 'local_only'
+      ? executionMode
+      : 'hybrid';
+
   const hybridResult = await grokHybridOrchestrator.executeTurn({
     messages: boundedHistory,
     session: reqSession,
     contextMemory: parseContextMemoryParam(context_memory ?? contextMemory),
     model: requestedModel,
-    temperature: 0.7,
+    temperature:
+      typeof temperature === 'number' && Number.isFinite(temperature)
+        ? Math.min(1.5, Math.max(0, temperature))
+        : 0.7,
     timeoutMs: typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? Math.min(60_000, Math.max(100, timeoutMs)) : undefined,
     enableTools: true,
-    allowFallbackRouter: Boolean(allowFallbackRouter),
+    allowFallbackRouter: allowFallbackRouter !== false,
+    executionMode: normalizedExecutionMode,
     onToolStart: (tool, args) => {
       res.write(`event: tool_call_start\ndata: ${JSON.stringify({ tool, arguments: JSON.stringify(args) })}\n\n`);
     },
@@ -11246,6 +11139,9 @@ app.post('/v1/chat/completions', async (req, res) => {
           result: trace.result,
         })}\n\n`,
       );
+    },
+    onStreamReset: (info) => {
+      res.write(`event: stream_fallback_reset\ndata: ${JSON.stringify(info)}\n\n`);
     },
     onTextDelta: (chunk) => {
       const payload = {
@@ -11289,6 +11185,10 @@ app.post('/v1/chat/completions', async (req, res) => {
     provider: hybridResult.providerUsed,
     model: hybridResult.modelUsed,
     routeMode: hybridResult.route.mode,
+    fallbackOccurred: hybridResult.fallbackOccurred,
+    midStreamFallback: Boolean(hybridResult.midStreamFallback),
+    modelFallbackApplied: hybridResult.modelFallbackApplied,
+    triedProviders: hybridResult.triedProviders || [],
     grokApiCalls: hybridResult.grokApiCalls,
   };
   res.write(`data: ${JSON.stringify(endPayload)}\n\n`);

@@ -120,10 +120,10 @@ export default function App() {
         .then((data) => {
           setSavings(data);
           if (optInEnabled && optInDisplayName && data) {
-            const claudeEntry = data.per_provider.find(
-              (p) => p.provider === 'claude-fable-5',
-            );
-            const dollarSavings = claudeEntry ? claudeEntry.total_cost : 0;
+            const primaryEntry =
+              data.per_provider.find((p) => p.provider === 'grok-4.7') ||
+              data.per_provider[0];
+            const dollarSavings = primaryEntry ? primaryEntry.total_cost : 0;
             const energySaved = data.per_provider.reduce(
               (sum, p) => sum + (p.energy_wh || 0),
               0,

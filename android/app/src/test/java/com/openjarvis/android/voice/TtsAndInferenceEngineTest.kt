@@ -55,13 +55,10 @@ class TtsAndInferenceEngineTest {
 
     @Test
     fun testProviderTypeEnum() {
-        assertEquals("LOCAL_LLAMA", ProviderType.LOCAL_LLAMA.name)
-        assertEquals("LAN_OLLAMA", ProviderType.LAN_OLLAMA.name)
-        assertEquals("CLOUD_GROK", ProviderType.CLOUD_GROK.name)
-        assertEquals("CLOUD_GEMINI", ProviderType.CLOUD_GEMINI.name)
-        assertEquals("CLOUD_OPENAI", ProviderType.CLOUD_OPENAI.name)
-        assertEquals("CLOUD_ANTHROPIC", ProviderType.CLOUD_ANTHROPIC.name)
-        assertEquals("CLOUD_OPENROUTER", ProviderType.CLOUD_OPENROUTER.name)
+        assertEquals(
+            listOf("LOCAL_LLAMA", "LAN_OLLAMA", "CLOUD_GROK"),
+            ProviderType.values().map { it.name }
+        )
     }
 
     @Test

@@ -398,7 +398,7 @@ export function useJarvisVoice(options: UseJarvisVoiceOptions = {}) {
       transitionTo('SPEAKING');
       isSpeakingInternalRef.current = true;
 
-      // 1. Attempt Server-Side High-Definition Neural TTS (Deepgram / Gemini) unless offline
+      // 1. Attempt Server-Side High-Definition Neural TTS (Deepgram) unless offline
       if (navigator.onLine && settings.ttsProvider !== 'browser') {
         try {
           const response = await synthesizeSpeech({

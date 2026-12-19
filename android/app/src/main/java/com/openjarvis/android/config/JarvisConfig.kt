@@ -1,10 +1,10 @@
 package com.openjarvis.android.config
 
 enum class ExecutionMode {
-    LOCAL_ONLY,     // Modèles GGUF légers sur l'appareil
-    HYBRID,         // Arbitrage intelligent (Local pour petites requêtes, Cloud pour le reste)
-    CLOUD_ONLY,     // Modèle Cloud xAI Grok
-    LAN_ONLY        // Serveur Ollama / vLLM local sur le réseau Wi-Fi
+    LOCAL_ONLY,     // Commandes Android, mémoire et outils locaux uniquement (sans LLM embarqué)
+    HYBRID,         // Arbitrage intelligent (Local pour commandes directes, xAI Grok via backend pour le reste)
+    CLOUD_ONLY,     // Moteur Cloud exclusif xAI Grok (grok-4.7 via backend sécurisé)
+    LAN_ONLY        // Serveur Ollama / vLLM local optionnel sur le réseau Wi-Fi privé
 }
 
 data class JarvisConfig(

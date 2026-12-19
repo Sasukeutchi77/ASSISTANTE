@@ -619,13 +619,14 @@ class ScreenAnalysisEngine(
                 frameHeight = frameHeight,
                 delta = delta
             )
-            if (remote.first != null) {
+            val remoteRecord = remote.first
+            if (remoteRecord != null) {
                 synchronized(cacheLock) {
                     lastRemoteSignature = signature
                     lastRemoteAtMs = now
-                    lastRemoteRecord = remote.first
+                    lastRemoteRecord = remoteRecord
                 }
-                return@withContext remote.first!!
+                return@withContext remoteRecord
             }
             return@withContext interpreted.record.copy(
                 remoteAiUnavailableReason = remote.second ?: "Serveur IA distant inaccessible."

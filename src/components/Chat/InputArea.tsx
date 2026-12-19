@@ -3,7 +3,7 @@ import { Send, Square, Paperclip, Search, Camera, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
-import { apiFetch, fetchSavings, getBase, analyzeVisionImage } from '../../lib/api';
+import { apiFetch, fetchSavings, analyzeVisionImage } from '../../lib/api';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
 import { serializeToolCallArguments } from '../../lib/tool-call';
 import {
@@ -456,6 +456,10 @@ export function InputArea() {
               message: `Calling ${data.tool}(${serializeToolCallArguments(data.arguments)})`,
             });
           } catch {}
+        } else if (eventName === 'stream_fallback_reset') {
+          accumulatedContent = '';
+          setStreamState({ content: '', phase: 'Reprise sur moteur de secours...' });
+          updateLastAssistant(convId, '', toolCalls.length > 0 ? [...toolCalls] : undefined);
         } else if (eventName === 'tool_call_end') {
           try {
             const data = JSON.parse(sseEvent.data);
@@ -576,19 +580,7 @@ export function InputArea() {
         complexity_tier: complexity?.tier,
         suggested_max_tokens: complexity?.suggested_max_tokens,
       };
-      // Check if the response has digest audio available
-      let audioMeta: { url: string } | undefined;
-      try {
-        const digestRes = await apiFetch('/api/digest');
-        if (digestRes.ok) {
-          const digest = await digestRes.json();
-          if (digest.audio_available) {
-            audioMeta = { url: `${getBase()}/api/digest/audio` };
-          }
-        }
-      } catch {
-        // Not a digest response or server unavailable — skip
-      }
+      const audioMeta: { url: string } | undefined = undefined;
 
       updateLastAssistant(
         convId,

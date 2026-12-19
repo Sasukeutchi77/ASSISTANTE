@@ -126,18 +126,29 @@ export const JarvisSystemGauges: React.FC<{ ecoMode?: boolean; className?: strin
   const [networkPing, setNetworkPing] = useState<number>(18);
 
   useEffect(() => {
+    let isMounted = true;
+    let batteryRef: any = null;
+    const onLevelChange = () => {
+      if (isMounted && batteryRef) {
+        setBatteryLevel(Math.round(batteryRef.level * 100));
+      }
+    };
+    const onChargingChange = () => {
+      if (isMounted && batteryRef) {
+        setIsCharging(batteryRef.charging);
+      }
+    };
+
     // 1. Native Battery API if available on device
     if (typeof navigator !== 'undefined' && 'getBattery' in navigator) {
       (navigator as any).getBattery().then((battery: any) => {
+        if (!isMounted || !battery) return;
+        batteryRef = battery;
         setBatteryLevel(Math.round(battery.level * 100));
         setIsCharging(battery.charging);
 
-        battery.addEventListener('levelchange', () => {
-          setBatteryLevel(Math.round(battery.level * 100));
-        });
-        battery.addEventListener('chargingchange', () => {
-          setIsCharging(battery.charging);
-        });
+        battery.addEventListener('levelchange', onLevelChange);
+        battery.addEventListener('chargingchange', onChargingChange);
       }).catch(() => {});
     }
 
@@ -166,17 +177,28 @@ export const JarvisSystemGauges: React.FC<{ ecoMode?: boolean; className?: strin
         const start = performance.now();
         apiFetch('/api/health', { method: 'HEAD' })
           .then(() => {
+            if (!isMounted) return;
             const ms = Math.max(8, Math.round(performance.now() - start));
             setNetworkPing(ms);
           })
           .catch(() => {
+            if (!isMounted) return;
             setNetworkPing(Math.round(15 + Math.random() * 8));
           });
       }
     };
 
     const interval = setInterval(updateStats, ecoMode ? 10000 : 3500);
-    return () => clearInterval(interval);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      if (batteryRef) {
+        try {
+          batteryRef.removeEventListener('levelchange', onLevelChange);
+          batteryRef.removeEventListener('chargingchange', onChargingChange);
+        } catch {}
+      }
+    };
   }, [ecoMode]);
 
   const getTempColor = (temp: number) => {

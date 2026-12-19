@@ -12,7 +12,7 @@ export function getModelCapabilities(modelId: string): ModelCapabilities {
   const isGrok3 = lower.includes('grok-3');
   return {
     supportsTools: true,
-    supportsVision: isGrok4 || lower.includes('vision') || lower.includes('gemini') || lower.includes('qwen'),
+    supportsVision: isGrok4 || lower.includes('vision') || lower.includes('qwen'),
     supportsReasoning: isGrok4 || isGrok3 || lower.includes('r1') || lower.includes('deepseek') || lower.includes('qwen'),
     supportsStreaming: true,
     contextWindow: isGrok4 ? 262144 : isGrok3 || lower.includes('llama') ? 131072 : 32768,

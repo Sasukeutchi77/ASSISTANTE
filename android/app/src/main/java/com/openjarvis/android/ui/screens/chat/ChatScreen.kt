@@ -109,16 +109,31 @@ fun ChatScreen(
                 onSendMessage(clean)
             } else {
                 messages.add(ChatMessage(sender = "USER", content = clean))
-                val jarvisIdx = messages.size
+                val jarvisMsgId = java.util.UUID.randomUUID().toString()
                 var streamBuffer = ""
-                coreBridge.processQuery(clean) { delta ->
-                    streamBuffer += delta
-                    if (messages.size > jarvisIdx) {
-                        messages[jarvisIdx] = messages[jarvisIdx].copy(content = streamBuffer)
-                    } else {
-                        messages.add(ChatMessage(sender = "JARVIS", content = streamBuffer))
+                coreBridge.processQuery(
+                    userPrompt = clean,
+                    onStreamDelta = { delta ->
+                        scope.launch {
+                            streamBuffer += delta
+                            val idx = messages.indexOfFirst { it.id == jarvisMsgId }
+                            if (idx >= 0) {
+                                messages[idx] = messages[idx].copy(content = streamBuffer)
+                            } else {
+                                messages.add(ChatMessage(id = jarvisMsgId, sender = "JARVIS", content = streamBuffer))
+                            }
+                        }
+                    },
+                    onStreamReset = {
+                        scope.launch {
+                            streamBuffer = ""
+                            val idx = messages.indexOfFirst { it.id == jarvisMsgId }
+                            if (idx >= 0) {
+                                messages[idx] = messages[idx].copy(content = "")
+                            }
+                        }
                     }
-                }
+                )
             }
         }
     }

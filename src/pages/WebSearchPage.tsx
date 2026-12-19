@@ -25,6 +25,21 @@ import { WebBrowsingResult } from '../types';
 import { SearchPlan, WebSearchService } from '../lib/services/web-search-service';
 import { apiFetch } from '../lib/api';
 
+function sanitizeHttpUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function WebSearchPage() {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -490,15 +505,24 @@ export function WebSearchPage() {
                 </div>
 
                 <div className="flex items-center justify-between pt-3 border-t border-slate-800/80">
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-sky-300 font-mono transition-colors"
-                  >
-                    <span>Ouvrir source</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                  {(() => {
+                    const safeItemUrl = sanitizeHttpUrl(item.url);
+                    return safeItemUrl ? (
+                      <a
+                        href={safeItemUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-sky-300 font-mono transition-colors"
+                      >
+                        <span>Ouvrir source</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 font-mono">
+                        <span>Source non cliquable</span>
+                      </span>
+                    );
+                  })()}
 
                   <div className="flex items-center gap-2">
                     <button
@@ -566,15 +590,24 @@ export function WebSearchPage() {
                 <div className="min-w-0">
                   <span className="text-xs font-mono text-sky-400">RAPPORT DE SYNTHÈSE</span>
                   <h2 className="text-xl font-bold text-white break-words">{browseResult.title}</h2>
-                  <a
-                    href={browseResult.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-slate-400 hover:text-sky-300 font-mono flex items-center gap-1 mt-1 break-all"
-                  >
-                    <span className="truncate">{browseResult.url}</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
-                  </a>
+                  {(() => {
+                    const safeBrowseUrl = sanitizeHttpUrl(browseResult.url);
+                    return safeBrowseUrl ? (
+                      <a
+                        href={safeBrowseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-slate-400 hover:text-sky-300 font-mono flex items-center gap-1 mt-1 break-all"
+                      >
+                        <span className="truncate">{safeBrowseUrl}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="text-xs text-slate-500 font-mono flex items-center gap-1 mt-1 break-all truncate">
+                        {browseResult.url}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <button

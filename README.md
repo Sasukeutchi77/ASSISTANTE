@@ -24,6 +24,8 @@
 ```
 
 ### Principes clés
+- **Fournisseur cloud exclusif** : **xAI Grok (`grok-4.7`)** est l'unique moteur IA cloud de l'application. Les anciens fournisseurs cloud secondaires (Google Gemini, OpenAI, Anthropic Claude, Groq, OpenRouter) et leurs SDK ont été retirés.
+- **Services conservés & indépendants** : recherche web en direct via **Tavily** (`TAVILY_API_KEY`, indépendant de Grok), voix via Deepgram / synthèse et reconnaissance natives Android & Web Speech, Screen Vision avec masquage strict, mémoire persistante, historique et mode local/LAN optionnel.
 - **Discrétion côté utilisateur** : aucune mention du fournisseur ou sélecteur de modèle n'est exposée dans l'interface finale.
 - **Clés strictement côté serveur** : `XAI_API_KEY` et `OPENJARVIS_API_KEY` résident uniquement dans les variables d'environnement du serveur. Aucune clé secrète n'est embarquée dans le bundle frontend ou l'APK.
 - **Séparation des URLs Android** :

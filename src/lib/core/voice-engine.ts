@@ -3,7 +3,7 @@
  * 
  * Coordinates:
  * - STT: Deepgram Nova-3 -> Web Speech API fallback -> Android Recognizer
- * - TTS: Deepgram Aura -> Gemini Voice -> Android TextToSpeech
+ * - TTS: Deepgram Aura -> Android TextToSpeech
  * - Real-time Audio Level Telemetry
  * - Dynamic Barge-in Interruption
  */

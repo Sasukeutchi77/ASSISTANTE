@@ -17,15 +17,51 @@ import java.nio.charset.StandardCharsets
 class WebUrlController(private val context: Context) {
 
     fun openUrl(urlInput: String): DeviceActionResult {
-        var cleanUrl = urlInput.trim()
-        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
-            cleanUrl = "https://$cleanUrl"
+        val rawTrimmed = urlInput.trim()
+        if (rawTrimmed.isBlank()) {
+            return DeviceActionResult(
+                status = ActionResultStatus.FAILED,
+                spokenMessage = "Aucune adresse web n'a été fournie.",
+                actionType = DeviceActionType.WEB_URL,
+                error = "EMPTY_URL"
+            )
         }
+
+        val lowerRaw = rawTrimmed.lowercase()
+        val hasExplicitScheme = Regex("^[a-z][a-z0-9+.-]*:").containsMatchIn(lowerRaw)
+        if (hasExplicitScheme && !lowerRaw.startsWith("http://") && !lowerRaw.startsWith("https://")) {
+            JarvisLogger.w("WebUrlController", "Rejected non-http(s) URL scheme: $rawTrimmed")
+            return DeviceActionResult(
+                status = ActionResultStatus.FAILED,
+                spokenMessage = "Ce type de lien n'est pas autorisé pour des raisons de sécurité.",
+                actionType = DeviceActionType.WEB_URL,
+                error = "UNSUPPORTED_URL_SCHEME"
+            )
+        }
+
+        val cleanUrl = if (hasExplicitScheme) rawTrimmed else "https://$rawTrimmed"
 
         return try {
             val uri = Uri.parse(cleanUrl)
+            val scheme = uri.scheme?.lowercase()
+            if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+                return DeviceActionResult(
+                    status = ActionResultStatus.FAILED,
+                    spokenMessage = "L'adresse web demandée semble invalide.",
+                    actionType = DeviceActionType.WEB_URL,
+                    error = "INVALID_URL"
+                )
+            }
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            if (intent.resolveActivity(context.packageManager) == null) {
+                return DeviceActionResult(
+                    status = ActionResultStatus.FAILED,
+                    spokenMessage = "Aucun navigateur disponible pour ouvrir cette adresse.",
+                    actionType = DeviceActionType.WEB_URL,
+                    error = "NO_BROWSER_AVAILABLE"
+                )
             }
             context.startActivity(intent)
             JarvisLogger.i("WebUrlController", "Opened URL: $cleanUrl")

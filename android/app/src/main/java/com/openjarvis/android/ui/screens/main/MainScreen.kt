@@ -30,6 +30,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -90,7 +91,24 @@ fun MainScreen() {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
+    val persistedHistory by coreBridge.conversationHistoryFlow.collectAsState()
+    var didHydrateHistory by remember { mutableStateOf(false) }
+
     val chatMessages = remember { mutableStateListOf<ChatMessage>() }
+    LaunchedEffect(persistedHistory) {
+        if (!didHydrateHistory && persistedHistory.isNotEmpty() && chatMessages.isEmpty()) {
+            persistedHistory.forEach { msg ->
+                chatMessages.add(
+                    ChatMessage(
+                        sender = if (msg.role.equals("user", ignoreCase = true)) "USER" else "JARVIS",
+                        content = msg.content
+                    )
+                )
+            }
+            didHydrateHistory = true
+        }
+    }
+
     val recentPrompts = remember(chatMessages.size) {
         chatMessages.filter { it.sender == "USER" }
             .map { it.content }
@@ -113,17 +131,33 @@ fun MainScreen() {
     val sendPrompt: (String) -> Unit = { promptText ->
         val cleanPrompt = promptText.trim()
         if (cleanPrompt.isNotEmpty()) {
+            didHydrateHistory = true
             chatMessages.add(ChatMessage(sender = "USER", content = cleanPrompt))
-            val jarvisMsgIndex = chatMessages.size
+            val jarvisMsgId = java.util.UUID.randomUUID().toString()
             var streamBuffer = ""
-            coreBridge.processQuery(cleanPrompt) { delta ->
-                streamBuffer += delta
-                if (chatMessages.size > jarvisMsgIndex) {
-                    chatMessages[jarvisMsgIndex] = chatMessages[jarvisMsgIndex].copy(content = streamBuffer)
-                } else {
-                    chatMessages.add(ChatMessage(sender = "JARVIS", content = streamBuffer))
+            coreBridge.processQuery(
+                userPrompt = cleanPrompt,
+                onStreamDelta = { delta ->
+                    scope.launch {
+                        streamBuffer += delta
+                        val idx = chatMessages.indexOfFirst { it.id == jarvisMsgId }
+                        if (idx >= 0) {
+                            chatMessages[idx] = chatMessages[idx].copy(content = streamBuffer)
+                        } else {
+                            chatMessages.add(ChatMessage(id = jarvisMsgId, sender = "JARVIS", content = streamBuffer))
+                        }
+                    }
+                },
+                onStreamReset = {
+                    scope.launch {
+                        streamBuffer = ""
+                        val idx = chatMessages.indexOfFirst { it.id == jarvisMsgId }
+                        if (idx >= 0) {
+                            chatMessages[idx] = chatMessages[idx].copy(content = "")
+                        }
+                    }
                 }
-            }
+            )
         }
     }
 
@@ -144,7 +178,9 @@ fun MainScreen() {
                 recentPrompts = recentPrompts,
                 onSelectScreen = { currentScreen = it },
                 onNewChat = {
+                    didHydrateHistory = true
                     chatMessages.clear()
+                    scope.launch { coreBridge.clearConversationHistory() }
                     currentScreen = Screen.VoiceHud
                 },
                 onCloseDrawer = {

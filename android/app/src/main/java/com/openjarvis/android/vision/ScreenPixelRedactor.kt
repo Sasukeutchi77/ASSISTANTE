@@ -101,12 +101,29 @@ object ScreenPixelRedactor {
             midX to midY
         )
 
-        val steps = 4
-        for (iy in 0..steps) {
-            val y = top + ((bottomInclusive - top) * iy) / steps
-            for (ix in 0..steps) {
-                val x = left + ((rightInclusive - left) * ix) / steps
+        val w = (rightInclusive - left + 1).coerceAtLeast(1)
+        val h = (bottomInclusive - top + 1).coerceAtLeast(1)
+        val area = w.toLong() * h.toLong()
+        val step = if (area <= 16_384L) {
+            1
+        } else {
+            kotlin.math.ceil(kotlin.math.sqrt(area.toDouble() / 16_384.0)).toInt().coerceAtLeast(2)
+        }
+        var y = top
+        while (y <= bottomInclusive) {
+            var x = left
+            while (x <= rightInclusive) {
                 points.add(x to y)
+                x += step
+            }
+            if (x - step < rightInclusive) points.add(rightInclusive to y)
+            y += step
+        }
+        if (y - step < bottomInclusive) {
+            var x = left
+            while (x <= rightInclusive) {
+                points.add(x to bottomInclusive)
+                x += step
             }
         }
         return points.toList()
@@ -312,6 +329,18 @@ object ScreenPixelRedactor {
                 allowedLocalAnalysis = hasOnDeviceText && !verdict.unlocalizedSensitive && verdict.detectedRegions.isEmpty(),
                 riskLevel = "HIGH_UNKNOWN_APP",
                 reason = "Application active inconnue ou service d'accessibilité désactivé : envoi distant et aperçu bloqués par prudence."
+            )
+        }
+
+        // Fail closed when local ML Kit OCR failed on a bitmap frame (bitmap content unscanned)
+        if (hasBitmap && ocrEngineUsed.startsWith("mlkit_failed")) {
+            return TransmissionAuthorization(
+                allowedRemoteImage = false,
+                allowedRemoteText = false,
+                allowedPreview = false,
+                allowedLocalAnalysis = ocrEngineUsed.contains("accessibility"),
+                riskLevel = "BLOCKED_OCR_FAILED",
+                reason = "Échec de l'OCR local sur l'image : aperçu et envoi distant bloqués par sécurité."
             )
         }
 

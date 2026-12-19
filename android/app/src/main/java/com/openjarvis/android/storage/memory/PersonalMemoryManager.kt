@@ -191,7 +191,7 @@ class PersonalMemoryManager(
                 importanceScore = 1.0f
             )
             recordMemory(
-                content = "Mode d'exécution hybride : favoriser le traitement local pour la vie privée et basculer sur Gemini Cloud pour les requêtes complexes.",
+                content = "Mode d'exécution hybride : favoriser le traitement local pour la vie privée et basculer sur xAI Grok (via le backend sécurisé) pour les requêtes complexes.",
                 source = "Règles d'Exécution",
                 category = MemoryCategory.HABIT,
                 importanceScore = 0.9f

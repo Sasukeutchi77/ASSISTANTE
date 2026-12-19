@@ -936,6 +936,19 @@ export class GrokProvider implements AIProvider {
       }
 
       if (options.stream) {
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('application/json') && !contentType.includes('text/event-stream')) {
+          const data = await res.json().catch(() => null);
+          if (!data || typeof data !== 'object') {
+            throw new GrokApiError('INVALID_RESPONSE', 502, 'Réponse JSON invalide du service distant.', true);
+          }
+          const parsed = this.parseNonStreamingResponsePayload(data, requestedModel, resolvedModel, fallbackApplied);
+          if (!parsed.toolCalls.length && parsed.text) {
+            options.onTextDelta?.(parsed.text);
+          }
+          this.recordGenerationSuccess(apiKey, baseUrl);
+          return parsed;
+        }
         const streamRes = await this.parseStreamingResponsesSse(res, {
           requestedModel,
           resolvedModel,

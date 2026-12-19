@@ -88,13 +88,7 @@ export class LanProvider implements AIProvider {
     const clean = (requestedModel || '').trim();
     if (!clean) return this.getDefaultModel();
     const lower = clean.toLowerCase();
-    if (
-      lower.startsWith('grok') ||
-      lower.startsWith('gemini') ||
-      lower.startsWith('claude') ||
-      lower.startsWith('gpt-') ||
-      lower.includes('openrouter')
-    ) {
+    if (lower.startsWith('grok')) {
       return this.getDefaultModel();
     }
     return clean;

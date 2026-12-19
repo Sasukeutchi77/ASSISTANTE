@@ -21,6 +21,8 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { grokProvider } from '../src/lib/services/grok-provider.js';
+import { JarvisAiRouter } from '../src/lib/ai-router.js';
+import { WebSearchService } from '../src/lib/services/web-search-service.js';
 import {
   grokHybridOrchestrator,
   sanitizeAndBoundHistory,
@@ -277,8 +279,6 @@ async function main() {
     XAI_BASE_URL: process.env.XAI_BASE_URL,
     GROK_MODEL: process.env.GROK_MODEL,
     AI_PROVIDER: process.env.AI_PROVIDER,
-    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-    OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
     OPENJARVIS_LAN_URL: process.env.OPENJARVIS_LAN_URL,
     LAN_LLM_URL: process.env.LAN_LLM_URL,
   };
@@ -287,8 +287,6 @@ async function main() {
     process.env.XAI_BASE_URL = mockBaseUrl;
     process.env.XAI_API_KEY = 'xai-test-valid-key-000111222';
     delete process.env.GROK_MODEL;
-    delete process.env.OPENAI_API_KEY;
-    delete process.env.OPENAI_BASE_URL;
     delete process.env.OPENJARVIS_LAN_URL;
     delete process.env.LAN_LLM_URL;
 
@@ -1252,9 +1250,9 @@ async function main() {
     });
 
     // -------------------------------------------------------------------------
-    // TEST 15: Cascading fallback priority (Grok -> Secondary Cloud -> LAN) + CLOUD_ONLY exclusion
+    // TEST 15: Cascading fallback priority (Grok -> LAN) + CLOUD_ONLY exclusion
     // -------------------------------------------------------------------------
-    await test('15. Repli multi-niveaux (Grok -> Cloud secondaire -> LAN) et isolement CLOUD_ONLY', async () => {
+    await test('15. Repli hybride (Grok -> LAN) et isolement CLOUD_ONLY', async () => {
       mock.reset();
       grokProvider.clearModelCache();
 
@@ -1296,7 +1294,7 @@ async function main() {
         mock.behavior.modelsStatus = 401;
         mock.behavior.responsesStatus = 401;
 
-        // HYBRID falls back to LAN when Grok fails and no secondary cloud key is configured
+        // HYBRID falls back to LAN when Grok fails
         const hybridFallback = await grokHybridOrchestrator.executeTurn({
           messages: [{ role: 'user', content: 'Explique la différence entre HTTP et WebSocket.' }],
           allowFallbackRouter: true,
@@ -1538,6 +1536,161 @@ async function main() {
         await new Promise<void>((resolve) => lanSrv.close(() => resolve()));
       }
     });
+
+    // -------------------------------------------------------------------------
+    // TEST 19: E2E HTTP /v1/chat/completions stream_fallback_reset + Android object context_memory + cloud_only isolation
+    // -------------------------------------------------------------------------
+    await test('19. E2E HTTP /v1/chat/completions stream_fallback_reset, context_memory Android et isolement cloud_only', async () => {
+      mock.reset();
+      const serverPort = await getFreePort();
+      const lanPort = await getFreePort();
+      const pairKey = 'pair-test-midstream-e2e-999';
+      const secretXaiKey = 'xai-e2e-midstream-never-leak-777';
+
+      let lanHitCount = 0;
+      const lanSrv = http.createServer((req, res) => {
+        req.on('data', () => {});
+        req.on('end', () => {
+          lanHitCount++;
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          res.write('data: ' + JSON.stringify({ model: 'qwen2.5:7b', choices: [{ delta: { content: 'Reprise LAN propre après coupure.' } }] }) + '\n\n');
+          res.write('data: [DONE]\n\n');
+          res.end();
+        });
+      });
+      await new Promise<void>((resolve) => lanSrv.listen(lanPort, '127.0.0.1', resolve));
+
+      mock.behavior.modelsStatus = 200;
+      mock.behavior.responsesHandler = () => ({
+        sseChunks: [
+          'event: response.output_text.delta\ndata: ' +
+            JSON.stringify({ type: 'response.output_text.delta', delta: 'Fragment avorté ' }) +
+            '\n\n',
+          'event: error\ndata: ' +
+            JSON.stringify({ type: 'error', error: { status: 502, message: `Upstream error with ${secretXaiKey}` } }) +
+            '\n\n',
+        ],
+        payload: {},
+      });
+
+      const child = spawn('npx', ['tsx', 'server.ts'], {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          PORT: String(serverPort),
+          XAI_BASE_URL: mockBaseUrl,
+          XAI_API_KEY: secretXaiKey,
+          OPENJARVIS_LAN_URL: `http://127.0.0.1:${lanPort}`,
+          OPENJARVIS_API_KEY: pairKey,
+          OPENJARVIS_DEV_ALLOW_UNAUTH: 'false',
+          OPENJARVIS_DEV_BROWSER_SESSION: 'false',
+          RATE_LIMIT_GROK_MAX: '50',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      const serverUrl = `http://127.0.0.1:${serverPort}`;
+      let ready = false;
+      for (let i = 0; i < 40; i++) {
+        try {
+          const r = await fetch(`${serverUrl}/health`);
+          if (r.ok) {
+            ready = true;
+            break;
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 250));
+      }
+
+      try {
+        assert.equal(ready, true, 'E2E child server did not start');
+
+        // 19A: Mid-stream drop triggers event: stream_fallback_reset + Android object context_memory preserved
+        const midRes = await fetch(`${serverUrl}/v1/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pairKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: 'Explique TLS 1.3.' }],
+            context_memory: [{ source: 'JARVIS_MEMORY_CORE', content: 'Mode Android compagnon actif' }],
+            executionMode: 'hybrid',
+          }),
+        });
+        assert.equal(midRes.status, 200);
+        const sseBody = await midRes.text();
+        assert.ok(!sseBody.includes(secretXaiKey), 'XAI_API_KEY must NEVER leak in SSE output');
+        assert.ok(sseBody.includes('event: stream_fallback_reset'), `Expected event: stream_fallback_reset in SSE, got: ${sseBody}`);
+        assert.ok(sseBody.includes('Reprise LAN propre après coupure.'), `Expected LAN recovery text in SSE, got: ${sseBody}`);
+        assert.ok(sseBody.includes('"midStreamFallback":true'), `Expected midStreamFallback=true in final payload, got: ${sseBody}`);
+        assert.ok(sseBody.includes('"fallbackOccurred":true'));
+        const reqsToGrok = mock.recordedRequests.filter((r) => r.url === '/v1/responses');
+        assert.ok(reqsToGrok.length > 0 && String(reqsToGrok[reqsToGrok.length - 1].body.instructions || '').includes('Mode Android compagnon actif'));
+
+        // 19B: cloud_only mode must NOT hit LAN when Grok fails
+        const lanCountBefore = lanHitCount;
+        const cloudOnlyRes = await fetch(`${serverUrl}/v1/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pairKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: 'Explique QUIC.' }],
+            executionMode: 'cloud_only',
+          }),
+        });
+        assert.equal(cloudOnlyRes.status, 200);
+        const cloudOnlySse = await cloudOnlyRes.text();
+        assert.equal(lanHitCount, lanCountBefore, 'cloud_only HTTP mode must NEVER invoke LAN fallback');
+        assert.ok(cloudOnlySse.includes('event: ai_error'), 'cloud_only failure must emit ai_error');
+        assert.ok(!cloudOnlySse.includes(secretXaiKey), 'XAI_API_KEY must NEVER leak in ai_error');
+      } finally {
+        try {
+          child.kill('SIGTERM');
+          setTimeout(() => {
+            try {
+              child.kill('SIGKILL');
+            } catch {}
+          }, 250).unref?.();
+        } catch {}
+        lanSrv.closeAllConnections?.();
+        await new Promise<void>((resolve) => lanSrv.close(() => resolve()));
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // TEST 20: Exclusive xAI Grok cloud registry & independent Tavily search
+    // -------------------------------------------------------------------------
+    await test('20. Architecture Grok-only (aucun fournisseur cloud secondaire) et indépendance Tavily', async () => {
+      const status = JarvisAiRouter.getStatus();
+      const providerKeys = Object.keys(status.providers).sort();
+      assert.deepEqual(providerKeys, ['grok', 'lan', 'local']);
+      assert.equal(status.activeConfig.primaryProvider, 'grok');
+      assert.equal(status.providers.grok.defaultModel, 'grok-4.7');
+      for (const removed of ['gemini', 'openai', 'anthropic', 'groq', 'openrouter', 'claude']) {
+        assert.equal(JarvisAiRouter.getProvider(removed), undefined, `Removed provider '${removed}' must not exist`);
+      }
+
+      // Verify Tavily search configuration & planning work independently of XAI_API_KEY
+      const prevXai = process.env.XAI_API_KEY;
+      const prevTavily = process.env.TAVILY_API_KEY;
+      try {
+        delete process.env.XAI_API_KEY;
+        process.env.TAVILY_API_KEY = 'tvly-test-independent-key';
+        assert.equal(WebSearchService.isConfigured(), true);
+        const plan = WebSearchService.planSearch('actualités spatiales 2026');
+        assert.ok(plan.primaryQuery.length > 0);
+        delete process.env.TAVILY_API_KEY;
+        assert.equal(WebSearchService.isConfigured(), false);
+      } finally {
+        if (prevXai === undefined) delete process.env.XAI_API_KEY;
+        else process.env.XAI_API_KEY = prevXai;
+        if (prevTavily === undefined) delete process.env.TAVILY_API_KEY;
+        else process.env.TAVILY_API_KEY = prevTavily;
+      }
+    });
   } finally {
     // Restore environment cleanly
     if (origEnv.XAI_API_KEY === undefined) delete process.env.XAI_API_KEY;
@@ -1550,10 +1703,6 @@ async function main() {
     else process.env.GROK_MODEL = origEnv.GROK_MODEL;
     if (origEnv.AI_PROVIDER === undefined) delete process.env.AI_PROVIDER;
     else process.env.AI_PROVIDER = origEnv.AI_PROVIDER;
-    if (origEnv.OPENAI_API_KEY === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = origEnv.OPENAI_API_KEY;
-    if (origEnv.OPENAI_BASE_URL === undefined) delete process.env.OPENAI_BASE_URL;
-    else process.env.OPENAI_BASE_URL = origEnv.OPENAI_BASE_URL;
     if (origEnv.OPENJARVIS_LAN_URL === undefined) delete process.env.OPENJARVIS_LAN_URL;
     else process.env.OPENJARVIS_LAN_URL = origEnv.OPENJARVIS_LAN_URL;
     if (origEnv.LAN_LLM_URL === undefined) delete process.env.LAN_LLM_URL;

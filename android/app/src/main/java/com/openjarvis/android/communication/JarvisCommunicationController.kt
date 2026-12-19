@@ -87,19 +87,20 @@ class JarvisCommunicationController(private val context: Context) {
                 val newBody = if (parsed.secondaryContent.isNotBlank()) parsed.secondaryContent else userUtterance
                 val res = smsController.modifyActiveDraft(newBody)
                 if (res.status == CommunicationResultStatus.REQUIRES_CONFIRMATION) {
-                    val updatedDraft = communicationContext.getPendingSmsDraft()!!
-                    _pendingConfirmation.value = CommunicationConfirmation(
-                        id = updatedDraft.id,
-                        prompt = res.spokenMessage,
-                        actionType = CommunicationActionType.SEND_SMS,
-                        targetDescription = "${updatedDraft.targetName} : ${updatedDraft.messageBody}",
-                        executeAction = {
-                            smsController.sendConfirmedSms(updatedDraft)
-                        },
-                        onCancel = {
-                            smsController.cancelActiveDraft()
-                        }
-                    )
+                    communicationContext.getPendingSmsDraft()?.let { updatedDraft ->
+                        _pendingConfirmation.value = CommunicationConfirmation(
+                            id = updatedDraft.id,
+                            prompt = res.spokenMessage,
+                            actionType = CommunicationActionType.SEND_SMS,
+                            targetDescription = "${updatedDraft.targetName} : ${updatedDraft.messageBody}",
+                            executeAction = {
+                                smsController.sendConfirmedSms(updatedDraft)
+                            },
+                            onCancel = {
+                                smsController.cancelActiveDraft()
+                            }
+                        )
+                    }
                 }
                 recordAndEmit(res)
                 return@withContext res
@@ -116,19 +117,20 @@ class JarvisCommunicationController(private val context: Context) {
                 val body = activeDraft?.messageBody ?: ""
                 val res = smsController.continueComposeWithResolvedContact(selectedContact, body)
                 if (res.status == CommunicationResultStatus.REQUIRES_CONFIRMATION) {
-                    val draft = communicationContext.getPendingSmsDraft()!!
-                    _pendingConfirmation.value = CommunicationConfirmation(
-                        id = draft.id,
-                        prompt = res.spokenMessage,
-                        actionType = CommunicationActionType.SEND_SMS,
-                        targetDescription = "${draft.targetName} : ${draft.messageBody}",
-                        executeAction = {
-                            smsController.sendConfirmedSms(draft)
-                        },
-                        onCancel = {
-                            smsController.cancelActiveDraft()
-                        }
-                    )
+                    communicationContext.getPendingSmsDraft()?.let { draft ->
+                        _pendingConfirmation.value = CommunicationConfirmation(
+                            id = draft.id,
+                            prompt = res.spokenMessage,
+                            actionType = CommunicationActionType.SEND_SMS,
+                            targetDescription = "${draft.targetName} : ${draft.messageBody}",
+                            executeAction = {
+                                smsController.sendConfirmedSms(draft)
+                            },
+                            onCancel = {
+                                smsController.cancelActiveDraft()
+                            }
+                        )
+                    }
                 }
                 recordAndEmit(res)
                 return@withContext res
@@ -163,19 +165,20 @@ class JarvisCommunicationController(private val context: Context) {
                     replyContent = parsed.secondaryContent
                 )
                 if (replyRes.status == CommunicationResultStatus.REQUIRES_CONFIRMATION) {
-                    val pendingReply = communicationContext.getPendingNotificationReply()!!
-                    _pendingConfirmation.value = CommunicationConfirmation(
-                        id = pendingReply.id,
-                        prompt = replyRes.spokenMessage,
-                        actionType = CommunicationActionType.REPLY_TO_NOTIFICATION,
-                        targetDescription = "${pendingReply.targetSender} (${pendingReply.appName}) : ${pendingReply.replyText}",
-                        executeAction = {
-                            notificationController.executeConfirmedReply(pendingReply)
-                        },
-                        onCancel = {
-                            communicationContext.clearPendingNotificationReply()
-                        }
-                    )
+                    communicationContext.getPendingNotificationReply()?.let { pendingReply ->
+                        _pendingConfirmation.value = CommunicationConfirmation(
+                            id = pendingReply.id,
+                            prompt = replyRes.spokenMessage,
+                            actionType = CommunicationActionType.REPLY_TO_NOTIFICATION,
+                            targetDescription = "${pendingReply.targetSender} (${pendingReply.appName}) : ${pendingReply.replyText}",
+                            executeAction = {
+                                notificationController.executeConfirmedReply(pendingReply)
+                            },
+                            onCancel = {
+                                communicationContext.clearPendingNotificationReply()
+                            }
+                        )
+                    }
                 }
                 replyRes
             }
@@ -190,19 +193,20 @@ class JarvisCommunicationController(private val context: Context) {
             CommunicationActionType.COMPOSE_SMS -> {
                 val composeRes = smsController.composeSms(parsed.primaryTarget, parsed.secondaryContent)
                 if (composeRes.status == CommunicationResultStatus.REQUIRES_CONFIRMATION) {
-                    val draft = communicationContext.getPendingSmsDraft()!!
-                    _pendingConfirmation.value = CommunicationConfirmation(
-                        id = draft.id,
-                        prompt = composeRes.spokenMessage,
-                        actionType = CommunicationActionType.SEND_SMS,
-                        targetDescription = "${draft.targetName} : ${draft.messageBody}",
-                        executeAction = {
-                            smsController.sendConfirmedSms(draft)
-                        },
-                        onCancel = {
-                            smsController.cancelActiveDraft()
-                        }
-                    )
+                    communicationContext.getPendingSmsDraft()?.let { draft ->
+                        _pendingConfirmation.value = CommunicationConfirmation(
+                            id = draft.id,
+                            prompt = composeRes.spokenMessage,
+                            actionType = CommunicationActionType.SEND_SMS,
+                            targetDescription = "${draft.targetName} : ${draft.messageBody}",
+                            executeAction = {
+                                smsController.sendConfirmedSms(draft)
+                            },
+                            onCancel = {
+                                smsController.cancelActiveDraft()
+                            }
+                        )
+                    }
                 }
                 composeRes
             }

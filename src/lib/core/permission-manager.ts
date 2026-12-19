@@ -83,8 +83,11 @@ export class PermissionManager implements IPermissionManager {
 
   public async openAndroidSettings(intentAction?: string): Promise<void> {
     if (typeof window === 'undefined') return;
-    const action = intentAction || 'android.settings.SETTINGS';
-    window.location.href = `intent:#Intent;action=${action};end`;
+    const rawAction = (intentAction || '').trim();
+    const safeAction = /^[a-zA-Z0-9_.]+$/.test(rawAction)
+      ? rawAction
+      : 'android.settings.SETTINGS';
+    window.location.href = `intent:#Intent;action=${safeAction};end`;
   }
 }
 

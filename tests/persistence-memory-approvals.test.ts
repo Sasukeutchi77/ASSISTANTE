@@ -581,6 +581,152 @@ async function runTests() {
       const listAfterDelJson = await listAfterDel.json();
       assert.equal(listAfterDelJson.items.some((m: any) => m.id === createdId), false);
     });
+
+    await test('9. Récupération sans crash sur fichier corrompu et rejet d altération AES-256-GCM', async () => {
+      const corruptDir = path.join(tmpRoot, 'data-corrupt');
+      await restart(corruptDir);
+
+      const headers = {
+        Authorization: `Bearer ${pairKey}`,
+        'X-Session-Scope': 'corrupt_scope',
+        'Content-Type': 'application/json',
+      };
+      const storeRes = await fetch(`${serverUrl}/v1/memory/store`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          content: 'SecretBankNoteToTamper',
+          category: 'IMPORTANT_FACT',
+          isEncrypted: true,
+        }),
+      });
+      assert.equal(storeRes.status, 201);
+      const created = await storeRes.json();
+
+      // Tamper with encrypted ciphertext/tag on disk -> AES-GCM must reject decryption cleanly
+      const sessionsDir = path.join(corruptDir, 'sessions');
+      const sessionFile = path.join(sessionsDir, fs.readdirSync(sessionsDir)[0]);
+      const parsed = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+      const encItem = parsed.memories.find((m: any) => m.id === created.id);
+      assert.ok(encItem?.content?.tag);
+      encItem.content.tag = 'f'.repeat(32);
+      fs.writeFileSync(sessionFile, JSON.stringify(parsed, null, 2), 'utf8');
+
+      await restart(corruptDir);
+
+      const afterTamper = await fetch(`${serverUrl}/v1/memory/items`, { headers });
+      assert.equal(afterTamper.status, 200);
+      const tamperJson = await afterTamper.json();
+      const restoredTampered = tamperJson.memories.find((m: any) => m.id === created.id);
+      assert.ok(restoredTampered);
+      assert.equal(String(restoredTampered.content).includes('SecretBankNoteToTamper'), false);
+      assert.ok(String(restoredTampered.content).includes('Contenu chiffré indisponible'));
+
+      // Corrupt JSON syntax completely on disk -> server recovers safely without crash
+      fs.writeFileSync(sessionFile, '{corrupt-truncated-json', 'utf8');
+      await restart(corruptDir);
+
+      const afterCorrupt = await fetch(`${serverUrl}/v1/memory/items`, { headers });
+      assert.equal(afterCorrupt.status, 200);
+      const corruptJson = await afterCorrupt.json();
+      assert.equal(Array.isArray(corruptJson.memories), true);
+    });
+
+    await test('10. Écritures concurrentes parallèles sans perte de données ni fuite inter-session', async () => {
+      const concDir = path.join(tmpRoot, 'data-concurrent');
+      await restart(concDir);
+
+      const headersA = {
+        Authorization: `Bearer ${pairKey}`,
+        'X-Session-Scope': 'conc_alpha',
+        'Content-Type': 'application/json',
+      };
+      const headersB = {
+        Authorization: `Bearer ${pairKey}`,
+        'X-Session-Scope': 'conc_beta',
+        'Content-Type': 'application/json',
+      };
+
+      const batchA = Array.from({ length: 6 }, (_, i) =>
+        fetch(`${serverUrl}/v1/memory/store`, {
+          method: 'POST',
+          headers: headersA,
+          body: JSON.stringify({ content: `ConcurrentAlpha_${i}_${Date.now()}`, category: 'PROJECT' }),
+        }),
+      );
+      const batchB = Array.from({ length: 6 }, (_, i) =>
+        fetch(`${serverUrl}/v1/memory/store`, {
+          method: 'POST',
+          headers: headersB,
+          body: JSON.stringify({ content: `ConcurrentBeta_${i}_${Date.now()}`, category: 'HABIT' }),
+        }),
+      );
+
+      const responses = await Promise.all([...batchA, ...batchB]);
+      for (const r of responses) {
+        assert.equal(r.status, 201);
+      }
+
+      await restart(concDir);
+
+      const listA = await (await fetch(`${serverUrl}/v1/memory/items`, { headers: headersA })).json();
+      const listB = await (await fetch(`${serverUrl}/v1/memory/items`, { headers: headersB })).json();
+
+      for (let i = 0; i < 6; i++) {
+        assert.ok(listA.memories.some((m: any) => String(m.content).includes(`ConcurrentAlpha_${i}_`)));
+        assert.equal(listA.memories.some((m: any) => String(m.content).includes(`ConcurrentBeta_${i}_`)), false);
+        assert.ok(listB.memories.some((m: any) => String(m.content).includes(`ConcurrentBeta_${i}_`)));
+        assert.equal(listB.memories.some((m: any) => String(m.content).includes(`ConcurrentAlpha_${i}_`)), false);
+      }
+    });
+
+    await test('11. Préservation du chiffrement disque lorsqu une écriture survient sans la clé de déchiffrement', async () => {
+      const keyRotDir = path.join(tmpRoot, 'data-key-preserve');
+      await restart(keyRotDir);
+
+      const headers = {
+        Authorization: `Bearer ${pairKey}`,
+        'X-Session-Scope': 'preserve_cipher_scope',
+        'Content-Type': 'application/json',
+      };
+      const secretPayload = 'DonneeTresSensiblePreservee9911';
+      const createRes = await fetch(`${serverUrl}/v1/memory/store`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ content: secretPayload, category: 'USER_PROFILE', isEncrypted: true }),
+      });
+      assert.equal(createRes.status, 201);
+      const encId = (await createRes.json()).id;
+
+      // Reboot with different encryption key, add another plain memory, then reboot with original key
+      if (serverChild) {
+        await stopServer(serverChild);
+        serverChild = null;
+      }
+      const wrongKeySrv = await startTestServer({
+        port: await getFreePort(),
+        dataDir: keyRotDir,
+        apiKey: pairKey,
+        encryptionKey: 'temporary-rotated-wrong-encryption-key-9999',
+      });
+      serverChild = wrongKeySrv.child;
+      serverUrl = wrongKeySrv.url;
+
+      const unrelatedRes = await fetch(`${serverUrl}/v1/memory/store`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ content: 'NoteAnnexeNonChiffree', category: 'PROJECT' }),
+      });
+      assert.equal(unrelatedRes.status, 201);
+
+      // Reboot back with original encryption key -> original encrypted payload must still decrypt cleanly!
+      await restart(keyRotDir);
+      const finalItems = await (await fetch(`${serverUrl}/v1/memory/items`, { headers })).json();
+      const restored = finalItems.memories.find((m: any) => m.id === encId);
+      assert.ok(restored);
+      assert.equal(restored.isEncrypted, true);
+      assert.equal(restored.content, secretPayload);
+    });
   } finally {
     if (serverChild) {
       await stopServer(serverChild);

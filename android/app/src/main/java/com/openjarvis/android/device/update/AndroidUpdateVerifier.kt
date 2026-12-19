@@ -47,7 +47,10 @@ data class ManifestValidationResult(
  */
 object AndroidUpdateVerifier {
 
+    const val ACTION_SYSTEM_UPDATE_SETTINGS = "android.settings.SYSTEM_UPDATE_SETTINGS"
+
     private val SHA256_REGEX = Regex("^[a-f0-9]{64}$")
+    private val RFC1918_172_REGEX = Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\.")
 
     fun normalizeSha256(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
@@ -59,18 +62,52 @@ object AndroidUpdateVerifier {
         return try {
             val uri = URI(rawUrl.trim())
             val scheme = uri.scheme?.lowercase() ?: return false
-            val host = uri.host?.lowercase() ?: return false
+            val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
             if (scheme != "https") return false
             if (!uri.userInfo.isNullOrBlank()) return false
             host.isNotBlank() &&
                 host != "localhost" &&
                 host != "127.0.0.1" &&
+                host != "0.0.0.0" &&
+                host != "::1" &&
+                host != "[::1]" &&
                 host != "10.0.2.2" &&
+                !host.endsWith(".local") &&
                 !host.startsWith("192.168.") &&
-                !host.startsWith("10.")
+                !host.startsWith("169.254.") &&
+                !host.startsWith("10.") &&
+                !RFC1918_172_REGEX.containsMatchIn(host)
         } catch (_: Exception) {
             false
         }
+    }
+
+    fun getSystemUpdateSettingsCandidateActions(): List<String> = listOf(
+        ACTION_SYSTEM_UPDATE_SETTINGS,
+        Settings.ACTION_DEVICE_INFO_SETTINGS,
+        Settings.ACTION_SETTINGS
+    )
+
+    internal fun selectFirstLaunchableAction(
+        actions: List<String>,
+        isAvailable: (String) -> Boolean,
+        launch: (String) -> Boolean
+    ): String? {
+        for (action in actions) {
+            val available = try {
+                isAvailable(action)
+            } catch (_: Exception) {
+                false
+            }
+            if (!available) continue
+            val launched = try {
+                launch(action)
+            } catch (_: Exception) {
+                false
+            }
+            if (launched) return action
+        }
+        return null
     }
 
     fun validateReleaseCandidate(
@@ -186,33 +223,39 @@ object AndroidUpdateVerifier {
         }
     }
 
+    /**
+     * Opens Android system settings so the user can check or install official OS updates.
+     * Never claims that an OS update was installed by JARVIS itself.
+     */
     fun openAndroidSystemUpdateSettings(context: Context): Boolean {
-        return try {
-            val intent = Intent(Settings.ACTION_SYSTEM_UPDATE_SETTINGS).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            try {
-                val fallback = Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val pm = context.packageManager
+        val launchedAction = selectFirstLaunchableAction(
+            actions = getSystemUpdateSettingsCandidateActions(),
+            isAvailable = { action ->
+                val probeIntent = Intent(action)
+                probeIntent.resolveActivity(pm) != null
+            },
+            launch = { action ->
+                val launchIntent = Intent(action).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                context.startActivity(fallback)
+                context.startActivity(launchIntent)
                 true
-            } catch (_: Exception) {
-                false
             }
-        }
+        )
+        return launchedAction != null
     }
 
     fun openVerifiedReleaseDownloadPage(context: Context, downloadUrl: String): Boolean {
         if (!isSecureHttpsReleaseUrl(downloadUrl)) return false
         return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            if (viewIntent.resolveActivity(context.packageManager) == null) {
+                return false
+            }
+            context.startActivity(viewIntent)
             true
         } catch (_: Exception) {
             false

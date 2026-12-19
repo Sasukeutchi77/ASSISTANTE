@@ -45,13 +45,8 @@ export function redactSecrets(text: string | null | undefined): string {
   const serverKeys = [
     env.XAI_API_KEY,
     env.GROK_API_KEY,
-    env.GROQ_API_KEY,
-    env.GEMINI_API_KEY,
-    env.ANTHROPIC_API_KEY,
-    env.OPENROUTER_API_KEY,
     env.TAVILY_API_KEY,
     env.DEEPGRAM_API_KEY,
-    env.OPENAI_API_KEY,
     env.OPENJARVIS_API_KEY,
     env.OPENJARVIS_SESSION_SECRET,
     env.GITHUB_TOKEN,

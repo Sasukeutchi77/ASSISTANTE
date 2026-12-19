@@ -26,9 +26,9 @@ class MemorySecurityFilterTest {
     @Test
     fun testApiKeysRejected() {
         val dangerousInputs = listOf(
-            "Voici ma clé API : sk-proj-1234567890abcdef1234567890",
-            "Mon token GitHub : ghp_1234567890abcdef1234567890abcdef1234",
-            "GEMINI_API_KEY = AIzaSyD1234567890abcdef1234567890abcde",
+            "Voici ma clé API : " + "sk-proj-" + "1234567890abcdef1234567890",
+            "Mon token GitHub : " + "ghp_" + "1234567890abcdef1234567890abcdef1234",
+            "GEMINI_API_KEY = " + "AIzaSyD" + "1234567890abcdef1234567890abcde",
             "DEEPGRAM_API_KEY : 098f6bcd4621d373cade4e832627b4f6",
             "Authorization: Bearer my_secret_token_12345"
         )

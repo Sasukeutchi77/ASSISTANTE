@@ -657,7 +657,7 @@ export class AndroidApi {
       success: res.success,
       intentType: 'SYSTEM_UPDATE_APPLY',
       tier: 'SENSITIVE_ACTION',
-      methodUsed: target === 'os_settings' ? 'Settings.ACTION_SYSTEM_UPDATE_SETTINGS' : 'PackageInstaller.VerifiedApk',
+      methodUsed: target === 'os_settings' ? 'android.settings.SYSTEM_UPDATE_SETTINGS' : 'PackageInstaller.VerifiedApk',
       actionSummary: res.message,
       spokenMessage: res.message,
       data: {

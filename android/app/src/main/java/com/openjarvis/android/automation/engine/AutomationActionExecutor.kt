@@ -280,17 +280,17 @@ class AutomationActionExecutor(
             // Fetch for Paris / current approximate locale
             val url = "https://api.openweathermap.org/data/2.5/weather?q=Paris&units=metric&lang=fr&appid=$weatherApiKey"
             val request = Request.Builder().url(url).build()
-            val response = httpClient.newCall(request).execute()
-
-            if (response.isSuccessful) {
-                val body = response.body?.string()
-                if (body != null) {
-                    val json = JSONObject(body)
-                    val main = json.getJSONObject("main")
-                    val temp = main.getDouble("temp").toInt()
-                    val weatherArr = json.getJSONArray("weather")
-                    val desc = if (weatherArr.length() > 0) weatherArr.getJSONObject(0).getString("description") else "temps variable"
-                    return@withContext "À Paris, le ciel est $desc avec une température actuelle de $temp degrés."
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()
+                    if (body != null) {
+                        val json = JSONObject(body)
+                        val main = json.getJSONObject("main")
+                        val temp = main.getDouble("temp").toInt()
+                        val weatherArr = json.getJSONArray("weather")
+                        val desc = if (weatherArr.length() > 0) weatherArr.getJSONObject(0).getString("description") else "temps variable"
+                        return@withContext "À Paris, le ciel est $desc avec une température actuelle de $temp degrés."
+                    }
                 }
             }
             "Impossible d'actualiser la météo actuellement."

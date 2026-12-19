@@ -69,6 +69,7 @@ export class MemoryStore {
       console.warn('[MemoryStore] Failed to load memories from localStorage:', e);
       this.seedInitialMemories();
       this.seedInitialProjects();
+      this.isInitialized = true;
     }
   }
 
@@ -162,7 +163,7 @@ export class MemoryStore {
         'Phase 7 : Long-Term Memory System (En cours)',
         'Phase 8 : Optimisation On-Device & Sécurité Renforcée'
       ],
-      techStack: ['TypeScript', 'React 18', 'Tailwind CSS', 'Vite', 'Express', 'Gemini AI API'],
+      techStack: ['TypeScript', 'React 18', 'Tailwind CSS', 'Vite', 'Express', 'xAI Grok API (grok-4.7)'],
       keyDecisions: [
         'Zéro mémorisation automatique invasive des conversations (Autorité explicite utilisateur)',
         'Isolation stricte des données bancaires et des mots de passe',

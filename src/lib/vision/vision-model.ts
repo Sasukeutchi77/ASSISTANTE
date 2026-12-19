@@ -3,11 +3,9 @@
  * 
  * Pipeline step 3: VisionModel
  * 
- * Interacts with multimodal LLMs via JarvisAiRouter:
- * - Google Gemini (Gemini 2.5/3.7 Flash & Pro)
- * - Anthropic Claude 3.5/3.7 Sonnet Vision
- * - OpenAI GPT-4o
- * - Local / Offline OCR Fallback
+ * Interacts with multimodal vision exclusively via xAI Grok (grok-4.7) through JarvisAiRouter:
+ * - xAI Grok Vision (grok-4.7)
+ * - Local / Offline Heuristic Fallback
  * 
  * Enforces strict confidentiality and privacy filters.
  */
@@ -58,8 +56,8 @@ export class VisionModel {
     ];
 
     let fullResponse = '';
-    let providerUsed = 'gemini';
-    let modelUsed = request.modelOverride || 'gemini-3.7-flash';
+    let providerUsed = 'grok';
+    let modelUsed = request.modelOverride || 'grok-4.7';
 
     try {
       // Execute through AI Router with multimodal vision prioritization

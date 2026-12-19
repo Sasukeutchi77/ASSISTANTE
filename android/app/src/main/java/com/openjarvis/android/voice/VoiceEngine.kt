@@ -421,11 +421,12 @@ class VoiceEngine(
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
-                audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                val focusReq = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                     .setAudioAttributes(playbackAttributes)
                     .setOnAudioFocusChangeListener(focusChangeListener)
                     .build()
-                audioManager.requestAudioFocus(audioFocusRequest!!)
+                audioFocusRequest = focusReq
+                audioManager.requestAudioFocus(focusReq)
             } else {
                 @Suppress("DEPRECATION")
                 audioManager.requestAudioFocus(
