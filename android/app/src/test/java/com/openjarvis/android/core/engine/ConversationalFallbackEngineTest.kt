@@ -139,7 +139,8 @@ class ConversationalFallbackEngineTest {
         assertNull(res.providerUsed)
         assertEquals("NONE", res.providerUsedName)
         assertEquals(0, lan.generateCalls)
-        assertTrue(res.text.contains("Aucun moteur cloud", ignoreCase = true))
+        assertTrue(res.text.contains("xAI Grok", ignoreCase = true))
+        assertTrue(res.text.contains("commandes Android locales", ignoreCase = true))
     }
 
     @Test

@@ -57,7 +57,7 @@ class TtsAndInferenceEngineTest {
     fun testProviderTypeEnum() {
         assertEquals(
             listOf("LOCAL_LLAMA", "LAN_OLLAMA", "CLOUD_GROK"),
-            ProviderType.values().map { it.name }
+            ProviderType.entries.map { it.name }
         )
     }
 
