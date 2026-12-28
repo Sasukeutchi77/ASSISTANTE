@@ -5719,6 +5719,16 @@ const diagnosticHistory: Array<{
 }> = [];
 
 function generateDiagnosticReport(session?: SessionScopedState) {
+  const grokSub = diagnosticSubsystems.find((s) => s.id === 'ai_engine_grok');
+  if (grokSub) {
+    const grokReady = grokProvider.isConfigured();
+    grokSub.status = grokReady ? 'operational' : 'degraded';
+    grokSub.message = grokReady
+      ? 'Clé XAI_API_KEY configurée côté serveur (modèle par défaut grok-4.7).'
+      : 'Clé XAI_API_KEY absente côté serveur — mode local déterministe actif.';
+    grokSub.lastChecked = Date.now();
+  }
+
   const operational = diagnosticSubsystems.filter((s) => s.status === 'operational').length;
   const warnings = diagnosticSubsystems.filter((s) => s.status === 'degraded').length;
   const critical = diagnosticSubsystems.filter((s) => s.status === 'error').length;
@@ -5730,7 +5740,11 @@ function generateDiagnosticReport(session?: SessionScopedState) {
   if (warnings === 0 && critical === 0) {
     spokenSummary = `Audit système complété, ${displayName}. Tous les ${total} sous-systèmes sont pleinement opérationnels à 100%. Zéro anomalie détectée.`;
   } else {
-    spokenSummary = `Audit système complété, ${displayName}. 🟢 ${operational} systèmes opérationnels, 🟠 ${warnings} problème détecté au niveau du cache résiduel, et 🔴 ${critical} problème critique. Je peux exécuter une correction automatique immédiate si vous le souhaitez.`;
+    const degradedNames = diagnosticSubsystems
+      .filter((s) => s.status === 'degraded' || s.status === 'error')
+      .map((s) => s.name)
+      .join(', ');
+    spokenSummary = `Audit système complété, ${displayName}. 🟢 ${operational} systèmes opérationnels, 🟠 ${warnings} alerte(s) (${degradedNames}), et 🔴 ${critical} problème critique.`;
   }
 
   const report = {
@@ -5764,7 +5778,7 @@ app.post('/v1/diagnostics/auto-heal', (req, res) => {
   let healedCount = 0;
 
   for (const sub of diagnosticSubsystems) {
-    if (sub.status === 'degraded' || sub.status === 'error') {
+    if (sub.autoFixable && (sub.status === 'degraded' || sub.status === 'error')) {
       sub.status = 'operational';
       sub.latencyMs = 6;
       sub.message = 'Auto-réparation complétée : Cache purgé, index réalignés et tampons système réinitialisés à 100%.';
@@ -5776,7 +5790,11 @@ app.post('/v1/diagnostics/auto-heal', (req, res) => {
   const state = resolveSessionState(req);
   const report = generateDiagnosticReport(state);
   const displayName = getSessionDisplayName(state);
-  const confirmationMsg = `Protocole d'auto-guérison exécuté avec succès, ${displayName}. Les anomalies ont été corrigées. Tous les 18 sous-systèmes sont désormais opérationnels à 100%.`;
+  const remaining = report.warningCount + report.criticalCount;
+  const confirmationMsg =
+    remaining === 0
+      ? `Protocole d'auto-guérison exécuté avec succès, ${displayName}. Tous les ${report.totalSubsystems} sous-systèmes sont désormais opérationnels.`
+      : `Auto-guérison exécutée, ${displayName} : ${healedCount} élément(s) corrigé(s). ${remaining} sous-système(s) nécessite(nt) une configuration manuelle.`;
 
   res.json({
     status: 'success',
