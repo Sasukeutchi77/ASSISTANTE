@@ -1,3 +1,4 @@
+import { logAction } from '../journal';
 /**
  * ANDROID API EXECUTION LAYER (JARVIS ANDROID ARCHITECTURE — PHASE 3)
  * 
@@ -36,6 +37,12 @@ export class AndroidApi {
    * Dispatches and executes an authorized Android action
    */
   public async executeAction(action: ResolvedAndroidAction): Promise<AndroidApiExecutionResult> {
+    const result = await this.dispatch(action);
+    logAction(action, result);
+    return result;
+  }
+
+  private async dispatch(action: ResolvedAndroidAction): Promise<AndroidApiExecutionResult> {
     switch (action.intentType) {
       case 'OPEN_APP':
         return this.openApp(action.targetApp, action.parameters);
@@ -716,8 +723,9 @@ export class AndroidApi {
   public async navigateHome(): Promise<AndroidApiExecutionResult> {
     try {
       AndroidBridge.vibrate('light');
-      if (typeof window !== 'undefined') {
-        window.location.hash = '#/';
+      if (typeof window !== 'undefined' && window.history) {
+        window.history.pushState({}, '', '/');
+        window.dispatchEvent(new PopStateEvent('popstate'));
       }
       return {
         success: true,

@@ -8,6 +8,8 @@ import { GetStartedPage } from './pages/GetStartedPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
+import { ToolsPage } from './pages/ToolsPage';
+import { JournalPage } from './pages/JournalPage';
 import { MemoryPage } from './pages/MemoryPage';
 import { VisionPage } from './pages/VisionPage';
 import { ScreenVisionPage } from './pages/ScreenVisionPage';
@@ -224,6 +226,8 @@ export default function App() {
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />
           <Route path="data-sources" element={<DataSourcesPage />} />
+          <Route path="outils" element={<ToolsPage />} />
+          <Route path="journal" element={<JournalPage />} />
           <Route path="memory" element={<MemoryPage />} />
           <Route path="vision" element={<VisionPage />} />
           <Route path="screen-vision" element={<ScreenVisionPage />} />

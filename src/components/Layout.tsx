@@ -14,6 +14,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/screen-vision': 'Screen Vision',
   '/automations': 'Routines & Tâches',
   '/memory': 'Mémoire',
+  '/journal': 'Journal',
+  '/outils': 'Outils',
   '/android': 'Téléphone Android',
   '/settings': 'Paramètres',
   '/vision': 'Caméra & Vision',

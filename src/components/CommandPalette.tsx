@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { Search, MessageSquare, Eye, Brain, Settings, X, Home, Zap, Globe, Smartphone } from 'lucide-react';
+import { Search, MessageSquare, Eye, Brain, Settings, X, Home, Zap, Globe, Smartphone, ScrollText, Wrench } from 'lucide-react';
 import { useAppStore } from '../lib/store';
 
 export function CommandPalette() {
@@ -14,6 +14,8 @@ export function CommandPalette() {
     { title: 'Screen Vision', path: '/screen-vision', icon: Eye },
     { title: 'Routines & Tâches', path: '/automations', icon: Zap },
     { title: 'Mémoire', path: '/memory', icon: Brain },
+    { title: 'Journal', path: '/journal', icon: ScrollText },
+    { title: 'Outils', path: '/outils', icon: Wrench },
     { title: 'Téléphone', path: '/android', icon: Smartphone },
     { title: 'Domotique', path: '/smart-home', icon: Home },
     { title: 'Caméra & Vision', path: '/vision', icon: Eye },

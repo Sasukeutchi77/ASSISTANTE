@@ -5,6 +5,8 @@ import {
   MessageCircle,
   Plus,
   Brain,
+  ScrollText,
+  Wrench,
   Settings,
   Search,
   PanelLeftClose,
@@ -56,6 +58,8 @@ export function Sidebar() {
     { path: '/screen-vision', icon: Monitor, label: 'Screen Vision' },
     { path: '/automations', icon: Zap, label: 'Routines & Tâches' },
     { path: '/memory', icon: Brain, label: 'Mémoire' },
+    { path: '/journal', icon: ScrollText, label: 'Journal' },
+    { path: '/outils', icon: Wrench, label: 'Outils' },
     { path: '/android', icon: Smartphone, label: 'Téléphone' },
     { path: '/settings', icon: Settings, label: 'Paramètres' },
   ];
@@ -195,7 +199,7 @@ export function Sidebar() {
 
           {/* Navigation */}
           <nav
-            className="px-2.5 pb-3 pt-2.5 flex flex-col gap-0.5"
+            className="px-2.5 pb-3 pt-2.5 flex flex-col gap-0.5 overflow-y-auto max-h-[55vh] md:max-h-none shrink-0"
             style={{ borderTop: '1px solid var(--color-border)' }}
           >
             {navItems.map((item) => {

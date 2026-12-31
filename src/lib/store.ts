@@ -664,10 +664,10 @@ export const useAppStore = create<AppState>((set, get) => {
           (state.settings.defaultModel &&
             chatModels.some((m) => m.id === state.settings.defaultModel) &&
             state.settings.defaultModel) ||
-          chatModels.find((m) => m.id === 'grok-3')?.id ||
+          chatModels.find((m) => m.id === 'grok-4.7')?.id ||
           chatModels[0]?.id ||
           models.find((m) => !isEmbedOnlyModel(m.id))?.id ||
-          'grok-3';
+          'grok-4.7';
 
         const currentIsBad =
           !!state.selectedModel && isEmbedOnlyModel(state.selectedModel);
