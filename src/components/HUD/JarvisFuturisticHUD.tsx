@@ -236,22 +236,22 @@ export const JarvisFuturisticHUD: React.FC<JarvisFuturisticHUDProps> = ({
           </div>
 
           {/* Primary Stage: Hologram Viewport + Voice Control Card */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+          <div className="flex flex-col gap-3">
             <div
-              className="lg:col-span-6 min-w-0 rounded-2xl overflow-hidden flex items-center justify-center bg-[#090d14]"
+              className="jarvis-stage min-w-0 rounded-[28px] overflow-hidden"
               style={{ border: '1px solid var(--color-border)' }}
             >
               <JarvisHologramCanvas
                 audioLevel={audioLevel}
                 ecoMode={ecoMode}
-                height={isMobileViewport ? 230 : 320}
+                height={isMobileViewport ? 340 : 470}
                 interactive={true}
                 onCoreClick={handleToggleVoice}
               />
             </div>
 
             <div
-              className="lg:col-span-6 min-w-0 rounded-2xl p-4 sm:p-5 flex flex-col justify-between"
+              className="surface-card min-w-0 w-full max-w-2xl mx-auto p-4 sm:p-5 flex flex-col justify-between"
               style={{
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-border)',

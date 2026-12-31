@@ -2,15 +2,81 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --color-slate-50: #f4f8fb;
+  --color-slate-100: #e8f1f8;
+  --color-slate-200: #d0dde9;
+  --color-slate-300: #b3c5d6;
+  --color-slate-400: #8499b0;
+  --color-slate-500: #5d728a;
+  --color-slate-600: #43566d;
+  --color-slate-700: #2b3d54;
+  --color-slate-800: #182538;
+  --color-slate-900: #0b121c;
+  --color-slate-950: #05080d;
+  --color-gray-50: #f4f8fb;
+  --color-gray-100: #e8f1f8;
+  --color-gray-200: #d0dde9;
+  --color-gray-300: #b3c5d6;
+  --color-gray-400: #8499b0;
+  --color-gray-500: #5d728a;
+  --color-gray-600: #43566d;
+  --color-gray-700: #2b3d54;
+  --color-gray-800: #182538;
+  --color-gray-900: #0b121c;
+  --color-gray-950: #05080d;
+  --color-zinc-50: #f4f8fb;
+  --color-zinc-100: #e8f1f8;
+  --color-zinc-200: #d0dde9;
+  --color-zinc-300: #b3c5d6;
+  --color-zinc-400: #8499b0;
+  --color-zinc-500: #5d728a;
+  --color-zinc-600: #43566d;
+  --color-zinc-700: #2b3d54;
+  --color-zinc-800: #182538;
+  --color-zinc-900: #0b121c;
+  --color-zinc-950: #05080d;
+  --color-cyan-50: #eefcff;
+  --color-cyan-100: #d6f7ff;
+  --color-cyan-200: #b3f0ff;
+  --color-cyan-300: #8ce9ff;
+  --color-cyan-400: #6fe3ff;
+  --color-cyan-500: #32c3e8;
+  --color-cyan-600: #1599bf;
+  --color-cyan-700: #117796;
+  --color-cyan-800: #125d75;
+  --color-cyan-900: #0e3b4d;
+  --color-cyan-950: #07222e;
+  --color-sky-50: #eefcff;
+  --color-sky-100: #d6f7ff;
+  --color-sky-200: #b3f0ff;
+  --color-sky-300: #8ce9ff;
+  --color-sky-400: #6fe3ff;
+  --color-sky-500: #32c3e8;
+  --color-sky-600: #1599bf;
+  --color-sky-700: #117796;
+  --color-sky-800: #125d75;
+  --color-sky-900: #0e3b4d;
+  --color-sky-950: #07222e;
+  --color-blue-50: #eefcff;
+  --color-blue-100: #d6f7ff;
+  --color-blue-200: #b3f0ff;
+  --color-blue-300: #8ce9ff;
+  --color-blue-400: #6fe3ff;
+  --color-blue-500: #32c3e8;
+  --color-blue-600: #1599bf;
+  --color-blue-700: #117796;
+  --color-blue-800: #125d75;
+  --color-blue-900: #0e3b4d;
+  --color-blue-950: #07222e;
+  --font-display: 'Chakra Petch', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Chakra Petch', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
     --radius-sm: 0.375rem;
@@ -20,35 +86,35 @@
     --chat-max-width: 48rem;
 
     /* Refined Obsidian Dark Theme (Default) */
-    --color-bg-primary: #0b0e14;
-    --color-bg-secondary: #151a24;
-    --color-bg-tertiary: #1c2330;
-    --color-sidebar: #0e1219;
-    --color-surface: #121720;
-    --color-surface-elevated: #171d28;
-    --color-border: #232b3a;
-    --color-border-subtle: #1a212e;
-    --color-border-focus: #0ea5e9;
+    --color-bg-primary: #05080d;
+    --color-bg-secondary: #0d141f;
+    --color-bg-tertiary: #152031;
+    --color-sidebar: #080d15;
+    --color-surface: #0b121c;
+    --color-surface-elevated: #111b29;
+    --color-border: #203044;
+    --color-border-subtle: #152133;
+    --color-border-focus: #6fe3ff;
 
-    --color-text: #f1f5f9;
-    --color-text-secondary: #94a3b8;
+    --color-text: #e8f1f8;
+    --color-text-secondary: #9db0c4;
     --color-text-tertiary: #64748b;
     --color-text-muted: #64748b;
 
-    --color-accent: #0ea5e9;
-    --color-accent-hover: #38bdf8;
-    --color-accent-subtle: rgba(14, 165, 233, 0.12);
-    --color-accent-glow: rgba(14, 165, 233, 0.25);
-    --color-on-accent: #ffffff;
+    --color-accent: #6fe3ff;
+    --color-accent-hover: #a5eeff;
+    --color-accent-subtle: rgba(111,227,255,.10);
+    --color-accent-glow: rgba(111,227,255,.28);
+    --color-on-accent: #03131a;
 
     --color-success: #10b981;
     --color-warning: #f59e0b;
     --color-error: #ef4444;
 
-    --color-input-bg: #121720;
-    --color-input-border: #283244;
-    --color-user-bubble: #0284c7;
-    --color-user-bubble-text: #ffffff;
+    --color-input-bg: #070d15;
+    --color-input-border: #27394f;
+    --color-user-bubble: #123349;
+    --color-user-bubble-text: #e8f9ff;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
@@ -312,3 +378,112 @@
   transition-duration: 0.01ms !important;
   backdrop-filter: none !important;
 }
+
+/* ===== Matière : verre et métal ===== */
+.dark body {
+  background-image:
+    radial-gradient(120% 70% at 50% -10%, rgba(111,227,255,.11), transparent 60%),
+    linear-gradient(180deg, #08101a, #05080d 55%);
+}
+.surface-card, .surface-subcard {
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 18px 40px -24px rgba(0,0,0,.8);
+}
+.dark .surface-card {
+  background-image: linear-gradient(165deg, rgba(255,255,255,.045), transparent 45%);
+}
+main > header {
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 1px 0 rgba(111,227,255,.14), 0 12px 30px -20px #000;
+}
+.dark main > header { background-color: rgba(11,18,28,.72) !important; }
+.dark aside {
+  background-image: linear-gradient(90deg, transparent 70%, rgba(111,227,255,.05));
+  box-shadow: inset -1px 0 0 rgba(111,227,255,.12);
+}
+h1, h2, h3 { letter-spacing: .01em; }
+:where(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+:where(input:not([type=checkbox],[type=radio],[type=range]), textarea, select) {
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.22);
+}
+#btn-layout-voice-trigger {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 0 22px -4px var(--color-accent-glow);
+}
+
+/* Scène holographique : toujours sombre, avec sol en perspective */
+.jarvis-stage {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(80% 60% at 50% 45%, #0d2233, #04070c 75%);
+  border: 1px solid rgba(111,227,255,.18);
+  box-shadow: inset 0 0 60px rgba(0,0,0,.7), 0 30px 60px -35px rgba(111,227,255,.35);
+}
+.jarvis-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 58% -40% -30%;
+  background:
+    repeating-linear-gradient(90deg, rgba(111,227,255,.16) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(0deg, rgba(111,227,255,.16) 0 1px, transparent 1px 28px);
+  transform: perspective(260px) rotateX(58deg);
+  mask-image: linear-gradient(transparent, #000 60%);
+}
+
+/* ===== Boutons : touches usinées ===== */
+button {
+  font-family: var(--font-display);
+  letter-spacing: .015em;
+  transition: scale .12s, filter .15s, box-shadow .15s, background-color .15s, border-color .15s;
+}
+button:not(:disabled):hover { filter: brightness(1.12); }
+button:not(:disabled):active { scale: .97; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Principal : émet de la lumière */
+button:not(.rounded-full):is([style*="background-color: var(--color-accent);"], [class~="bg-cyan-500"], [class~="bg-cyan-600"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-blue-600"]) {
+  background-image: linear-gradient(180deg, rgba(255,255,255,.28), transparent 50%, rgba(0,0,0,.14));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 6px 18px -8px var(--color-accent), 0 0 0 1px var(--color-accent-glow);
+}
+/* Secondaire : métal en relief */
+button:not(.rounded-full):is([style*="var(--color-surface)"], [style*="background-color: var(--color-bg-secondary)"], [style*="background-color: var(--color-bg-tertiary)"]) {
+  background-image: linear-gradient(180deg, rgba(255,255,255,.07), transparent 55%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.25);
+  border-color: var(--color-input-border) !important;
+}
+button:not(.rounded-full)[style*="background-color: var(--color-error)"] {
+  background-image: linear-gradient(180deg, rgba(255,255,255,.22), transparent 55%);
+  box-shadow: 0 6px 18px -8px var(--color-error);
+}
+/* Coins biseautés sur les actions principales */
+button.rounded-lg:is([style*="background-color: var(--color-accent);"]),
+button.rounded-xl:is([style*="background-color: var(--color-accent);"]) {
+  border-radius: 12px 3px 12px 3px;
+}
+
+/* ===== Panneaux, champs, fenêtres, menu ===== */
+main :is(div, section, article):is(.rounded-xl, .rounded-2xl):is([style*="var(--color-surface)"], [style*="var(--color-surface-elevated)"]) {
+  background-image: linear-gradient(165deg, rgba(255,255,255,.04), transparent 40%),
+    linear-gradient(90deg, var(--color-accent), transparent 35%);
+  background-size: 100% 100%, 100% 1px;
+  background-repeat: no-repeat;
+  box-shadow: 0 20px 40px -28px rgba(0,0,0,.75);
+}
+:where(input:not([type=checkbox],[type=radio],[type=range]), textarea, select):focus {
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 3px var(--color-accent-subtle), 0 0 20px -8px var(--color-accent);
+}
+input:is([type=checkbox], [type=radio], [type=range]) { accent-color: var(--color-accent); }
+.fixed.inset-0[class*="bg-black"] { background-color: rgba(2,6,12,.72); backdrop-filter: blur(12px); }
+.fixed.inset-0[class*="bg-black"] > div {
+  border-color: var(--color-input-border) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 40px 90px -30px #000, 0 0 50px -30px var(--color-accent);
+}
+aside button[style*="accent"] { box-shadow: inset 3px 0 0 var(--color-accent); }
+table th { font-family: var(--font-display); }
+/* Lisibilité : pas de texte blanc sur le cyan clair */
+.dark [style*="background-color: var(--color-accent);"].text-white,
+.dark [style*="background-color: var(--color-accent);"] .text-white { color: var(--color-on-accent); }

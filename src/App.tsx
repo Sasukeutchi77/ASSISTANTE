@@ -80,7 +80,7 @@ export default function App() {
       root.classList.add(resolved);
       const themeColorMeta = document.querySelector('meta[name="theme-color"]');
       if (themeColorMeta) {
-        themeColorMeta.setAttribute('content', resolved === 'dark' ? '#0b0e14' : '#f6f7f9');
+        themeColorMeta.setAttribute('content', resolved === 'dark' ? '#05080d' : '#f6f7f9');
       }
     };
 
