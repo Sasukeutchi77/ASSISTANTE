@@ -1,0 +1,70 @@
+name: Tests Jarvis
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build & Suites de tests OpenJarvis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Installer les dépendances (bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Vérification TypeScript
+        run: bun run lint
+
+      - name: Build de production
+        run: bun run build
+
+      - name: Démarrer le serveur de production puis lancer les tests
+        env:
+          NODE_ENV: production
+          PORT: '3000'
+          TEST_PORT: '3000'
+          OPENJARVIS_API_KEY: 'ci_test_master_key_secure_2026_001'
+          OPENJARVIS_SESSION_SECRET: 'ci_test_session_secret_hmac_2026_001'
+          CORS_ALLOWED_ORIGINS: 'http://localhost:3000'
+        run: |
+          set -euo pipefail
+          node dist/server.cjs > /tmp/jarvis-test-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          READY=false
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+              READY=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [[ "$READY" != "true" ]]; then
+            echo "::error::Le serveur de test n'a pas démarré en 45s"
+            cat /tmp/jarvis-test-server.log || true
+            exit 1
+          fi
+
+          bun run test

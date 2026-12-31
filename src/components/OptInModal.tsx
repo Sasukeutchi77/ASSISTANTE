@@ -13,13 +13,18 @@ export function OptInModal({ onClose }: Props) {
             <ShieldCheck className="w-5 h-5" />
             <span>Confidentialité & Télémétrie</span>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="p-1.5 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors cursor-pointer"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-          L'assistant s'engage pour le respect total de votre vie privée. Toutes les requêtes sont traitées en local ou chiffrées de bout en bout. Aucune donnée personnelle n'est envoyée à des tiers.
+          Pour répondre, l’assistant peut envoyer vos demandes, et les contenus que vous partagez, à des services externes (IA, recherche web, météo). Une mesure d’usage peut aussi être active. Évitez de partager des informations sensibles.
         </p>
 
         <button
