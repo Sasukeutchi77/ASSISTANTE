@@ -8,6 +8,7 @@ import { WebSearchService } from './src/lib/services/web-search-service.js';
 import { GitHubService, GITHUB_PERMISSION_RULES } from './src/lib/services/github-service.js';
 import { JarvisVoiceOrchestrator } from './src/lib/services/voice-orchestrator.js';
 import { deepgramVoiceService } from './src/lib/services/deepgram-voice.js';
+import { cartesiaVoiceService } from './src/lib/services/cartesia-voice.js';
 import { validateEnvironmentSecurity, formatSafeErrorMessage, redactSecrets } from './src/lib/services/security-redactor.js';
 import { supervisorAgent } from './src/lib/agents/supervisor-agent.js';
 import { agentRegistry } from './src/lib/agents/agent-registry.js';
@@ -48,6 +49,7 @@ import {
   verifyJarvisApiKey,
   getConfiguredMasterKey,
   isProductionMode,
+  isDevBrowserSessionEnabled,
   isOriginAllowed,
   issueUserSessionToken,
   issueDevBrowserBootstrapToken,
@@ -192,7 +194,7 @@ app.get('/api/auth/status', (req, res) => {
     envKeyConfigured: envConfigured,
     authenticated: keyValid || sessionCheck.valid,
     authMethod: keyValid ? 'api_key' : sessionCheck.valid ? 'session_token' : 'none',
-    devBrowserBootstrapAvailable: !isProductionMode() && process.env.OPENJARVIS_DEV_BROWSER_SESSION !== 'false',
+    devBrowserBootstrapAvailable: isDevBrowserSessionEnabled(),
     serverTime: Date.now(),
   });
 });
@@ -237,7 +239,7 @@ app.post('/api/auth/session', (req, res) => {
   }
 
   if (bootstrapToken) {
-    if (isProductionMode() || process.env.OPENJARVIS_DEV_BROWSER_SESSION === 'false') {
+    if (!isDevBrowserSessionEnabled()) {
       return res.status(403).json({
         success: false,
         error: 'Forbidden',
@@ -2815,28 +2817,73 @@ app.post('/api/android/settings/open', (req, res) => {
 });
 
 
-// --- Dedicated Voice Architecture Endpoints (Deepgram Nova-3 STT & Aura TTS) ---
+// --- Dedicated Voice Architecture Endpoints (Deepgram STT & Cartesia TTS) ---
 
 app.get('/api/voice/status', (req, res) => {
   const deepgramReady = deepgramVoiceService.isConfigured();
+  const cartesiaKeyReady = cartesiaVoiceService.hasApiKey();
+  const cartesiaVoiceReady = cartesiaVoiceService.hasVoiceId();
+  const cartesiaReady = cartesiaVoiceService.isConfigured();
+  const ttsProvider = cartesiaReady ? 'cartesia' : deepgramReady ? 'deepgram' : 'android_native';
+  const ttsModel = cartesiaReady
+    ? cartesiaVoiceService.getModelId()
+    : deepgramVoiceService.getTtsModel();
+
   res.json({
     stt: {
       provider: deepgramReady ? 'deepgram' : 'client_fallback',
-      model: process.env.DEEPGRAM_STT_MODEL || 'nova-3',
+      model: deepgramVoiceService.getSttModel(),
       configured: deepgramReady,
       features: ['vad_detection', 'interruption', 'smart_punctuation', 'word_timestamps'],
     },
     tts: {
-      provider: deepgramReady ? 'deepgram' : 'android_native',
-      model: process.env.DEEPGRAM_TTS_MODEL || 'aura-orpheus-en',
-      configured: deepgramReady,
-      fallbackOrder: ['deepgram_aura', 'android_web_speech'],
+      provider: ttsProvider,
+      model: ttsModel,
+      configured: cartesiaReady || deepgramReady,
+      voiceIdConfigured: cartesiaVoiceReady,
+      fallbackOrder: ['cartesia_sonic', 'deepgram_aura', 'android_web_speech'],
+    },
+    providers: {
+      deepgram: {
+        role: 'stt_and_tts_fallback',
+        configured: deepgramReady,
+        sttModel: deepgramVoiceService.getSttModel(),
+        ttsModel: deepgramVoiceService.getTtsModel(),
+      },
+      cartesia: {
+        role: 'tts_primary',
+        configured: cartesiaReady,
+        apiKeyConfigured: cartesiaKeyReady,
+        voiceIdConfigured: cartesiaVoiceReady,
+        model: cartesiaVoiceService.getModelId(),
+      },
     },
     vad: {
       enabled: true,
       endpointingMs: 300,
       bargeInSupport: true,
     },
+  });
+});
+
+app.get('/api/voice/check', async (req, res) => {
+  const target = String(req.query.provider || 'all').trim().toLowerCase();
+  const result: {
+    deepgram?: Awaited<ReturnType<typeof deepgramVoiceService.checkConnection>>;
+    cartesia?: Awaited<ReturnType<typeof cartesiaVoiceService.checkConnection>>;
+  } = {};
+
+  if (target === 'all' || target === 'deepgram') {
+    result.deepgram = await deepgramVoiceService.checkConnection();
+  }
+  if (target === 'all' || target === 'cartesia') {
+    result.cartesia = await cartesiaVoiceService.checkConnection();
+  }
+
+  res.json({
+    success: true,
+    ...result,
+    timestamp: Date.now(),
   });
 });
 
@@ -2857,7 +2904,7 @@ app.post('/api/voice/transcribe', async (req, res) => {
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({
-      error: err.message || 'Voice transcription failed',
+      error: formatSafeErrorMessage(err, 'Échec de la transcription vocale.'),
       provider: 'deepgram',
     });
   }
@@ -2878,9 +2925,14 @@ app.post('/api/voice/synthesize', async (req, res) => {
     });
     res.json({ success: true, data: result });
   } catch (err: any) {
+    const provider = cartesiaVoiceService.isConfigured()
+      ? 'cartesia'
+      : deepgramVoiceService.isConfigured()
+        ? 'deepgram'
+        : 'android_native';
     res.status(500).json({
-      error: err.message || 'Speech synthesis failed',
-      provider: 'deepgram',
+      error: formatSafeErrorMessage(err, 'Échec de la synthèse vocale.'),
+      provider,
     });
   }
 });
@@ -8442,10 +8494,17 @@ app.get('/api/android/voice/state', (req, res) => {
 
 
 app.get('/v1/speech/health', (req, res) => {
+  const sttReady = deepgramVoiceService.isConfigured();
+  const cartesiaReady = cartesiaVoiceService.isConfigured();
+  const parts: string[] = [];
+  if (sttReady) parts.push('Deepgram STT/TTS');
+  if (cartesiaReady) parts.push('Cartesia Sonic TTS');
   res.json({
     available: true,
-    backend: deepgramVoiceService.isConfigured()
-      ? 'Deepgram Voice Processor & Web Speech Engine'
+    deepgramConfigured: sttReady,
+    cartesiaConfigured: cartesiaReady,
+    backend: parts.length > 0
+      ? `${parts.join(' + ')} & Android Native / Web Speech Engine`
       : 'Android Native / Web Speech Engine',
   });
 });
@@ -8468,7 +8527,7 @@ app.post('/v1/speech/transcribe', async (req, res) => {
         engine: 'Deepgram Nova-3 STT',
       });
     } catch (dgErr: any) {
-      console.warn('Deepgram STT transcribe error, using fallback:', dgErr?.message);
+      console.warn('Deepgram STT transcribe error, using fallback:', formatSafeErrorMessage(dgErr));
     }
   }
 
@@ -8492,11 +8551,33 @@ app.post('/v1/speech/synthesize', async (req, res) => {
     return res.status(400).json({ error: 'Text parameter is required' });
   }
 
-  // 1. Try Deepgram Aura TTS if configured
+  // 1. Try Cartesia Sonic TTS if configured
+  if (cartesiaVoiceService.isConfigured()) {
+    try {
+      const cartesiaResult = await cartesiaVoiceService.synthesize(text, {
+        voice,
+        encoding: 'mp3',
+      });
+      return res.json({
+        status: 'success',
+        audioBase64: cartesiaResult.audioBase64,
+        mimeType: cartesiaResult.mimeType || 'audio/mp3',
+        sampleRate: cartesiaResult.sampleRate || 44100,
+        text,
+        voice: cartesiaResult.modelUsed,
+        language,
+        engine: 'Cartesia Sonic TTS',
+      });
+    } catch (cartesiaErr: any) {
+      console.warn('Cartesia Sonic TTS error, falling back:', formatSafeErrorMessage(cartesiaErr));
+    }
+  }
+
+  // 2. Try Deepgram Aura TTS if configured
   if (deepgramVoiceService.isConfigured()) {
     try {
       const dgResult = await deepgramVoiceService.synthesize(text, {
-        voice: voice || process.env.DEEPGRAM_TTS_MODEL || 'aura-orpheus-en',
+        voice: deepgramVoiceService.getTtsModel(voice),
         encoding: 'mp3',
       });
       return res.json({
@@ -8514,7 +8595,7 @@ app.post('/v1/speech/synthesize', async (req, res) => {
     }
   }
 
-  // 2. Fallback metadata for Web Speech / Android TTS client playback
+  // 3. Fallback metadata for Web Speech / Android TTS client playback
   res.json({
     status: 'client_fallback',
     text,

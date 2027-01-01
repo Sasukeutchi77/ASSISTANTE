@@ -17,10 +17,39 @@ import {
   TtsResult,
   VoiceCapabilities,
 } from './voice-provider.js';
+import { redactSecrets } from './security-redactor.js';
+
+export interface DeepgramConnectionCheckResult {
+  provider: 'deepgram';
+  ok: boolean;
+  configured: boolean;
+  statusCode?: number;
+  message: string;
+}
+
+export const DEFAULT_DEEPGRAM_STT_MODEL = 'nova-3';
+export const DEFAULT_DEEPGRAM_TTS_MODEL = 'aura-2-draco-en';
+export const DEFAULT_DEEPGRAM_TIMEOUT_MS = 15000;
 
 export class DeepgramVoiceService implements IVoiceProvider {
   public readonly id = 'deepgram';
   public readonly name = 'Deepgram Nova/Aura Voice Engine';
+
+  public getSttModel(override?: string): string {
+    const envModel = typeof process !== 'undefined' ? (process.env?.DEEPGRAM_STT_MODEL || '').trim() : '';
+    return (override || envModel || DEFAULT_DEEPGRAM_STT_MODEL).trim();
+  }
+
+  public getTtsModel(override?: string): string {
+    const envModel = typeof process !== 'undefined' ? (process.env?.DEEPGRAM_TTS_MODEL || '').trim() : '';
+    return (override || envModel || DEFAULT_DEEPGRAM_TTS_MODEL).trim();
+  }
+
+  public getTimeoutMs(override?: number): number {
+    if (typeof override === 'number' && Number.isFinite(override) && override > 0) return override;
+    const raw = typeof process !== 'undefined' ? parseInt(process.env?.DEEPGRAM_TIMEOUT_MS || String(DEFAULT_DEEPGRAM_TIMEOUT_MS), 10) : DEFAULT_DEEPGRAM_TIMEOUT_MS;
+    return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_DEEPGRAM_TIMEOUT_MS;
+  }
 
   /**
    * Returns true if server has DEEPGRAM_API_KEY configured
@@ -40,6 +69,7 @@ export class DeepgramVoiceService implements IVoiceProvider {
       supportedLanguages: ['fr', 'fr-FR', 'en', 'en-US', 'es', 'de', 'it', 'pt', 'ja', 'auto'],
       supportedSttModels: ['nova-3', 'nova-2', 'nova-2-general', 'enhanced'],
       supportedTtsVoices: [
+        'aura-2-draco-en',
         'aura-orpheus-en',
         'aura-asteria-en',
         'aura-luna-en',
@@ -54,20 +84,79 @@ export class DeepgramVoiceService implements IVoiceProvider {
   }
 
   /**
-   * Validates Deepgram credentials
+   * Tests Deepgram API key validity independently from Cartesia and Grok.
    */
-  public async healthCheck(): Promise<boolean> {
-    if (!this.isConfigured()) return false;
+  public async checkConnection(): Promise<DeepgramConnectionCheckResult> {
+    if (!this.isConfigured()) {
+      return {
+        provider: 'deepgram',
+        ok: false,
+        configured: false,
+        message: 'Deepgram non configuré : variable serveur DEEPGRAM_API_KEY absente.',
+      };
+    }
+
     try {
-      const apiKey = process.env.DEEPGRAM_API_KEY;
+      const apiKey = process.env.DEEPGRAM_API_KEY!.trim();
       const res = await fetch('https://api.deepgram.com/v1/projects', {
         headers: { Authorization: `Token ${apiKey}` },
         signal: AbortSignal.timeout(8000),
       });
-      return res.ok;
-    } catch {
-      return false;
+
+      if (res.status === 401 || res.status === 403) {
+        return {
+          provider: 'deepgram',
+          ok: false,
+          configured: true,
+          statusCode: res.status,
+          message: `Clé DEEPGRAM_API_KEY invalide ou refusée (HTTP ${res.status}).`,
+        };
+      }
+
+      if (res.status === 429) {
+        return {
+          provider: 'deepgram',
+          ok: false,
+          configured: true,
+          statusCode: res.status,
+          message: 'Limite de requêtes Deepgram atteinte (HTTP 429).',
+        };
+      }
+
+      if (!res.ok) {
+        return {
+          provider: 'deepgram',
+          ok: false,
+          configured: true,
+          statusCode: res.status,
+          message: `Erreur Deepgram (HTTP ${res.status}).`,
+        };
+      }
+
+      return {
+        provider: 'deepgram',
+        ok: true,
+        configured: true,
+        statusCode: res.status,
+        message: 'Connexion Deepgram STT/TTS opérationnelle.',
+      };
+    } catch (err: unknown) {
+      const safe = redactSecrets(err instanceof Error ? err.message : String(err));
+      return {
+        provider: 'deepgram',
+        ok: false,
+        configured: true,
+        message: `Connexion à Deepgram impossible : ${safe || 'erreur réseau ou délai dépassé'}.`,
+      };
     }
+  }
+
+  /**
+   * Validates Deepgram credentials
+   */
+  public async healthCheck(): Promise<boolean> {
+    const check = await this.checkConnection();
+    return check.ok;
   }
 
   /**
@@ -82,10 +171,9 @@ export class DeepgramVoiceService implements IVoiceProvider {
       throw new Error('Deepgram STT is not configured: DEEPGRAM_API_KEY missing from server');
     }
 
-    const model = options.model || process.env.DEEPGRAM_STT_MODEL || 'nova-3';
+    const model = this.getSttModel(options.model);
     const language = options.language || 'fr';
-    const timeoutMs = options.timeoutMs || parseInt(process.env.DEEPGRAM_TIMEOUT_MS || '15000', 10);
-    const endpointing = typeof options.endpointing === 'number' ? options.endpointing : 300;
+    const timeoutMs = this.getTimeoutMs(options.timeoutMs);
 
     // Convert audioData to binary Buffer / Uint8Array
     let rawBytes: Uint8Array;
@@ -114,17 +202,12 @@ export class DeepgramVoiceService implements IVoiceProvider {
       model,
       smart_format: options.smartFormat !== false ? 'true' : 'false',
       punctuate: options.punctuate !== false ? 'true' : 'false',
-      endpointing: String(endpointing),
     });
 
     if (language === 'auto' || options.detectLanguage) {
       queryParams.set('detect_language', 'true');
     } else {
       queryParams.set('language', language.startsWith('fr') ? 'fr' : language.slice(0, 2));
-    }
-
-    if (options.vadEvents) {
-      queryParams.set('vad_events', 'true');
     }
 
     const controller = new AbortController();
@@ -142,14 +225,14 @@ export class DeepgramVoiceService implements IVoiceProvider {
       });
 
       if (!res.ok) {
-        const errorText = await res.text().catch(() => '');
+        const errorText = redactSecrets((await res.text().catch(() => '')).slice(0, 200));
         if (res.status === 401 || res.status === 403) {
-          throw new Error(`Deepgram STT Auth Failed (${res.status}): Invalid DEEPGRAM_API_KEY`);
+          throw new Error(`Authentification Deepgram STT échouée (HTTP ${res.status}) : vérifiez DEEPGRAM_API_KEY.`);
         }
         if (res.status === 429) {
-          throw new Error(`Deepgram STT Rate limit reached (429)`);
+          throw new Error('Limite de requêtes Deepgram STT atteinte (HTTP 429).');
         }
-        throw new Error(`Deepgram STT Failed (HTTP ${res.status}): ${errorText.slice(0, 200)}`);
+        throw new Error(`Échec Deepgram STT (HTTP ${res.status}) : ${errorText}`);
       }
 
       const data = await res.json();
@@ -200,14 +283,18 @@ export class DeepgramVoiceService implements IVoiceProvider {
       throw new Error('Text parameter for speech synthesis cannot be empty');
     }
 
-    const voice = options.voice || process.env.DEEPGRAM_TTS_MODEL || 'aura-orpheus-en';
+    const voice = this.getTtsModel(options.voice);
     const encoding = options.encoding || 'mp3';
-    const timeoutMs = options.timeoutMs || parseInt(process.env.DEEPGRAM_TIMEOUT_MS || '15000', 10);
+    const timeoutMs = this.getTimeoutMs(options.timeoutMs);
 
     const effectiveEncoding = encoding === 'wav' || encoding === 'pcm' ? 'linear16' : (encoding || 'mp3');
+    const speed = typeof options.speed === 'number' && Number.isFinite(options.speed) && options.speed > 0
+      ? options.speed
+      : 1;
     const queryParams = new URLSearchParams({
       model: voice,
       encoding: effectiveEncoding,
+      speed: String(speed),
     });
 
     // Deepgram Aura only supports sample_rate for uncompressed raw linear16 encodings.
@@ -231,14 +318,14 @@ export class DeepgramVoiceService implements IVoiceProvider {
       });
 
       if (!res.ok) {
-        const errorText = await res.text().catch(() => '');
+        const errorText = redactSecrets((await res.text().catch(() => '')).slice(0, 200));
         if (res.status === 401 || res.status === 403) {
-          throw new Error(`Deepgram TTS Auth Failed (${res.status}): Invalid DEEPGRAM_API_KEY`);
+          throw new Error(`Authentification Deepgram TTS échouée (HTTP ${res.status}) : vérifiez DEEPGRAM_API_KEY.`);
         }
         if (res.status === 429) {
-          throw new Error(`Deepgram TTS Rate limit reached (429)`);
+          throw new Error('Limite de requêtes Deepgram TTS atteinte (HTTP 429).');
         }
-        throw new Error(`Deepgram TTS Failed (HTTP ${res.status}): ${errorText.slice(0, 200)}`);
+        throw new Error(`Échec Deepgram TTS (HTTP ${res.status}) : ${errorText}`);
       }
 
       const arrayBuffer = await res.arrayBuffer();

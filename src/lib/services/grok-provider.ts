@@ -215,14 +215,14 @@ export class GrokProvider implements AIProvider {
   public getBaseUrl(): string {
     const raw =
       typeof process !== 'undefined' && process.env
-        ? (process.env.XAI_BASE_URL || process.env.GROK_BASE_URL || '').trim()
+        ? (process.env.XAI_BASE_URL || '').trim()
         : '';
     return (raw || DEFAULT_XAI_BASE_URL).replace(/\/+$/, '');
   }
 
   private getApiKey(): string {
     if (typeof process === 'undefined' || !process.env) return '';
-    return (process.env.XAI_API_KEY || process.env.GROK_API_KEY || '').trim();
+    return (process.env.XAI_API_KEY || '').trim();
   }
 
   public isConfigured(): boolean {
@@ -232,7 +232,7 @@ export class GrokProvider implements AIProvider {
   public getDefaultModel(): string {
     const envModel =
       typeof process !== 'undefined' && process.env
-        ? (process.env.GROK_MODEL || process.env.XAI_MODEL || '').trim()
+        ? (process.env.GROK_MODEL || '').trim()
         : '';
     return envModel || DEFAULT_GROK_PRIMARY_MODEL;
   }
@@ -431,7 +431,7 @@ export class GrokProvider implements AIProvider {
     }
     const raw =
       typeof process !== 'undefined' && process.env
-        ? process.env.GROK_TIMEOUT_MS || process.env.XAI_TIMEOUT_MS || process.env.AI_TIMEOUT_MS
+        ? process.env.GROK_TIMEOUT_MS
         : undefined;
     const parsed = parseInt(raw || '20000', 10);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 20000;
@@ -441,11 +441,18 @@ export class GrokProvider implements AIProvider {
     const safeBody = redactSecrets(bodyText || '');
     const lower = safeBody.toLowerCase();
 
-    if (status === 401 || status === 403) {
+    if (
+      status === 401 ||
+      status === 403 ||
+      (status === 400 &&
+        (lower.includes('incorrect api key') ||
+          lower.includes('invalid api key') ||
+          lower.includes('api key not valid')))
+    ) {
       return new GrokApiError(
         'AUTH_INVALID_KEY',
         status,
-        `Authentification du service distant refusée (HTTP ${status}) : clé serveur invalide ou non autorisée.`,
+        `Clé API xAI invalide ou refusée (HTTP ${status}) : vérifiez XAI_API_KEY sur https://console.x.ai.`,
         false,
       );
     }

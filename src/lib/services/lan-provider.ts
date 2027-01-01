@@ -2,7 +2,7 @@
  * LAN / Local Network Inference Provider for ASSISTANTE / JARVIS
  *
  * Connects to a user-configured OpenAI-compatible LAN server (Ollama, vLLM, LocalAI, OpenJarvis LAN)
- * via OPENJARVIS_LAN_URL or LAN_LLM_URL.
+ * via OPENJARVIS_LAN_URL.
  * Enforces SSRF & transport safety: HTTPS for remote hosts, HTTP allowed only on private/loopback/local hosts.
  */
 
@@ -55,7 +55,7 @@ export class LanProvider implements AIProvider {
 
   public getBaseUrl(): string | null {
     if (typeof process === 'undefined' || !process.env) return null;
-    const raw = (process.env.OPENJARVIS_LAN_URL || process.env.LAN_LLM_URL || '').trim();
+    const raw = (process.env.OPENJARVIS_LAN_URL || '').trim();
     return validateLanServerUrl(raw);
   }
 
@@ -70,7 +70,7 @@ export class LanProvider implements AIProvider {
 
   public getDefaultModel(): string {
     if (typeof process !== 'undefined' && process.env) {
-      const envModel = (process.env.LAN_LLM_MODEL || process.env.OPENJARVIS_LAN_MODEL || '').trim();
+      const envModel = (process.env.OPENJARVIS_LAN_MODEL || '').trim();
       if (envModel) return envModel;
     }
     return 'qwen2.5:7b';

@@ -275,12 +275,9 @@ async function main() {
 
   const origEnv = {
     XAI_API_KEY: process.env.XAI_API_KEY,
-    GROK_API_KEY: process.env.GROK_API_KEY,
     XAI_BASE_URL: process.env.XAI_BASE_URL,
     GROK_MODEL: process.env.GROK_MODEL,
-    AI_PROVIDER: process.env.AI_PROVIDER,
     OPENJARVIS_LAN_URL: process.env.OPENJARVIS_LAN_URL,
-    LAN_LLM_URL: process.env.LAN_LLM_URL,
   };
 
   try {
@@ -288,7 +285,6 @@ async function main() {
     process.env.XAI_API_KEY = 'xai-test-valid-key-000111222';
     delete process.env.GROK_MODEL;
     delete process.env.OPENJARVIS_LAN_URL;
-    delete process.env.LAN_LLM_URL;
 
     // -------------------------------------------------------------------------
     // TEST 1: Official xAI Grok communication (/v1/responses + /v1/models grok-4.7 & model switch)
@@ -753,7 +749,6 @@ async function main() {
       mock.reset();
       grokProvider.clearModelCache();
       delete process.env.XAI_API_KEY;
-      delete process.env.GROK_API_KEY;
 
       // Save & retrieve local memory without Grok
       const saveMem = await grokHybridOrchestrator.executeTurn({
@@ -1408,7 +1403,6 @@ async function main() {
       grokProvider.clearModelCache();
       process.env.XAI_API_KEY = 'xai-should-not-be-called';
       delete process.env.OPENJARVIS_LAN_URL;
-      delete process.env.LAN_LLM_URL;
 
       const beforeCalls = mock.recordedRequests.length;
 
@@ -1695,18 +1689,12 @@ async function main() {
     // Restore environment cleanly
     if (origEnv.XAI_API_KEY === undefined) delete process.env.XAI_API_KEY;
     else process.env.XAI_API_KEY = origEnv.XAI_API_KEY;
-    if (origEnv.GROK_API_KEY === undefined) delete process.env.GROK_API_KEY;
-    else process.env.GROK_API_KEY = origEnv.GROK_API_KEY;
     if (origEnv.XAI_BASE_URL === undefined) delete process.env.XAI_BASE_URL;
     else process.env.XAI_BASE_URL = origEnv.XAI_BASE_URL;
     if (origEnv.GROK_MODEL === undefined) delete process.env.GROK_MODEL;
     else process.env.GROK_MODEL = origEnv.GROK_MODEL;
-    if (origEnv.AI_PROVIDER === undefined) delete process.env.AI_PROVIDER;
-    else process.env.AI_PROVIDER = origEnv.AI_PROVIDER;
     if (origEnv.OPENJARVIS_LAN_URL === undefined) delete process.env.OPENJARVIS_LAN_URL;
     else process.env.OPENJARVIS_LAN_URL = origEnv.OPENJARVIS_LAN_URL;
-    if (origEnv.LAN_LLM_URL === undefined) delete process.env.LAN_LLM_URL;
-    else process.env.LAN_LLM_URL = origEnv.LAN_LLM_URL;
 
     mock.server.closeAllConnections?.();
     await new Promise<void>((resolve) => mock.server.close(() => resolve()));

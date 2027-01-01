@@ -17,6 +17,7 @@ const SECRET_PATTERNS = [
   /sk-[a-zA-Z0-9_-]{20,}/g,  // OpenAI / Generic Secret
   /tvly-[a-zA-Z0-9_-]{20,}/g, // Tavily Search Key
   /dg_[a-zA-Z0-9_-]{20,}/g,  // Deepgram Key
+  /sk_car_[a-zA-Z0-9_-]{20,}/g, // Cartesia API Key
   /ghp_[a-zA-Z0-9_-]{30,}/g, // GitHub Personal Access Token
   /github_pat_[a-zA-Z0-9_]{50,}/g, // GitHub Fine-grained PAT
   /[0-9]{9,10}:[a-zA-Z0-9_-]{35}/g, // Telegram Bot Token
@@ -44,15 +45,15 @@ export function redactSecrets(text: string | null | undefined): string {
   const env = typeof process !== 'undefined' && process.env ? process.env : {};
   const serverKeys = [
     env.XAI_API_KEY,
-    env.GROK_API_KEY,
     env.TAVILY_API_KEY,
     env.DEEPGRAM_API_KEY,
+    env.CARTESIA_API_KEY,
     env.OPENJARVIS_API_KEY,
     env.OPENJARVIS_SESSION_SECRET,
+    env.OPENJARVIS_DATA_ENCRYPTION_KEY,
+    env.OPENJARVIS_LAN_API_KEY,
     env.GITHUB_TOKEN,
     env.OPENWEATHER_API_KEY,
-    env.SPOTIFY_CLIENT_SECRET,
-    env.TELEGRAM_BOT_TOKEN,
   ].filter(Boolean) as string[];
 
   for (const key of serverKeys) {
@@ -90,15 +91,19 @@ export function validateEnvironmentSecurity(): {
 } {
   const monitoredKeys = [
     'XAI_API_KEY',
+    'DEEPGRAM_API_KEY',
+    'CARTESIA_API_KEY',
+    'TAVILY_API_KEY',
+    'OPENWEATHER_API_KEY',
     'OPENJARVIS_API_KEY',
     'OPENJARVIS_SESSION_SECRET',
-    'TAVILY_API_KEY',
   ];
 
   const env = typeof process !== 'undefined' && process.env ? process.env : {};
   const variables: EnvAuditResult[] = monitoredKeys.map((key) => {
-    const val = env[key];
-    const isConfigured = !!val && val.trim().length > 0;
+    const val = (env[key] || '').trim();
+    const minLen = key === 'OPENJARVIS_API_KEY' ? 16 : 1;
+    const isConfigured = val.length >= minLen;
     return {
       key,
       configured: isConfigured,

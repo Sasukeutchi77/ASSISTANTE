@@ -72,14 +72,14 @@ function normalizeProviderId(raw: unknown, fallback: AIProviderId): AIProviderId
 
 let runtimeConfig: AIProviderConfig = {
   primaryProvider: 'grok',
-  secondaryProvider: normalizeProviderId(safeEnv.AI_SECONDARY_PROVIDER, 'lan'),
-  fallbackProvider: normalizeProviderId(safeEnv.AI_FALLBACK_PROVIDER, 'local'),
-  timeoutMs: parseInt(safeEnv.AI_TIMEOUT_MS || safeEnv.GROK_TIMEOUT_MS || '20000', 10) || 20000,
-  maxRetries: parseInt(safeEnv.AI_MAX_RETRIES || '2', 10) || 2,
+  secondaryProvider: 'lan',
+  fallbackProvider: 'local',
+  timeoutMs: parseInt(safeEnv.GROK_TIMEOUT_MS || '20000', 10) || 20000,
+  maxRetries: 2,
   temperature: 0.7,
   preferredModels: {
-    grok: safeEnv.GROK_MODEL || safeEnv.XAI_MODEL || DEFAULT_GROK_PRIMARY_MODEL,
-    lan: safeEnv.LAN_LLM_MODEL || safeEnv.OPENJARVIS_LAN_MODEL || 'qwen2.5:7b',
+    grok: safeEnv.GROK_MODEL || DEFAULT_GROK_PRIMARY_MODEL,
+    lan: safeEnv.OPENJARVIS_LAN_MODEL || 'qwen2.5:7b',
     local: 'jarvis-ondevice-core',
   },
 };

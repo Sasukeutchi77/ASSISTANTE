@@ -12,10 +12,12 @@
 
 import { SttOptions, SttResult, TtsOptions, TtsResult } from './voice-provider.js';
 import { deepgramVoiceService, DeepgramVoiceService } from './deepgram-voice.js';
+import { cartesiaVoiceService, CartesiaVoiceService } from './cartesia-voice.js';
+import { redactSecrets } from './security-redactor.js';
 
 export interface VoiceOrchestratorConfig {
   preferredSttProvider: 'deepgram' | 'local' | 'auto';
-  preferredTtsProvider: 'deepgram' | 'android_native' | 'auto';
+  preferredTtsProvider: 'cartesia' | 'deepgram' | 'android_native' | 'auto';
   vadSensitivity: 'low' | 'medium' | 'high';
   bargeInEnabled: boolean;
 }
@@ -41,8 +43,12 @@ export class JarvisVoiceOrchestrator {
     return deepgramVoiceService;
   }
 
+  public static getCartesiaService(): CartesiaVoiceService {
+    return cartesiaVoiceService;
+  }
+
   /**
-   * Transcribes audio using Deepgram if configured, with clear fallback metadata
+   * Transcribes audio using Deepgram STT if configured, with clear fallback metadata
    */
   public static async transcribeAudio(
     audioData: Buffer | Uint8Array | string,
@@ -51,8 +57,8 @@ export class JarvisVoiceOrchestrator {
     if (deepgramVoiceService.isConfigured()) {
       try {
         return await deepgramVoiceService.transcribe(audioData, options);
-      } catch (err: any) {
-        console.warn('Deepgram STT failed, falling back to local recognition:', err?.message);
+      } catch (err: unknown) {
+        console.warn('Deepgram STT failed, falling back to local recognition:', redactSecrets(err instanceof Error ? err.message : String(err)));
       }
     }
 
@@ -68,22 +74,33 @@ export class JarvisVoiceOrchestrator {
 
   /**
    * Synthesizes speech with cascading fallback:
-   * Deepgram Aura -> Client/Android WebSpeech API
+   * Cartesia Sonic TTS -> Deepgram Aura TTS -> Client/Android WebSpeech API
    */
   public static async synthesizeSpeech(
     text: string,
     options: TtsOptions = {}
   ): Promise<TtsResult> {
-    // 1. Try Deepgram Aura TTS if configured
-    if (deepgramVoiceService.isConfigured()) {
+    const prefer = this.config.preferredTtsProvider;
+
+    // 1. Try Cartesia Sonic TTS if configured (unless Deepgram or native explicitly forced)
+    if (prefer !== 'deepgram' && prefer !== 'android_native' && cartesiaVoiceService.isConfigured()) {
       try {
-        return await deepgramVoiceService.synthesize(text, options);
-      } catch (err: any) {
-        console.warn('Deepgram TTS failed, falling back to Android/Web Speech TTS:', err?.message);
+        return await cartesiaVoiceService.synthesize(text, options);
+      } catch (err: unknown) {
+        console.warn('Cartesia TTS failed, falling back to next voice engine:', redactSecrets(err instanceof Error ? err.message : String(err)));
       }
     }
 
-    // 2. Return fallback metadata for Android TTS / WebSpeech API
+    // 2. Try Deepgram Aura TTS if configured (unless native explicitly forced)
+    if (prefer !== 'android_native' && deepgramVoiceService.isConfigured()) {
+      try {
+        return await deepgramVoiceService.synthesize(text, options);
+      } catch (err: unknown) {
+        console.warn('Deepgram TTS failed, falling back to Android/Web Speech TTS:', redactSecrets(err instanceof Error ? err.message : String(err)));
+      }
+    }
+
+    // 3. Return fallback metadata for Android TTS / WebSpeech API
     return {
       mimeType: 'audio/client_synthesis',
       sampleRate: 24000,

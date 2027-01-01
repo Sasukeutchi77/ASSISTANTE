@@ -62,26 +62,15 @@ Le routeur natif `JarvisCommandRouter` traite localement et hors-ligne les comma
 
 ## 4. Configuration Environnement (Serveur)
 
-Copiez `.env.example` vers `.env` et renseignez les variables côté serveur :
+La **référence unique et complète** de toutes les variables d'environnement se trouve dans [`.env.example`](./.env.example).
 
-```env
-# Moteur distant (serveur uniquement)
-XAI_API_KEY=
-XAI_BASE_URL=https://api.x.ai/v1
-GROK_MODEL=grok-4.7
-AI_PROVIDER=grok
-AI_FALLBACK_PROVIDER=local
+Copiez `.env.example` vers `.env` côté serveur et renseignez uniquement les variables nécessaires :
+- **Obligatoire en production** : `OPENJARVIS_API_KEY` (≥ 16 caractères aléatoires).
+- **Fournisseur IA cloud unique** : `XAI_API_KEY` (avec `GROK_MODEL=grok-4.7` par défaut).
+- **Voix (facultatif, indépendants)** : `DEEPGRAM_API_KEY` (STT + repli TTS) et `CARTESIA_API_KEY` (TTS principal) — les voix par défaut sont déjà configurées.
+- **Services optionnels** : `TAVILY_API_KEY` (recherche web), `OPENWEATHER_API_KEY` (météo, repli Open-Meteo), `GITHUB_TOKEN`.
 
-# Authentification serveur & sécurité (obligatoire en production, >= 16 caractères)
-OPENJARVIS_API_KEY=
-OPENJARVIS_SESSION_SECRET=
-CORS_ALLOWED_ORIGINS=https://votre-domaine.exemple
-
-# Optionnel : recherche web en direct
-TAVILY_API_KEY=
-```
-
-> **Important** : ne préfixez jamais une clé secrète avec `VITE_` et ne committez aucun fichier `.env`.
+> **Important** : ne préfixez jamais une clé secrète avec `VITE_`, gardez `OPENJARVIS_DEV_ALLOW_UNAUTH=false`, et ne committez aucun fichier `.env`.
 
 ---
 

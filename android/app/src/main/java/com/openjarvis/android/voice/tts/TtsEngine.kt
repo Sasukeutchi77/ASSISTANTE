@@ -288,7 +288,7 @@ class AndroidTtsEngine(
 class DeepgramTtsEngine(
     private val context: Context,
     private val secureVault: SecureVault,
-    private val model: String = "aura-helios-en"
+    private val model: String = "aura-2-draco-en"
 ) : TtsEngine {
 
     override val name: String = "Deepgram Aura HD"
@@ -354,7 +354,7 @@ class DeepgramTtsEngine(
 
                 JarvisLogger.i("DeepgramTtsEngine", "DEEPGRAM_TTS_REQUEST (model=$model, len=${safeText.length})")
 
-                val url = "https://api.deepgram.com/v1/speak?model=$model"
+                val url = "https://api.deepgram.com/v1/speak?model=$model&speed=1"
                 val jsonBody = JSONObject().apply {
                     put("text", safeText)
                 }

@@ -102,6 +102,23 @@ export function isProductionMode(): boolean {
   return process.env.NODE_ENV === 'production';
 }
 
+export function isExplicitNonProdMode(): boolean {
+  const env = (process.env.NODE_ENV || '').trim().toLowerCase();
+  return env === 'development' || env === 'test';
+}
+
+export function isDevBrowserSessionEnabled(): boolean {
+  return !isProductionMode() && process.env.OPENJARVIS_DEV_BROWSER_SESSION !== 'false';
+}
+
+/**
+ * Unauthenticated dev bypass requires BOTH an explicit development/test NODE_ENV
+ * AND OPENJARVIS_DEV_ALLOW_UNAUTH=true. Fails closed if NODE_ENV is unset, staging, or production.
+ */
+export function isExplicitDevUnauthEnabled(): boolean {
+  return isExplicitNonProdMode() && process.env.OPENJARVIS_DEV_ALLOW_UNAUTH === 'true';
+}
+
 let runtimeDevMasterKey: string | null = null;
 let runtimeSessionSecret: string | null = null;
 
@@ -330,7 +347,7 @@ export function issueUserSessionToken(sessionId?: string, ttlMs = 4 * 60 * 60 * 
  * Issues a short-lived single-page-render bootstrap nonce for same-origin browser UI in dev only.
  */
 export function issueDevBrowserBootstrapToken(): string | null {
-  if (isProductionMode() || process.env.OPENJARVIS_DEV_BROWSER_SESSION === 'false') {
+  if (!isDevBrowserSessionEnabled()) {
     return null;
   }
   const now = Date.now();
@@ -701,8 +718,8 @@ export function requireJarvisAuth(req: Request, res: Response, next: NextFunctio
     return next();
   }
 
-  // Optional explicit local dev bypass ONLY if manually opted in via env var
-  if (!isProductionMode() && process.env.OPENJARVIS_DEV_ALLOW_UNAUTH === 'true') {
+  // Optional explicit local dev bypass ONLY when NODE_ENV is explicitly development/test AND opted in
+  if (isExplicitDevUnauthEnabled()) {
     const scopeHeader = (req.headers['x-session-scope'] as string | undefined)?.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
     const sid = scopeHeader || 'dev_unauth_default';
     req.jarvisAuth = {
